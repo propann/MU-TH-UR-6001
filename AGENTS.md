@@ -1,0 +1,20 @@
+# Consignes du dépôt unifié
+
+Ce dépôt privé rassemble les composants du projet, avec autorisation explicite
+d’Azoth le 21 novembre 2026. Leur source est dans `components/` ; modifier cette
+source, pas les liens `services/`. Lire les consignes du composant concerné.
+
+Préserver les modifications utilisateur. Travailler sur une branche ; publier
+sur main uniquement lorsqu’Azoth le demande. Aucun effacement d’un ancien dépôt
+ni réécriture d’historique n’est nécessaire pour cette migration.
+
+Ne jamais versionner secrets, `.env` réels, identifiants REST, modèles, bases,
+historiques de chat, sauvegardes ou caches. Les notes du coffre Drive restent
+hors Git par défaut. Toute demande ultérieure d’archivage de notes doit recevoir
+un filtrage spécifique ; Drive reste la source de synchronisation du coffre.
+Les brouillons IA ne vont que dans Inbox/, sans écraser les conflits.
+
+Quant Core : lecture seule depuis le bridge, aucune commande financière pendant
+les tests, dry-run conservé. Ne jamais démarrer tous les services pour un test.
+Commentaires et documentation opérateur en français, contrôles les plus ciblés
+possibles, Bash syntax-check et `git diff --check` avant publication.

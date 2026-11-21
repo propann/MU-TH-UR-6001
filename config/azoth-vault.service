@@ -1,0 +1,14 @@
+[Unit]
+Description=Azoth - coffre Obsidian Drive et Inbox contrôlée
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/azoth/serveur-local/worktrees/super-ia-obsidian-memory/scripts/connecter-coffre-drive.sh gdrive
+ExecStop=-/usr/bin/fusermount3 -u /home/azoth/GoogleDrive/SuperIA-Inbox
+ExecStop=-/usr/bin/fusermount3 -u /home/azoth/GoogleDrive/SuperIA-Vault
+RemainAfterExit=yes
+
+[Install]
+WantedBy=azoth.target

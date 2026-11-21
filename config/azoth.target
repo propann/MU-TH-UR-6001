@@ -1,0 +1,7 @@
+[Unit]
+Description=Azoth - IA, Obsidian et bot local
+Wants=ollama.service azoth-quant.service azoth-vault.service superia-web.service
+After=network-online.target
+
+[Install]
+WantedBy=default.target

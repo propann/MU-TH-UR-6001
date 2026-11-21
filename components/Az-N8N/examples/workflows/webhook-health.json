@@ -1,0 +1,77 @@
+{
+  "name": "Az-N8N - Webhook Health",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "az-n8n-health",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "22d18250-e17e-45da-b63c-df37058167dd",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-320, 0],
+      "webhookId": "702cb823-e01e-4c67-a55e-b22fa13de80c"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4133af0c-9f3e-4018-bfad-bc5dde368c04",
+              "name": "status",
+              "value": "ok",
+              "type": "string"
+            },
+            {
+              "id": "4d6cf733-b1dc-48da-a9fe-288be9e4a3db",
+              "name": "service",
+              "value": "az-n8n",
+              "type": "string"
+            },
+            {
+              "id": "44c816b6-fbab-4226-a30f-00c7285f70cc",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "15ce7602-d985-48f9-8639-ff46ee1dad30",
+      "name": "Build response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-80, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "dc950934-c30c-4e81-8d71-e8010415916d",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [160, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "Build response", "type": "main", "index": 0}]]
+    },
+    "Build response": {
+      "main": [[{"node": "Respond", "type": "main", "index": 0}]]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {"executionOrder": "v1"},
+  "versionId": "c6b66958-caea-45b0-9b47-ddc17cf1a31b",
+  "meta": {"templateCredsSetupCompleted": true},
+  "tags": []
+}

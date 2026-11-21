@@ -1,0 +1,14 @@
+# FreqAI research rack.  This image is intentionally separate from the trading
+# engine: ML dependencies and model files must never alter execution runtime.
+# Pinned digest: update deliberately through the dependency-watch procedure.
+FROM freqtradeorg/freqtrade:stable_freqai@sha256:043cb4323cea158fb5412cabaab7426c4051bd6b34328230d78b718a50abd7d1
+
+USER root
+RUN pip install --no-cache-dir "ta==0.11.0"
+COPY scripts/ /opt/quant/scripts/
+COPY quant_rack/ /opt/quant/quant_rack/
+COPY config_examples/ /opt/quant/config_examples/
+COPY strategies/ /opt/quant/strategies/
+RUN chmod -R a+rX /opt/quant
+USER ftuser
+ENTRYPOINT ["/bin/sh", "/opt/quant/scripts/start-engine"]

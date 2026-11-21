@@ -1,0 +1,139 @@
+version: 1
+rack:
+  id: local-workstation
+  name: MU-TH-UR Mother
+  status: inventory-not-runtime-loaded
+  policy:
+    module_activation_requires_operator: true
+    local_models_share_chat_capabilities: true
+    remote_models_receive_obsidian_context: false
+    model_secrets_access: false
+    model_trading_actions: false
+    obsidian_ai_write_scope: Inbox
+  modules:
+    - id: local-inference
+      label: Ollama
+      kind: model-runtime
+      adapter: ollama-http-localhost
+      state: active
+      capabilities:
+        - id: ai.chat.local
+          resource: local-models
+          permission: infer
+          state: active
+        - id: ai.models.list
+          resource: ollama-model-catalog
+          permission: read
+          state: active
+
+    - id: remote-inference
+      label: Mistral API
+      kind: model-provider
+      adapter: mistral-chat-completions
+      state: optional-explicit-selection
+      capabilities:
+        - id: ai.chat.remote
+          resource: user-selected-mistral-model
+          permission: remote-inference
+          state: active
+        - id: ai.models.list.remote
+          resource: authorized-mistral-models
+          permission: read
+          state: active
+
+    - id: project-workspace
+      label: Fichiers du projet courant
+      kind: local-files
+      adapter: superia-chat-native-tools
+      state: active
+      capabilities:
+        - id: workspace.files.list
+          resource: current-workspace
+          permission: read
+          state: active
+        - id: workspace.files.read
+          resource: current-workspace
+          permission: read
+          state: active
+        - id: workspace.files.write
+          resource: current-workspace
+          permission: write
+          state: active
+
+    - id: obsidian-vault
+      label: SuperIA-Vault
+      kind: knowledge-store
+      adapter: rclone-mount-and-superia-native-api
+      authority: google-drive
+      state: active
+      capabilities:
+        - id: obsidian.notes.search
+          resource: vault-markdown
+          permission: read
+          surface: superia-chat
+          state: active
+        - id: obsidian.context.retrieve
+          resource: vault-markdown
+          permission: read
+          surface: superia-chat
+          state: active
+        - id: obsidian.drafts.create
+          resource: vault-inbox
+          permission: write
+          surface: superia-chat
+          state: active
+
+    - id: git-control
+      label: Git et contrôle des dépôts
+      kind: version-control
+      adapter: superia-git-cli-and-control-plane
+      state: active
+      capabilities:
+        - id: git.repository.inspect
+          resource: registered-repositories
+          permission: read
+          surface: superia-cli-and-private-api
+          state: active
+        - id: git.worktree.manage
+          resource: task-worktrees
+          permission: write
+          surface: superia-cli
+          state: active
+
+    - id: rss-reader
+      label: Flux RSS dans Obsidian
+      kind: obsidian-plugin
+      adapter: obsidian
+      state: external
+      capabilities: []
+
+    - id: quant-core
+      label: Freqtrade Quant Core
+      kind: trading-runtime
+      adapter: superia-quant-core-loopback-api
+      state: dry-run
+      capabilities:
+        - id: trading.status.read
+          resource: dry-run-session
+          permission: read
+          surface: obsidian-bridge-and-local-chat
+          state: active
+        - id: trading.orders.submit
+          resource: exchange-account
+          permission: financial-action
+          surface: none
+          state: not-exposed-to-models
+
+    - id: automation-n8n
+      label: Az-N8N
+      kind: workflow-automation
+      adapter: n8n-api
+      state: archived-disabled
+      capabilities: []
+
+    - id: mcp-interoperability
+      label: Model Context Protocol
+      kind: protocol-adapter
+      adapter: none
+      state: metadata-only
+      capabilities: []

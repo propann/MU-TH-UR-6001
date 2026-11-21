@@ -1,0 +1,38 @@
+{
+  "assembled_at": "2026-11-21",
+  "destination": "https://github.com/propann/MU-TH-UR-6001",
+  "sources": [
+    {
+      "component": "infrastructure",
+      "source_repository": "https://github.com/propann/MU-TH-UR-6000",
+      "source_branch": "docs/obsidian-current-state-20261121",
+      "source_commit": "07facae691efc3221b59babce3103f468347c5e4",
+      "working_changes_included": true,
+      "file_count": 41
+    },
+    {
+      "component": "super-ia",
+      "source_repository": "https://github.com/propann/super-ia",
+      "source_branch": "feat/obsidian-memory",
+      "source_commit": "67e72c6da77c09424798431ea6042d846aef785d",
+      "working_changes_included": true,
+      "file_count": 228
+    },
+    {
+      "component": "freqtrade",
+      "source_repository": "https://github.com/propann/freqtrade",
+      "source_branch": "rebuild/engine-optional",
+      "source_commit": "a3b21c3278c2426779021fc1ad31ef9a3ccc518f",
+      "working_changes_included": true,
+      "file_count": 154
+    },
+    {
+      "component": "Az-N8N",
+      "source_repository": "https://github.com/propann/Az-N8N",
+      "source_branch": "main",
+      "source_commit": "8c742a18d23e2715a28cf854cd5b0fc27474b992",
+      "working_changes_included": true,
+      "file_count": 25
+    }
+  ]
+}

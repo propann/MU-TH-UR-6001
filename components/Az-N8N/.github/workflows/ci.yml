@@ -1,0 +1,70 @@
+name: Validate and boot starter
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: az-n8n-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Static validation and secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate repository
+        run: bash scripts/validate.sh
+
+      - name: Scan configuration and secrets
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            aquasec/trivy:0.74.0 \
+            fs /work \
+            --scanners secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --exit-code 1 \
+            --no-progress
+
+  integration:
+    name: Boot n8n, PostgreSQL and task runner
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create ephemeral environment
+        run: bash scripts/generate-secrets.sh --write .env.ci
+
+      - name: Pull and start the complete stack
+        run: |
+          docker compose --env-file .env.ci -f compose.yaml pull
+          docker compose --env-file .env.ci -f compose.yaml \
+            up -d --wait --wait-timeout 240
+
+      - name: Verify database and n8n readiness
+        run: bash scripts/healthcheck.sh --env-file .env.ci
+
+      - name: Show service state
+        if: always()
+        run: docker compose --env-file .env.ci -f compose.yaml ps
+
+      - name: Show logs after a failure
+        if: failure()
+        run: docker compose --env-file .env.ci -f compose.yaml logs --tail=250
+
+      - name: Remove ephemeral CI volumes
+        if: always()
+        run: docker compose --env-file .env.ci -f compose.yaml down -v --remove-orphans

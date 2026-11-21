@@ -1,0 +1,87 @@
+project: azoth-ultime
+mode: personal-single-owner
+network:
+  current_transport: wifi
+  future_primary_transport: ethernet-switch
+  ethernet_interface: enp6s0
+  ethernet_status: unplugged
+  lan_entry: observed-ip
+  mdns_validation: docker-bridge-address-returned-review-required
+  host_ipv4_observed: configured-outside-git
+services:
+  obsidian:
+    runtime: superia-web.service
+    repository: https://github.com/propann/super-ia.git
+    private_bind_address: 127.0.0.1
+    private_port: 3210
+    lan_bind_address: 0.0.0.0
+    lan_port: 8765
+    lan_prefix: /ia/
+    entry_authentication: none
+    interface_plugin: superia-bridge
+    interface_version: 1.13.0
+    copilot_dependency: false
+    automatic_reconnection: true
+    rss_owner: rss-dashboard
+    legacy_watch_service: retired
+    trading_access: read_only
+  trading:
+    repository: https://github.com/propann/freqtrade.git
+    branch: rebuild/engine-optional
+    pinned_commit: 614077163798fd5064882e1834850760831ba72a
+    reference_scope: historical-baseline-only
+    observed_head: a3b21c3278c2426779021fc1ad31ef9a3ccc518f
+    delivery_state: local-changes-pending-review
+    initial_mode: dry-run
+    exchange_choice: pending
+    provisional_public_market_data: binance
+    instance_model: multiple-isolated-bot-sessions
+    initial_instances: 1
+    public_engine_port: false
+  agents:
+    repository: https://github.com/propann/super-ia.git
+    branch: feat/obsidian-memory
+    pinned_commit: e33bd4b12f272888cadb2665c516f17ca7672f15
+    reference_scope: historical-baseline-only
+    active_worktree: super-ia-obsidian-memory
+    observed_head: 67e72c6da77c09424798431ea6042d846aef785d
+    delivery_state: local-changes-pending-review
+  archived_automation_reference:
+    repository: https://github.com/propann/Az-N8N.git
+    deployment: disabled
+    useful_watch_workflows_found: false
+  local_ai:
+    engine: ollama
+    reference_model: qwen3:8b
+    model_selection: obsidian-saved-preference
+    installed_models_source: ollama-api-tags
+    context_tokens_initial: 8192
+    max_loaded_models: 1
+    profiles:
+      primary:
+        tools_allowed: true
+        vault_access: true
+        trading_actions_allowed: false
+      uncensored_lab:
+        tools_allowed: true
+        vault_access: true
+        secrets_access: false
+        trading_access: false
+  knowledge:
+    vault: SuperIA-Vault
+    drive_folder_id: configured-outside-git
+    watch_folder_id: configured-outside-git
+    source_of_truth: google-drive
+    local_role: rclone-mounted-editable-cache-and-index
+    ai_write_scope: Inbox
+    conflict_policy: preserve-both-and-request-review
+    secrets_allowed: false
+  mesh:
+    repositories:
+      - https://github.com/propann/LoRaZ-Family-Ops.git
+      - https://github.com/propann/Adopte-un-Mesh.git
+    tooling:
+      - meshtastic-cli
+      - platformio
+      - arduino-cli
+      - mosquitto

@@ -1,0 +1,14 @@
+{
+  "endpoint": "http://192.168.2.132:8765/ia/",
+  "model": "qwen3:8b",
+  "voiceEngine": "piper",
+  "voiceEnabled": true,
+  "serverVoice": "fr_FR-siwis-medium",
+  "voiceVolume": 80,
+  "voiceRate": 0.9,
+  "voiceTone": "terminal",
+  "autoVoice": false,
+  "thinking": false,
+  "useNotes": true,
+  "useMemory": true
+}

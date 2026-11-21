@@ -1,0 +1,26 @@
+[Unit]
+Description=Super IA - Obsidian, mémoire, voix et suivi du bot
+Wants=network-online.target azoth-vault.service
+After=network-online.target azoth-vault.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azoth/serveur-local/worktrees/super-ia-obsidian-memory
+Environment=SUPERIA_HOME=/home/azoth/.superia
+Environment=AZOTH_VAULT_PATH=/home/azoth/GoogleDrive/SuperIA-Vault
+Environment=AZOTH_INBOX_PATH=/home/azoth/GoogleDrive/SuperIA-Inbox
+Environment=AZOTH_VAULT_MODE=inbox-write
+Environment=SUPERIA_EMBED_MODEL=embeddinggemma
+Environment=QUANT_CORE_URL=http://127.0.0.1:3000/quant
+ExecStart=/home/azoth/.local/bin/node /home/azoth/serveur-local/worktrees/super-ia-obsidian-memory/dist/index.js web --host 127.0.0.1 --port 3210 --obsidian-port 8765
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/azoth/.superia
+ReadWritePaths=/home/azoth/GoogleDrive/SuperIA-Inbox
+
+[Install]
+WantedBy=azoth.target

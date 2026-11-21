@@ -1,0 +1,38 @@
+{
+  "name": "Az-N8N - Scheduled Runtime Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{"field": "hours", "hoursInterval": 6}]
+        }
+      },
+      "id": "bc23cc22-99ec-4616-b74d-dbcf96a963f3",
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-220, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { service: 'az-n8n', status: 'ok', checkedAt: new Date().toISOString(), note: 'Exemple local: aucun message externe n est envoye.' } }];"
+      },
+      "id": "193b245a-42af-4830-bb87-db411f740075",
+      "name": "Build local report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [20, 0]
+    }
+  ],
+  "connections": {
+    "Every 6 hours": {
+      "main": [[{"node": "Build local report", "type": "main", "index": 0}]]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {"executionOrder": "v1"},
+  "versionId": "a3956d25-14f6-4e8c-b3bd-e9cbcf29a031",
+  "meta": {"templateCredsSetupCompleted": true},
+  "tags": []
+}
