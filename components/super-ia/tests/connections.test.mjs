@@ -48,11 +48,14 @@ test("existing connection stores receive new defaults without losing user choice
     const created = await ensureConnectionStore();
     const custom = created.store.connections.find((item) => item.id === "codex-cli");
     custom.enabled = true;
-    await writeFile(created.path, JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), connections: [custom] }), "utf8");
+    const disabled = created.store.connections.find((item) => item.id === "mistral-large-2");
+    disabled.enabled = false;
+    await writeFile(created.path, JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), connections: [custom, disabled] }), "utf8");
     const migrated = await ensureConnectionStore();
     assert.equal(migrated.created, false);
     assert.ok(migrated.addedDefaults > 0);
     assert.equal(migrated.store.connections.find((item) => item.id === "codex-cli").enabled, true);
+    assert.equal(migrated.store.connections.find((item) => item.id === "mistral-large-2").enabled, false);
     assert.equal(migrated.store.connections.some((item) => item.id === "github-models"), true);
   } finally {
     process.env.SUPERIA_HOME = previous;

@@ -3,12 +3,22 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureMachineStore, inspectMachine, saveMachine, validateMachine } from "../dist/machines/store.js";
+import { ensureMachineStore, inspectMachine, saveMachine, removeMachine, validateMachine } from "../dist/machines/store.js";
 
 function machine(overrides = {}) {
   const now = new Date().toISOString();
   return { id: "pi5", label: "Pi 5", platform: "linux", transport: "ssh", host: "192.0.2.10", port: 22, user: "azoth", enabled: true, authMode: "key", identityFile: "~/.ssh/super-agent-pi", shell: "bash", sessionName: "super-agent-pi", notes: "test", createdAt: now, updatedAt: now, ...overrides };
 }
+
+test("un registre vide ne crée ni ne réintroduit de machine distante", async () => {
+  const root = await mkdtemp(join(tmpdir(), "superia-empty-machines-"));
+  try {
+    assert.deepEqual((await ensureMachineStore(root)).store.machines, []);
+    await saveMachine(machine(), root);
+    assert.equal(await removeMachine("pi5", root), true);
+    assert.deepEqual((await ensureMachineStore(root)).store.machines, []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test("machine registry supports Linux SSH, Windows SSH and manual WinRM without secrets", async () => {
   const root = await mkdtemp(join(tmpdir(), "superia-machines-"));

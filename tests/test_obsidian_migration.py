@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
-NODE = '/home/azoth/.local/bin/node'
+NODE = shutil.which('node')
+if NODE is None:
+    raise RuntimeError('Node.js est requis pour les tests de migration.')
 
 
 class MigrationTests(unittest.TestCase):

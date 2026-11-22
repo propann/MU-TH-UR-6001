@@ -1,0 +1,18 @@
+FROM node:26-alpine AS build
+RUN apk add --no-cache git && npm install --global pnpm@12.19.0
+WORKDIR /frequi
+# Base officielle figée ; ni copie de notre console ni réimplémentation des graphiques.
+RUN git init . \
+ && git remote add origin https://github.com/freqtrade/frequi.git \
+ && git fetch --depth 1 origin ba9f272efe8cf42ed8bff33d382a2c26d015af2c \
+ && git checkout --detach FETCH_HEAD
+COPY ui/frequi-azoth/ /azoth/
+RUN node /azoth/apply.mjs /frequi \
+ && pnpm install --frozen-lockfile \
+ && pnpm build
+
+FROM nginxinc/nginx-unprivileged:1.28-alpine
+COPY --from=build /frequi/dist/ /usr/share/nginx/html/
+COPY --from=build /frequi/LICENSE /usr/share/nginx/html/LICENSE-frequi.txt
+COPY ui/frequi-azoth/nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 8080

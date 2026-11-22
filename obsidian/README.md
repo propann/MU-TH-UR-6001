@@ -1,5 +1,9 @@
 # Obsidian
 
+**Quant Trading 1.0.0** est ajouté dans le même coffre quotidien ; son activation
+est enregistrée sur Drive. Voir la [mise en service FreqUI](../docs/TRADING-OBSIDIAN-2026-11-22.md)
+pour terminer le raccordement au moteur existant. Aucun nouveau coffre n'est requis.
+
 La source complète du plugin maison est dans
 [SuperIA Bridge](../components/super-ia/integrations/obsidian/superia-bridge/).
 Elle comprend `main.js`, `styles.css` et `manifest.json` ; il ne faut pas npm

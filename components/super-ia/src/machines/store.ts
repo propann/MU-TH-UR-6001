@@ -39,16 +39,12 @@ export async function ensureMachineStore(root?: string): Promise<{ path: string;
   const path = machinePath(home.root);
   try { await access(path); } catch (error) {
     if (!missing(error)) throw error;
-    const store: MachineStore = { schemaVersion: 1, updatedAt: new Date().toISOString(), machines: defaultMachines() };
+    const store: MachineStore = { schemaVersion: 1, updatedAt: new Date().toISOString(), machines: [] };
     await writeStore(path, store);
     return { path, store, created: true };
   }
   const store = JSON.parse(await readFile(path, "utf8")) as MachineStore;
   if (store.schemaVersion !== 1 || !Array.isArray(store.machines)) throw new Error("machines.json est invalide ou incompatible.");
-  if (store.machines.length === 0) {
-    store.machines = defaultMachines();
-    await writeStore(path, store);
-  }
   store.machines.forEach(validateMachine);
   return { path, store, created: false };
 }
@@ -124,8 +120,7 @@ export function defaultMachines(now = new Date().toISOString()): RemoteMachine[]
 
 export async function inspectMachines(root?: string): Promise<MachineCheck[]> {
   const { store } = await ensureMachineStore(root);
-  const machines = store.machines.length > 0 ? store.machines : defaultMachines();
-  return Promise.all(machines.map((machine) => inspectMachine(machine)));
+  return Promise.all(store.machines.map((machine) => inspectMachine(machine)));
 }
 
 export type { MachinePlatform, MachineTransport };

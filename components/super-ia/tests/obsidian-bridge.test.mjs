@@ -307,16 +307,12 @@ test('entrée sans code : aucun formulaire de connexion ni accès au stockage de
   assert.equal(f.plugin.setConnection,undefined);assert.equal(f.plugin.canRememberConnection,undefined);
 });
 
-test('trading natif : vue redimensionnable, données bornées et journaux filtrés en lecture seule', async()=>{
+test('le panneau IA ne charge plus la vue ni les appels du plugin trading', async()=>{
   const f=fixture();await f.plugin.onload();
-  f.setRespond(input=>input.url.includes('/trading/logs')?{status:200,json:{data:{messages:['INFO moteur prêt','ERROR exemple']}}}:{status:200,json:{readOnly:true,dryRun:true,observedAt:new Date().toISOString(),data:{state:'running',positions:[],daily:[]}}});
-  const view=f.plugin.tradingFactory({});await view.onOpen();
-  assert.equal(view.getViewType(),'superia-trading-view');assert.match(view.status.text,/DRY-RUN/);
-  view.tab='logs';await view.refresh();view.logSearch.value='exemple';view.logSearch.oninput();assert.equal(view.logOutput.text,'ERROR exemple');
-  assert.ok(f.requests.filter(request=>request.url.includes('/trading/')).every(request=>request.method==='GET'));
-  f.setRespond(input=>input.url.includes('/trading/view?')?{status:404,json:{error:'Route absente'}}:{status:200,json:{data:{online:true,dry_run:true,engine_status:'running'}}});
-  view.tab='overview';await view.refresh();assert.match(view.status.text,/Service ancien/);
-  view.onClose();assert.equal(view.closed,true);f.plugin.onunload();
+  assert.equal(f.plugin.tradingFactory,undefined);
+  assert.equal(f.plugin.activateTrading,undefined);
+  assert.ok(f.requests.every(request=>!request.url.includes('/trading/')));
+  f.plugin.onunload();
 });
 
 test('adresse enregistrée : actualisation immédiate du panneau sans bouton de reconnexion',async()=>{

@@ -189,10 +189,30 @@ const seeds: Seed[] = [
   }
 ];
 
+// Conserver les identifiants de transports documentés, distincts des profils spécialisés.
+const transportSeeds: Seed[] = [
+  { id: "codex-cli", label: "Codex CLI", kind: "cli-session", authMode: "session", command: "codex", notes: "Session locale à configurer explicitement." },
+  { id: "openai-api", label: "OpenAI API", kind: "api-key-env", authMode: "environment", baseUrl: "https://api.openai.com/v1", requiredEnv: ["OPENAI_API_KEY"], notes: "Activation et budget explicites requis." },
+  { id: "azure-openai", label: "Azure OpenAI", kind: "cloud-identity", authMode: "manual", notes: "Identité et endpoint à configurer hors dépôt." },
+  { id: "aws-bedrock", label: "AWS Bedrock", kind: "cloud-identity", authMode: "manual", notes: "Profil ou rôle AWS à configurer hors dépôt." },
+  { id: "google-vertex-ai", label: "Google Vertex AI", kind: "cloud-identity", authMode: "manual", notes: "Identité Google à configurer hors dépôt." },
+  { id: "github-models", label: "GitHub Models", kind: "openai-compatible", authMode: "manual", notes: "Endpoint et référence de secret à configurer explicitement." },
+  { id: "huggingface-router", label: "Hugging Face", kind: "openai-compatible", authMode: "environment", requiredEnv: ["HF_TOKEN"], notes: "Endpoint et budget à configurer explicitement." },
+  { id: "together-api", label: "Together AI", kind: "openai-compatible", authMode: "manual", notes: "Endpoint et référence de secret à configurer explicitement." },
+  { id: "mcp-stdio", label: "MCP stdio", kind: "mcp-stdio", authMode: "manual", notes: "Serveur local autorisé à déclarer avant usage." },
+  { id: "mcp-http", label: "MCP HTTP", kind: "mcp-http", authMode: "manual", notes: "Endpoint HTTPS autorisé à déclarer avant usage." },
+  { id: "acp-stdio", label: "ACP stdio", kind: "acp-stdio", authMode: "manual", notes: "Commande locale à déclarer avant usage." },
+  { id: "a2a-http", label: "A2A HTTP", kind: "a2a-http", authMode: "manual", notes: "Endpoint HTTPS autorisé à déclarer avant usage." },
+  { id: "ssh-worker", label: "Worker SSH", kind: "ssh-cli", authMode: "manual", command: "ssh", notes: "Hôte et clé SSH à déclarer hors dépôt." },
+  { id: "web-assisted", label: "Interface web assistée", kind: "web-assisted", authMode: "manual", notes: "Transfert humain explicite uniquement." },
+];
+
+const allSeeds = [...seeds, ...transportSeeds];
+
 export function defaultConnections(now = new Date().toISOString()): AiConnection[] {
-  return seeds.map((seed) => ({
+  return allSeeds.map((seed) => ({
     ...seed,
-    enabled: true,
+    enabled: false,
     args: [],
     requiredEnv: seed.requiredEnv ?? [],
     createdAt: now,
@@ -200,4 +220,4 @@ export function defaultConnections(now = new Date().toISOString()): AiConnection
   }));
 }
 
-export const connectionCatalog = seeds.map((seed) => ({ ...seed, requiredEnv: seed.requiredEnv ?? [] }));
+export const connectionCatalog = allSeeds.map((seed) => ({ ...seed, requiredEnv: seed.requiredEnv ?? [] }));

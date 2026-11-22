@@ -1,0 +1,39 @@
+/* Habillage Azoth de FreqUI : les données et graphiques restent ceux de FreqUI. */
+:root {
+  --color-brand-300: #b3f5c4;
+  --color-brand-400: #91ddeb;
+  --color-brand-500: #44b8cd;
+  --color-brand-600: #23758a;
+}
+:root.dark {
+  --ui-bg: #080f14;
+  --ui-bg-muted: #0e1a21;
+  --ui-bg-elevated: #101e25;
+  --ui-bg-accented: #182f39;
+  --ui-border: #324c57;
+  --ui-border-muted: #213640;
+  --ui-text: #e3edf0;
+  --ui-text-muted: #a1bcc6;
+  --ui-primary: #91ddeb;
+}
+html, body, #app { min-height: 100%; }
+#app { font-family: system-ui, sans-serif; }
+#app header, #app .drag-header {
+  font-family: ui-monospace, "Courier New", monospace;
+  letter-spacing: .035em;
+}
+.dark #app header {
+  background: #0e1a21;
+  border-top: 2px solid #91ddeb;
+}
+.dark #app .drag-header {
+  background: #102630;
+  color: #b3f5c4;
+  border-bottom-color: #324c57;
+}
+#app table { font-variant-numeric: tabular-nums; }
+#app :focus-visible { outline: 2px solid #44b8cd; outline-offset: 2px; }
+.azoth-readonly { color: var(--ui-text-muted); padding: .5rem; font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) {
+  body.ft-theme-transition, body.ft-theme-transition * { transition: none !important; }
+}

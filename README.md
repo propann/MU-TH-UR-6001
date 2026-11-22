@@ -1,5 +1,11 @@
 # MU-TH-UR-6001
 
+Le plugin **Quant Trading** est maintenant installé dans le même coffre Drive.
+Son raccordement à Freqtrade via FreqUI officiel et la séparation du panneau IA
+sont détaillés dans [TRADING-OBSIDIAN-2026-11-22.md](docs/TRADING-OBSIDIAN-2026-11-22.md).
+Le service FreqUI reste à construire et démarrer sur l'hôte Linux ; les descriptions
+historiques ci-dessous restent celles du déploiement antérieur.
+
 Dépôt privé unifié du poste Azoth, assemblé le 21 novembre 2026.
 L’interface quotidienne est **Obsidian + SuperIA Bridge** : chat Ollama,
 notes et mémoire, voix Piper et suivi Quant Core en lecture seule.

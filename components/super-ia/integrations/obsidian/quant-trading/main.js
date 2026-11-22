@@ -1,0 +1,101 @@
+const { ItemView, Plugin, PluginSettingTab, Setting } = require('obsidian');
+
+const VIEW_TYPE = 'quant-trading-view';
+
+function normalizeEndpoint(value) {
+  const url = new URL(String(value).trim());
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.search || url.hash || url.pathname !== '/') {
+    throw new Error('Adresse racine HTTP(S) de FreqUI attendue, sans identifiants.');
+  }
+  return url.href;
+}
+
+class TradingView extends ItemView {
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return 'Trading · FreqUI'; }
+  getIcon() { return 'chart-candlestick'; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; }
+  async onOpen() { this.plugin.views.add(this); this.render(); }
+  render() {
+    if (this.frame) this.frame.src = 'about:blank';
+    this.frame = null;
+    this.contentEl.empty();
+    this.contentEl.addClass('quant-trading-view');
+    const tools = this.contentEl.createDiv({ cls: 'quant-trading-toolbar' });
+    tools.createEl('strong', { text: 'AZOTH · TRADING' });
+    tools.createEl('span', { text: 'FreqUI · consultation', cls: 'quant-trading-hint' });
+    const reload = tools.createEl('button', { text: 'Actualiser', type: 'button' });
+    reload.onclick = () => this.render();
+    if (!this.plugin.settings.endpoint) {
+      this.contentEl.createEl('p', { text: 'Renseigne l’adresse de FreqUI dans Réglages → Quant Trading.' });
+      return;
+    }
+    this.contentEl.createEl('p', {
+      text: 'La connexion au bot se fait dans FreqUI. Si la vue reste vide, vérifie cette adresse dans ton navigateur : ' + this.plugin.settings.endpoint,
+      cls: 'quant-trading-hint',
+    });
+    this.frame = this.contentEl.createEl('iframe', { attr: {
+      src: this.plugin.settings.endpoint,
+      title: 'FreqUI Azoth — suivi du bot de trading',
+      sandbox: 'allow-scripts allow-same-origin allow-forms allow-downloads',
+      referrerpolicy: 'no-referrer',
+    } });
+  }
+  onClose() {
+    if (this.frame) this.frame.src = 'about:blank';
+    this.frame = null;
+    this.plugin.views.delete(this);
+  }
+}
+
+class TradingSettings extends PluginSettingTab {
+  constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
+  display() {
+    this.containerEl.empty();
+    let endpoint = this.plugin.settings.endpoint;
+    const feedback = this.containerEl.createEl('p', { attr: { role: 'status' } });
+    new Setting(this.containerEl)
+      .setName('Adresse de FreqUI Azoth')
+      .setDesc('Exemple sur le serveur : http://127.0.0.1:8766/. Sur Windows, utiliser l’adresse LAN effectivement publiée. Les identifiants du bot se saisissent dans FreqUI.')
+      .addText(control => control.setValue(endpoint).onChange(value => { endpoint = value; }))
+      .addButton(button => button.setButtonText('Enregistrer').onClick(async () => {
+        try {
+          await this.plugin.applyEndpoint(endpoint);
+          feedback.setText('Adresse enregistrée. La vue Trading a été actualisée.');
+        } catch (error) { feedback.setText(error.message); }
+      }));
+  }
+}
+
+class QuantTrading extends Plugin {
+  async onload() {
+    this.views = new Set();
+    const saved = await this.loadData();
+    this.settings = { endpoint: '' };
+    try { if (saved?.endpoint) this.settings.endpoint = normalizeEndpoint(saved.endpoint); } catch {}
+    this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
+    this.addRibbonIcon('chart-candlestick', 'Ouvrir Trading · FreqUI', () => this.activateView());
+    this.addCommand({ id: 'open-quant-trading', name: 'Ouvrir Trading · FreqUI', callback: () => this.activateView() });
+    this.addSettingTab(new TradingSettings(this.app, this));
+  }
+  async applyEndpoint(input) {
+    const next = { endpoint: normalizeEndpoint(input) };
+    await this.saveData(next);
+    this.settings = next;
+    for (const view of this.views) view.render();
+  }
+  async activateView() {
+    let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if (!leaf) {
+      leaf = this.app.workspace.getLeaf('tab');
+      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  onunload() {
+    for (const view of [...this.views]) view.onClose();
+  }
+}
+
+module.exports = QuantTrading;

@@ -25,6 +25,7 @@ import { localToolCatalog } from "./tools/catalog.js";
 import { runMatrixConsole } from "./ui/matrix.js";
 import { handleWebCommand } from "./web/cli.js";
 import { handleMachineCommand } from "./machines/cli.js";
+import { handleConnectionCommand } from "./connections/cli.js";
 
 function compactProvider(provider: typeof providerCatalog[number]) {
   return {
@@ -63,6 +64,7 @@ function printScan(scan: Awaited<ReturnType<typeof scanRepository>>): void {
 async function main(): Promise<void> {
   const [command = "help", ...args] = process.argv.slice(2);
   const json = args.includes("--json");
+  if (await handleConnectionCommand(command, args, json)) return;
 
   if (await handleSafetyCommand(command, args, json)) return;
   if (await handleOperationsCommand(command, args, json)) return;

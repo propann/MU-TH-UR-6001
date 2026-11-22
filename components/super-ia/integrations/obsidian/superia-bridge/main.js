@@ -1,7 +1,6 @@
 const { ItemView, Modal, Menu, Plugin, PluginSettingTab, Setting } = require('obsidian');
 
 const VIEW_TYPE = 'superia-bridge-view';
-const TRADING_VIEW_TYPE = 'superia-trading-view';
 const DEFAULT_ENDPOINT = 'http://192.168.2.132:8765/ia/';
 
 function normalizeEndpoint(input) {
@@ -96,132 +95,6 @@ class BackendConnection {
     if(this.flight){this.revision++;this.request?.destroy(new Error('Panneau fermé.'));this.request=null;this.flight=null;this.state='idle';}
   }
   dispose(){this.disposed=true;this.revision++;clearTimeout(this.timer);this.request?.destroy(new Error('Plugin fermé.'));this.timer=undefined;this.flight=null;}
-}
-
-class TradingView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=true;this.tab='overview';this.offset=0;this.sequence=0;this.autoscroll=true;}
-  getViewType(){return TRADING_VIEW_TYPE;}
-  getDisplayText(){return 'Trading · Quant Core';}
-  getIcon(){return 'chart-candlestick';}
-  async onOpen(){
-    this.closed=false;this.loading=false;this.sequence++;this.plugin.tradingViews.add(this);this.contentEl.empty();this.contentEl.addClass('superia-trading-view');
-    this.contentEl.createEl('h2',{text:'QUANT CORE // TRADING'});
-    this.contentEl.createEl('p',{text:'Lecture seule · simulation exigée pour les données détaillées',cls:'superia-setting-help'});
-    this.status=this.contentEl.createEl('p',{attr:{role:'status','aria-live':'polite'}});
-    const nav=this.contentEl.createDiv({cls:'superia-trading-tabs'});this.tabs=[];
-    for(const [key,label] of [['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Graphique'],['strategy','Stratégie / paires'],['logs','Journaux'],['backtests','Backtests']]){
-      const button=nav.createEl('button',{text:label,type:'button'});button.onclick=()=>{this.tab=key;void this.refresh();};this.tabs.push([key,button]);
-    }
-    const tools=this.contentEl.createDiv({cls:'superia-bridge-actions'});
-    this.refreshButton=tools.createEl('button',{text:'Actualiser',type:'button'});this.refreshButton.onclick=()=>void this.refresh();
-    this.body=this.contentEl.createDiv({cls:'superia-trading-body'});
-    await this.refresh();
-    if(!this.closed){this.timer=setInterval(()=>{if(this.tab!=='logs' || this.autoscroll)void this.refresh(true);},30000);this.timer?.unref?.();}
-  }
-  show(value){return value===undefined || value===null || value===''?'Indisponible':typeof value==='object'?JSON.stringify(value):String(value);}
-  table(parent,columns,rows){
-    if(!Array.isArray(rows)){parent.createEl('p',{text:'Données indisponibles.'});return;}
-    if(!rows.length){parent.createEl('p',{text:'Aucune donnée dans cette sélection.'});return;}
-    const wrap=parent.createDiv({cls:'superia-trading-table-wrap'}),table=wrap.createEl('table');
-    const head=table.createEl('thead').createEl('tr');for(const [,label] of columns)head.createEl('th',{text:label});
-    const tbody=table.createEl('tbody');for(const row of rows){const tr=tbody.createEl('tr');for(const [key] of columns)tr.createEl('td',{text:this.show(row[key])});}
-  }
-  grid(parent,entries){const grid=parent.createEl('dl',{cls:'superia-trading-grid'});for(const [label,value] of entries){grid.createEl('dt',{text:label});grid.createEl('dd',{text:this.show(value)});}}
-  async refresh(background=false){
-    if(this.closed || this.loading)return;
-    this.loading=true;this.refreshButton.disabled=true;const seq=++this.sequence,tab=this.tab;
-    this.tabs.forEach(([key,button])=>{button.disabled=key===tab;});
-    this.status.setText('Lecture du moteur…');
-    try{
-      if(tab==='logs'){
-        const result=await this.plugin.api('api/trading/logs?limit=200');if(this.closed || seq!==this.sequence || tab!==this.tab)return;
-        this.logs=Array.isArray(result.data?.messages)?result.data.messages:[];
-        if(!background || !this.logOutput){this.body.empty();const filters=this.body.createDiv({cls:'superia-bridge-actions'});
-          this.logSearch=filters.createEl('input',{type:'search',attr:{placeholder:'Rechercher dans les journaux','aria-label':'Rechercher dans les journaux'}});
-          this.logLevel=filters.createEl('select',{attr:{'aria-label':'Niveau des journaux'}});for(const value of ['Tous','DEBUG','INFO','WARNING','ERROR'])this.logLevel.createEl('option',{value,text:value});
-          const label=filters.createEl('label',{text:'Défilement automatique '});const scroll=label.createEl('input',{type:'checkbox'});scroll.checked=this.autoscroll;scroll.onchange=()=>{this.autoscroll=scroll.checked;};
-          this.logOutput=this.body.createEl('pre',{cls:'superia-trading-logs'});this.logSearch.oninput=this.logLevel.onchange=()=>this.renderLogs();
-        }this.renderLogs();this.status.setText('Journaux · lecture du '+new Date().toLocaleTimeString('fr-FR'));return;
-      }
-      this.logOutput=null;
-      if(tab==='candles'){
-        if(!background){this.body.empty();const form=this.body.createDiv({cls:'superia-bridge-actions'});
-          this.pairInput=form.createEl('input',{value:this.pair || '',attr:{placeholder:'BTC/USDC:USDC','aria-label':'Paire'}});
-          this.timeframeInput=form.createEl('input',{value:this.timeframe || '5m',attr:{'aria-label':'Période'}});
-          const load=form.createEl('button',{text:'Afficher',type:'button'});load.onclick=()=>{this.pair=this.pairInput.value.trim();this.timeframe=this.timeframeInput.value.trim();void this.refresh(true);};this.chart=this.body.createDiv();
-        }
-        if(!this.pair){this.status.setText('Choisis une paire exacte et sa période pour lire les chandeliers du moteur.');return;}
-      }
-      const section=tab==='positions'?'overview':tab;
-      const params=new URLSearchParams({section,...(tab==='history'?{offset:String(this.offset)}:{}),...(tab==='candles'?{pair:this.pair,timeframe:this.timeframe || '5m'}:{})});
-      let result;
-      try{result=await this.plugin.api('api/trading/view?'+params);}
-      catch(error){
-        if(error.status===404 && tab==='overview'){
-          const legacy=await this.plugin.api('api/trading/status');
-          if(this.closed || seq!==this.sequence || tab!==this.tab)return;
-          const data=legacy.data || {};this.body.empty();
-          this.status.setText('Service ancien · suivi de base disponible · mise à jour serveur nécessaire pour les nouveaux onglets.');
-          this.grid(this.body,[['État',data.engine_status || data.bot_state],['Mode',data.dry_run===true?'DRY-RUN':data.dry_run===false?'RÉEL':'Non confirmé'],['Exchange',data.exchange],['Stratégie',data.strategy],['Positions',data.open_trades],['PnL total',data.degraded?null:data.profit_total]]);return;
-        }
-        throw error;
-      }
-      if(this.closed || seq!==this.sequence || tab!==this.tab)return;
-      if(result.readOnly!==true || result.dryRun!==true)throw new Error('Mode dry-run non confirmé.');
-      const data=result.data;
-      this.status.setText('DRY-RUN · '+(result.stale?'PÉRIMÉ · ':result.degraded?'PARTIEL · ':'')+'Lecture du '+new Date(result.observedAt).toLocaleString('fr-FR')+(data.state?' · '+String(data.state).toUpperCase():'')+(data.exchange?' · '+data.exchange:''));
-      if(tab!=='candles')this.body.empty();
-      if(result.degraded)this.body.createEl('p',{text:'Sources indisponibles : '+(result.unavailable || []).join(', '),cls:'superia-trading-warning'});
-      if(tab==='overview'){
-        const today=data.daily?.[0];
-        this.grid(this.body,[['Stratégie',data.strategy],['Période',data.timeframe],['Devise',data.stake_currency],['PnL total',data.profit?.profit_all_coin],['PnL total (%)',data.profit?.profit_all_percent],['PnL journalier',today?.abs_profit],['Solde du bot',data.balance?.total_bot],['Solde total',data.balance?.total],['Exposition (capital engagé)',data.exposure],['Positions ouvertes',Array.isArray(data.positions)?data.positions.length:null],['Maximum de positions',data.max_open_trades]]);
-        this.body.createEl('p',{text:'Équité : indisponible tant qu’une série d’équité n’est pas fournie par le moteur.'});
-        this.table(this.body,[['date','Jour'],['abs_profit','PnL réalisé'],['rel_profit','Ratio'],['trade_count','Opérations']],data.daily);
-      }else if(tab==='positions')this.table(this.body,[['pair','Paire'],['is_short','Short'],['open_rate','Entrée'],['current_rate','Cours'],['amount','Quantité'],['stake_amount','Capital engagé'],['profit_abs','PnL'],['profit_pct','PnL %'],['stop_loss_abs','Stop'],['open_date','Ouverture']],data.positions);
-      else if(tab==='history'){
-        const pagination=this.body.createDiv({cls:'superia-bridge-actions'});
-        const prev=pagination.createEl('button',{text:'Précédent',type:'button'});prev.disabled=!this.offset;prev.onclick=()=>{this.offset=Math.max(0,this.offset-50);void this.refresh();};
-        pagination.createEl('span',{text:'À partir de '+this.offset+' · total '+this.show(data.total)});
-        const next=pagination.createEl('button',{text:'Suivant',type:'button'});next.disabled=!Array.isArray(data.trades) || data.trades.length<50 || this.offset>=100000;next.onclick=()=>{this.offset+=50;void this.refresh();};
-        this.table(this.body,[['trade_id','ID'],['pair','Paire'],['open_date','Ouverture'],['close_date','Clôture'],['close_profit_abs','PnL réalisé'],['exit_reason','Sortie']],data.trades);
-        const orders=(data.trades || []).flatMap(trade=>(trade.orders || []).map(order=>({...order,pair:trade.pair})));
-        this.body.createEl('h3',{text:'Ordres associés aux opérations affichées'});this.table(this.body,[['pair','Paire'],['order_id','Ordre'],['status','État'],['ft_order_side','Sens'],['price','Prix'],['filled','Exécuté']],orders);
-      }else if(tab==='strategy'){
-        this.grid(this.body,Object.entries(data).filter(([key])=>!['whitelist','blacklist','locks'].includes(key)));
-        this.body.createEl('h3',{text:'Liste autorisée'});this.body.createEl('p',{text:this.show(data.whitelist)});
-        this.body.createEl('h3',{text:'Liste noire'});this.body.createEl('p',{text:this.show(data.blacklist)});
-        this.body.createEl('h3',{text:'Verrous / protections actives'});this.table(this.body,[['pair','Paire'],['side','Sens'],['reason','Raison'],['lock_end_time','Fin'],['active','Actif']],data.locks);
-        this.body.createEl('p',{text:'Seuls les paramètres publiés par le moteur sont présentés. Aucune modification depuis Obsidian.'});
-      }else if(tab==='backtests'){
-        this.body.createEl('p',{text:'Résultats déjà présents dans le moteur ; aucun backtest n’est lancé ici.'});
-        this.table(this.body,[['filename','Résultat'],['strategy','Stratégie'],['timeframe','Période'],['profit_total','Profit'],['total_trades','Opérations'],['backtest_start_time','Début'],['backtest_end_time','Fin']],data.results);
-      }else if(tab==='candles')this.drawChart(data.candles,data.executions);
-    }catch(error){if(!this.closed && seq===this.sequence){this.status.setText(error.message+' · actualisation automatique dans 30 s.');if(!background){this.body.createEl('p',{text:'Le service peut nécessiter sa mise à jour. Les données absentes ne sont pas remplacées par des valeurs de démonstration.'});}}}
-    finally{if(seq===this.sequence){this.loading=false;if(!this.closed)this.refreshButton.disabled=false;if(!this.closed && tab!==this.tab)void this.refresh();}}
-  }
-  renderLogs(){if(!this.logOutput)return;const text=this.logSearch.value.toLowerCase(),level=this.logLevel.value;this.logOutput.setText(this.logs.filter(line=>String(line).toLowerCase().includes(text) && (level==='Tous' || String(line).includes(level))).join('\n') || 'Aucune ligne correspondante.');if(this.autoscroll)this.logOutput.scrollTop=this.logOutput.scrollHeight;}
-  drawChart(rows,executions){
-    this.chart.empty();const candles=Array.isArray(rows)?rows.filter(row=>['open','high','low','close'].every(key=>typeof row[key]==='number' && Number.isFinite(row[key]))):[];
-    if(!candles.length){this.chart.createEl('p',{text:'Aucun chandelier valide disponible.'});return;}
-    const canvas=this.chart.createEl('canvas',{attr:{width:'1000',height:'360','aria-label':'Chandeliers réels et signaux de stratégie'}}),ctx=canvas.getContext?.('2d');
-    this.chart.createEl('p',{text: candles.length+' chandeliers · vert : hausse · rouge : baisse · flèches : signaux réels de la stratégie (entrée / sortie), pas preuve d’exécution.'});
-    if(!ctx)return;
-    const min=Math.min(...candles.map(c=>c.low)),max=Math.max(...candles.map(c=>c.high));const y=value=>320-(value-min)/(max-min || 1)*280,step=920/candles.length;
-    ctx.clearRect(0,0,1000,360);ctx.font='12px monospace';ctx.fillStyle='#d5e4dd';ctx.fillText(String(max),5,25);ctx.fillText(String(min),5,338);
-    candles.forEach((row,index)=>{const x=65+index*step;ctx.strokeStyle=ctx.fillStyle=row.close>=row.open?'#85ddaa':'#f28b82';ctx.beginPath();ctx.moveTo(x,y(row.high));ctx.lineTo(x,y(row.low));ctx.stroke();ctx.fillRect(x-Math.max(1,step*.25),Math.min(y(row.open),y(row.close)),Math.max(1,step*.5),Math.max(1,Math.abs(y(row.open)-y(row.close))));
-      if(row.enter_long===1 || row.enter_short===1){ctx.fillStyle='#c8bbff';ctx.fillText('↑',x,y(row.low)+18);}if(row.exit_long===1 || row.exit_short===1){ctx.fillStyle='#ffd486';ctx.fillText('↓',x,y(row.high)-8);}
-    });
-    const stamps=candles.map(row=>typeof row.date==='number'?row.date:Date.parse(row.date));
-    const markers=new Set();
-    for(const trade of executions || [])for(const [kind,date,price] of [['E',trade.open_date,trade.open_rate],['S',trade.close_date,trade.close_rate]]){
-      const stamp=Date.parse(date),id=trade.trade_id+kind;if(markers.has(id) || !Number.isFinite(stamp) || typeof price!=='number' || stamp<stamps[0] || stamp>stamps.at(-1))continue;markers.add(id);
-      let nearest=0;for(let index=1;index<stamps.length;index++)if(Math.abs(stamps[index]-stamp)<Math.abs(stamps[nearest]-stamp))nearest=index;
-      ctx.fillStyle='#ffffff';ctx.fillText(kind,65+nearest*step,y(price));
-    }
-    this.chart.createEl('p',{text:'E / S : entrées et sorties des opérations réellement retournées par le moteur. Historique limité aux 100 dernières opérations.'});
-    this.table(this.chart,[['date','Dernier chandelier'],['open','O'],['high','H'],['low','L'],['close','C']],candles.slice(-1));
-  }
-  onClose(){this.closed=true;this.sequence++;clearInterval(this.timer);this.plugin.tradingViews.delete(this);}
 }
 
 class MemoryModal extends Modal {
@@ -345,7 +218,6 @@ class SuperIAView extends ItemView {
     this.settingsToggle = actions.createEl('button', { text: 'Réglages', type: 'button', attr: { 'aria-haspopup': 'dialog' } });
     this.historyButton=actions.createEl('button',{text:'Historique',type:'button'});
     this.historyButton.onclick=()=>new HistoryModal(this).open();
-    actions.createEl('button',{text:'Trading',type:'button'}).onclick=()=>void this.plugin.activateTrading();
     this.clearButton = actions.createEl('button', { text: 'Nouveau', type: 'button' });
     this.preferences=new PreferencesModal(this);
     this.settingsToggle.onclick=()=>this.preferences.open();
@@ -911,7 +783,7 @@ class SuperIASettingTab extends PluginSettingTab {
 
 class SuperIABridge extends Plugin {
   async onload() {
-    this.views = new Set();this.tradingViews=new Set();
+    this.views = new Set();
     const data = await this.loadData();
     try { this.settings = { endpoint: normalizeEndpoint(data?.endpoint || DEFAULT_ENDPOINT) }; }
     catch { this.settings = { endpoint: DEFAULT_ENDPOINT }; }
@@ -922,15 +794,9 @@ class SuperIABridge extends Plugin {
     this.app.workspace.onLayoutReady?.(()=>void this.connection.ensure());
     void this.connection.ensure();
     this.registerView(VIEW_TYPE, leaf => { const view = new SuperIAView(leaf, this); this.views.add(view); return view; });
-    this.registerView(TRADING_VIEW_TYPE,leaf=>new TradingView(leaf,this));
     this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
     this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
     this.addSettingTab(new SuperIASettingTab(this.app, this));
-  }
-  async activateTrading(){
-    let leaf=this.app.workspace.getLeavesOfType(TRADING_VIEW_TYPE)[0];
-    if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:TRADING_VIEW_TYPE,active:true});}
-    await this.app.workspace.revealLeaf(leaf);
   }
   async applyEndpoint(input) {
     const endpoint=normalizeEndpoint(input);
@@ -1024,7 +890,7 @@ class SuperIABridge extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   onunload() {
-    for(const view of this.tradingViews || [])view.onClose(); for (const view of this.views || []) view.onClose(); this.views?.clear();this.connection?.dispose();if(typeof window!=='undefined')window.removeEventListener?.('online',this.networkOnline); }
+    for (const view of this.views || []) view.onClose(); this.views?.clear();this.connection?.dispose();if(typeof window!=='undefined')window.removeEventListener?.('online',this.networkOnline); }
 }
 
 module.exports = SuperIABridge;
