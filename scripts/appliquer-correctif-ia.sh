@@ -71,6 +71,7 @@ printf '[4/4] Diagnostic réel des modèles et du chat local…\n'
 python3 - <<'PY'
 import json
 import os
+import re
 import urllib.request
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 base = 'http://127.0.0.1:3210'
@@ -81,13 +82,16 @@ if not models:
 model = os.environ.get('SUPERIA_TEST_MODEL') or models[0]['name']
 payload = {'provider':'ollama', 'model':model, 'think':False, 'maxTokens':128,
            'vaultContext':True, 'memoryContext':False,
-           'messages':[{'role':'user','content':'Réponds simplement : liaison IA locale opérationnelle. Aucun outil nécessaire.'}]}
+           'messages':[{'role':'user','content':'Comment t’appelles-tu ? Réponds en une phrase. Aucun outil nécessaire.'}]}
 request = urllib.request.Request(base + '/api/chat', data=json.dumps(payload).encode(), headers={'Content-Type':'application/json'})
 with http.open(request, timeout=190) as response:
   result = json.load(response)
 if not str(result.get('message', '')).strip():
   raise SystemExit('Le modèle a répondu sans texte.')
 print('OK — une réponse réelle reçue du modèle local : ' + model)
+if not re.search(r'\b(mother|maman)\b', result['message'], re.I):
+  raise SystemExit('Le chat répond mais le modèle ne donne pas encore l’identité MOTHER / MAMAN attendue.')
+print('OK — identité MOTHER / MAMAN reconnue par le modèle.')
 for warning in result.get('warnings', []):
   print('AVERTISSEMENT — ' + warning)
 PY

@@ -3,6 +3,17 @@ const { ItemView, Modal, Menu, Plugin, PluginSettingTab, Setting } = require('ob
 const VIEW_TYPE = 'superia-bridge-view';
 const DEFAULT_ENDPOINT = 'http://192.168.2.132:8765/ia/';
 
+const MODEL_PALETTE = { qwen:'#39ff9e', deepseek:'#00e5ff', llama:'#c084fc', mistral:'#ff7b54', gemma:'#ffd166' };
+function getModelColor(modelName = '', customOverrides = {}) {
+  if (/^#[0-9a-f]{6}$/i.test(customOverrides?.[modelName] || '')) return customOverrides[modelName];
+  if(!modelName)return MODEL_PALETTE.qwen;
+  const lower=String(modelName).toLowerCase();
+  for(const [family,color] of Object.entries(MODEL_PALETTE))if(lower.includes(family))return color;
+  let hash=0;for(const char of String(modelName))hash=(char.charCodeAt(0)+((hash<<5)-hash))|0;
+  return `hsl(${Math.abs(hash)%360}, 95%, 65%)`;
+}
+function setModelColor(element, color) { if(element?.style?.setProperty)element.style.setProperty('--model-color',color); }
+
 function normalizeEndpoint(input) {
   const url = new URL(String(input).trim());
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
@@ -201,7 +212,7 @@ class PreferencesModal extends Modal {
 class SuperIAView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.messages = []; this.sources = []; this.busy = false; this.closed = false; this.generation = 0; this.pendingHistoryId='';this.conversationId=''; this.conversationRevision=0; this.historyAvailable=true; }
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return 'Super IA'; }
+  getDisplayText() { return 'MOTHER · MU-TH-UR 6000'; }
   getIcon() { return 'bot'; }
   async onOpen() {
     this.closed = false;this.lifecycle=(this.lifecycle || 0)+1;this.busy=false;this.resuming=false;this.readyTask=null;this.pendingTurn=null;this.plugin.views.add(this);
@@ -209,24 +220,35 @@ class SuperIAView extends ItemView {
     root.empty(); root.addClass('superia-bridge');
     root.oncopy=root.oncut=root.onpaste=event=>event.stopPropagation();
     root.onkeydown=event=>{if((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key))event.stopPropagation();};
+    this.root=root;
     const header = root.createDiv({ cls: 'superia-bridge-header' });
-    header.createEl('small', { text: 'NOSTROMO // INTERFACE ÉQUIPAGE', cls: 'superia-terminal-kicker' });
-    header.createEl('strong', { text: 'MU-TH-UR 6000' });
-    const telemetry = header.createDiv({ cls: 'superia-terminal-telemetry' });
-    this.signal = telemetry.createEl('span', { text: '● Connexion en cours' });
-    const actions = root.createDiv({ cls: 'superia-bridge-actions superia-main-actions' });
-    this.settingsToggle = actions.createEl('button', { text: 'Réglages', type: 'button', attr: { 'aria-haspopup': 'dialog' } });
-    this.historyButton=actions.createEl('button',{text:'Historique',type:'button'});
-    this.historyButton.onclick=()=>new HistoryModal(this).open();
-    this.clearButton = actions.createEl('button', { text: 'Nouveau', type: 'button' });
+    const top=header.createDiv({cls:'superia-header-top'});
+    top.createEl('span',{text:'W▾Y',cls:'superia-company-mark',attr:{title:'Nostromo · repère Weyland-Yutani', 'aria-label':'Repère Nostromo'}});
+    this.modelDot=top.createEl('span',{text:'●',cls:'superia-model-dot',attr:{'aria-hidden':'true'}});
+    this.model = top.createEl('select',{cls:'superia-quick-model',attr:{'aria-label':'Modèle actif',title:'Modèle actif'}});
+    this.vaultStatus=top.createEl('small',{text:'COFFRE : NON VÉRIFIÉ',cls:'superia-vault-state',attr:{title:'Le statut sera confirmé lors de la recherche documentaire.'}});
+    this.muteButton=top.createEl('button',{text:'🔊',type:'button',attr:{title:'Couper la voix','aria-label':'Couper la voix'}});
+    this.muteButton.onclick=()=>{this.plugin.settings.voiceEnabled=!this.plugin.settings.voiceEnabled;this.stopVoice();this.refreshVoices();this.updateMuteButton();void this.plugin.savePreferences().catch(()=>this.status.setText('Réglage non enregistré.'));};
+    this.clock=top.createEl('time',{cls:'superia-clock',attr:{'aria-label':'Heure locale'}});
+    const tick=()=>this.clock.setText(new Date().toLocaleTimeString('fr-FR',{hour12:false}));tick();
+    this.clockTimer=setInterval(tick,1000);this.clockTimer?.unref?.();
+    const lower=header.createDiv({cls:'superia-header-bottom'});
+    const identity=lower.createDiv({cls:'superia-identity'});
+    identity.createEl('strong',{text:'MU-TH-UR 6000'});
+    this.signal=identity.createEl('span',{text:'● CONNEXION',cls:'superia-terminal-telemetry',attr:{role:'status'}});
+    const actions=lower.createDiv({cls:'superia-bridge-actions superia-main-actions'});
+    const action=(icon,label)=>{const button=actions.createEl('button',{type:'button',attr:{title:label,'aria-label':label}});button.createEl('span',{text:icon,attr:{'aria-hidden':'true'}});button.createEl('span',{text:label,cls:'superia-action-label'});return button;};
+    this.settingsToggle=action('⚙','Réglages');this.settingsToggle.setAttribute?.('aria-haspopup','dialog');
+    this.historyButton=action('▤','Historique');this.historyButton.onclick=()=>new HistoryModal(this).open();
+    this.tradingButton=action('◈','Trading');
+    this.tradingButton.onclick=async()=>{try{const trader=this.app.plugins?.getPlugin?.('quant-trading');if(!trader?.activateView)throw new Error('Active le plugin Quant Trading pour ouvrir ce poste.');await trader.activateView();}catch(error){this.status.setText(error.message);}};
+    this.clearButton=action('+','Nouveau');
     this.preferences=new PreferencesModal(this);
     this.settingsToggle.onclick=()=>this.preferences.open();
     const settings=this.preferences.sections.conversation;
     settings.createEl('h3',{text:'Conversation'});
     settings.createEl('p',{text:'Choisis le modèle et les informations qu’il peut consulter.',cls:'superia-setting-help'});
-    this.modelSummary=header.createEl('small',{cls:'superia-active-model',text:'Détection du modèle…'});
-    const modelLabel = settings.createEl('label', { text: 'Modèle de conversation' });
-    this.model = modelLabel.createEl('select');
+    this.modelSummary=settings.createEl('small',{cls:'superia-active-model',text:'Le modèle se choisit dans l’en-tête du terminal.'});
     const modelActions=settings.createDiv({cls:'superia-bridge-actions'});
     this.refreshModelsButton=modelActions.createEl('button',{text:'Actualiser les modèles',type:'button'});
     this.refreshModelsButton.onclick=()=>void this.loadModels(true);
@@ -248,24 +270,24 @@ class SuperIAView extends ItemView {
     thinkingLabel.createEl('span',{text:'Raisonnement du modèle'});
     thinkingLabel.createEl('small',{text:'Si compatible. La réponse peut prendre plus de temps.'});
     const saveContext = () => {
-      this.plugin.settings.useNotes = this.context.checked; this.plugin.settings.useMemory = this.memory.checked;this.plugin.settings.thinking=this.thinking.checked;
+      this.plugin.settings.useNotes = this.context.checked;this.vaultStatus.setText(this.context.checked?'COFFRE : NON VÉRIFIÉ':'COFFRE : DÉSACTIVÉ'); this.plugin.settings.useMemory = this.memory.checked;this.plugin.settings.thinking=this.thinking.checked;
       void this.plugin.savePreferences().catch(() => this.status.setText('Réglage non enregistré.'));
     };
     this.context.onchange = saveContext; this.memory.onchange = saveContext;this.thinking.onchange=saveContext;
     settings.createEl('button',{text:'Gérer la mémoire',type:'button'}).onclick=()=>{this.preferences.close();new MemoryModal(this.plugin).open();};
     this.setupVoiceMonitor(root);
-    this.setupVoice(this.preferences.sections.voice,this.voiceMonitorActions);
+    this.setupVoice(this.preferences.sections.voice,this.voiceMonitorActions);this.updateMuteButton();
     this.setupServerPreferences(this.preferences.sections.server);
     this.status = root.createEl('p', { cls: 'superia-bridge-status', attr: { role: 'status', 'aria-live': 'polite' } });
-    this.log = root.createDiv({ cls: 'superia-bridge-messages', attr: { role: 'log', 'aria-label': 'Discussion Super IA' } });
-    this.addMessage('assistant', 'Liaison équipage ouverte.\nQue souhaites-tu explorer dans tes archives ?');
+    this.log = root.createDiv({ cls: 'superia-bridge-messages', attr: { role: 'log', 'aria-label': 'Discussion avec MOTHER' } });
+    this.addMessage('assistant', 'MOTHER / MAMAN\nINTERFACE 2037 · EN ATTENTE DE REQUÊTE');
     const form = root.createEl('form', { cls: 'superia-bridge-composer' });
-    this.prompt = form.createEl('textarea', { attr: { placeholder: 'Écris ton message…', 'aria-label': 'Message à Super IA', rows: '2', required: '' } });
+    this.prompt = form.createEl('textarea', { attr: { placeholder: 'MAMAN, …', 'aria-label': 'Message à MAMAN', rows: '2', required: '' } });
     this.prompt.oncontextmenu=event=>this.showTextMenu(event);
     this.prompt.onpaste=event=>event.stopPropagation();
     this.prompt.oninput = () => { this.prompt.style.height = 'auto'; this.prompt.style.height = Math.min(this.prompt.scrollHeight, 170) + 'px'; };
     const buttons = form.createDiv({ cls: 'superia-bridge-actions' });
-    this.saveButton = buttons.createEl('button', { text: 'Enregistrer dans Inbox', type: 'button' }); this.saveButton.disabled = true;
+    this.saveButton = buttons.createEl('button', { text: '📥 Inbox', type: 'button' }); this.saveButton.disabled = true;
     this.saveButton.onclick = () => void this.saveDraft();
     this.sendButton = buttons.createEl('button', { text: 'Envoyer ↵', type: 'submit' }); this.sendButton.disabled = false;
     form.createEl('small', { text: 'Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne', cls: 'superia-composer-hint' });
@@ -305,9 +327,9 @@ class SuperIAView extends ItemView {
     if(this.closed || lifecycle!==this.lifecycle)return;
     if(!Array.isArray(data.messages) || typeof data.id!=='string')throw new Error('Historique invalide.');
     this.stopVoice(); this.conversationId=data.id; this.conversationRevision=data.revision;
-    this.messages=data.messages.map(message=>({role:message.role,content:message.content,sources:noteSources(message.sources)}));
+    this.messages=data.messages.map(message=>({role:message.role,content:message.content,sources:noteSources(message.sources),model:message.model || data.model || ''}));
     this.log.empty();
-    for(const message of this.messages)this.addMessage(message.role,message.content,message.sources);
+    for(const message of this.messages)this.addMessage(message.role,message.content,message.sources,message.model);
     const last=[...this.messages].reverse().find(message=>message.role==='assistant');
     this.sources=last?.sources || []; this.saveButton.disabled=!last; this.readButton.disabled=!last || !this.voiceAvailable();
     if(Array.from(this.model.options).some(option=>option.value===data.model))this.model.value=data.model;
@@ -316,7 +338,8 @@ class SuperIAView extends ItemView {
     await this.plugin.savePreferences();
     this.status.setText('Conversation reprise · '+data.title);
   }
-  updateModelSummary(){this.modelSummary?.setText(this.model.value || 'Aucun modèle disponible');}
+  updateModelSummary(){this.modelSummary?.setText(this.model.value || 'Aucun modèle disponible');this.modelColor=getModelColor(this.model.value,this.plugin.settings.modelColors);setModelColor(this.root,this.modelColor);this.drawVoiceWave();}
+  updateMuteButton(){if(this.voiceEnabled)this.voiceEnabled.checked=this.plugin.settings.voiceEnabled;this.muteButton?.setText(this.plugin.settings.voiceEnabled?'🔊':'🔇');const label=this.plugin.settings.voiceEnabled?'Couper la voix':'Activer la voix';this.muteButton?.setAttribute?.('title',label);this.muteButton?.setAttribute?.('aria-label',label);this.muteButton?.setAttribute?.('aria-pressed',String(!this.plugin.settings.voiceEnabled));}
   get connectionTimer(){return this.plugin.connection.timer;}
   get connectionAttempts(){return this.plugin.connection.attempts;}
   applyConnectionState(connection){
@@ -329,7 +352,7 @@ class SuperIAView extends ItemView {
       const previous=this.plugin.settings.model;
       this.model.empty();for(const model of connection.models)this.model.createEl('option',{value:model.name,text:model.name});
       if(Array.from(this.model.options).some(model=>model.value===previous))this.model.value=previous;
-      this.updateModelSummary();this.signal.setText('● CONNECTÉ');
+      this.updateModelSummary();this.signal.setText('● LIAISON ACTIVE');
       this.status.setText(connection.notice || 'Prêt · '+connection.models.length+' modèles disponibles');
       if(this.voiceEngine.value==='piper')void this.loadServerVoice();
     }else{
@@ -410,9 +433,10 @@ class SuperIAView extends ItemView {
     }
     menu.showAtMouseEvent(event);
   }
-  addMessage(role, text, sources = []) {
+  addMessage(role, text, sources = [], model = this.model?.value || this.plugin.settings.model) {
     const item=this.log.createDiv({cls:'superia-bridge-message '+role});
-    item.createEl('strong',{text:role==='user'?'> ÉQUIPAGE':'MU-TH-UR // RÉPONSE'});
+    if(role==='assistant')setModelColor(item,getModelColor(model,this.plugin.settings.modelColors));
+    item.createEl('strong',{text:role==='user'?'> ÉQUIPAGE':'MOTHER / MAMAN'+(model?' · '+model:'')});
     const content=item.createEl('div',{text,cls:'superia-message-text',attr:{tabindex:'0'}});
     content.oncontextmenu=event=>this.showTextMenu(event,content);
     this.addSources(item,sources);this.log.scrollTop=this.log.scrollHeight;return {item,content};
@@ -442,7 +466,7 @@ class SuperIAView extends ItemView {
       void this.loadModels();return;
     }
     this.stopVoice();this.readButton.disabled=true;
-    this.busy=true;this.sendButton.disabled=true;this.saveButton.disabled=true;this.clearButton.disabled=true;this.historyButton.disabled=true;this.model.disabled=true;this.refreshModelsButton.disabled=true;
+    this.busy=true;this.root.setAttribute?.('aria-busy','true');this.vaultStatus.setText(this.context.checked?'COFFRE : VÉRIFICATION':'COFFRE : DÉSACTIVÉ');this.sendButton.disabled=true;this.saveButton.disabled=true;this.clearButton.disabled=true;this.historyButton.disabled=true;this.model.disabled=true;this.refreshModelsButton.disabled=true;
     this.messages.push({role:'user',content:text});this.addMessage('user',text);this.prompt.value='';
     if(this.prompt.style)this.prompt.style.height='auto';
     const reply=this.addMessage('assistant','Chargement du modèle et préparation de la réponse…');
@@ -477,7 +501,8 @@ class SuperIAView extends ItemView {
       if(this.closed)return;
       if(!data.message)throw new Error('Le modèle a répondu sans texte.');
       answer=data.message;reply.content.setText(answer);this.sources=noteSources(data.sources);this.addSources(reply.item,this.sources);
-      this.messages.push({role:'assistant',content:answer,sources:this.sources});
+      this.messages.push({role:'assistant',content:answer,sources:this.sources,model:this.model.value});
+      this.vaultStatus.setText(data.warnings?.length?'COFFRE : INDISPONIBLE':this.context.checked?'COFFRE : ACTIF':'COFFRE : DÉSACTIVÉ');
       this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s'+(data.warnings?.length?' · '+data.warnings.join(' · '):''));
       this.signal.setText(data.truncated?'○ RÉPONSE INCOMPLÈTE':'● RÉPONSE TERMINÉE');
       this.saveButton.disabled=false;this.readButton.disabled=!this.voiceAvailable();
@@ -485,11 +510,11 @@ class SuperIAView extends ItemView {
     }catch(error){
       if(!this.closed){
         if(answer)reply.content.setText(answer+'\n\n[Réponse interrompue : '+error.message+']');else reply.item.remove();
-        this.signal.setText('○ RÉPONSE INTERROMPUE');this.status.setText(error.message);this.messages.pop();this.prompt.value=text;
+        this.signal.setText('○ RÉPONSE INTERROMPUE');this.vaultStatus.setText(this.context.checked?'COFFRE : NON VÉRIFIÉ':'COFFRE : DÉSACTIVÉ');this.status.setText(error.message);this.messages.pop();this.prompt.value=text;
         if(error.network || error.status===502 || error.status===503){this.connected=false;this.scheduleConnectionRetry(error);}
       }
     }finally{
-      clearInterval(this.activityTimer);this.chatRequest=null;this.busy=false;
+      clearInterval(this.activityTimer);this.chatRequest=null;this.busy=false;this.root.setAttribute?.('aria-busy','false');
       if(!this.closed){this.sendButton.disabled=false;this.clearButton.disabled=false;this.historyButton.disabled=false;this.model.disabled=false;this.refreshModelsButton.disabled=false;}
     }
   }
@@ -515,11 +540,9 @@ class SuperIAView extends ItemView {
   }
   setupVoiceMonitor(root) {
     this.voiceMonitor=root.createDiv({cls:'superia-voice-monitor'});
-    const heading=this.voiceMonitor.createDiv({cls:'superia-voice-monitor-heading'});
-    heading.createEl('span',{text:'CANAL VOCAL',cls:'superia-voice-monitor-title'});
-    this.waveState=heading.createEl('span',{text:'EN VEILLE',attr:{role:'status','aria-live':'polite'}});
-    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'640',height:'96','aria-hidden':'true'}});
     this.voiceMonitorActions=this.voiceMonitor.createDiv({cls:'superia-voice-controls'});
+    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'640',height:'64','aria-hidden':'true'}});
+    this.waveState=this.voiceMonitor.createEl('span',{text:'VEILLE',cls:'superia-wave-state',attr:{role:'status','aria-live':'polite'}});
     const volumeLabel=this.voiceMonitorActions.createEl('label',{cls:'superia-volume',text:'Volume'});
     this.volumeInput=volumeLabel.createEl('input',{type:'range',attr:{min:'0',max:'100',step:'1','aria-label':'Volume de la voix'}});
     this.volumeInput.value=String(this.plugin.settings.voiceVolume);
@@ -537,9 +560,9 @@ class SuperIAView extends ItemView {
     const canvas=this.waveCanvas,ctx=canvas?.getContext?.('2d');
     if(!ctx)return;
     const width=canvas.width,height=canvas.height,mid=height/2;
-    ctx.clearRect(0,0,width,height);ctx.strokeStyle='#385764';ctx.lineWidth=1;
+    ctx.clearRect(0,0,width,height);ctx.strokeStyle='#254832';ctx.lineWidth=1;
     ctx.beginPath();for(let x=0;x<=width;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,height);}ctx.moveTo(0,mid);ctx.lineTo(width,mid);ctx.stroke();
-    ctx.beginPath();ctx.strokeStyle='#a5f6bb';ctx.lineWidth=2;
+    ctx.beginPath();ctx.strokeStyle=this.voiceColor || this.modelColor || '#39ff9e';ctx.lineWidth=2;
     const pcm=this.voicePcm;
     for(let i=0;i<320;i++){
       let value=0;
@@ -571,13 +594,13 @@ class SuperIAView extends ItemView {
   }
   setVoiceMonitor(state) {
     if(!this.waveState)return;
-    this.waveState.setText(state);this.voiceMonitor.setAttribute?.('data-state',state==='EN VEILLE'?'idle':'active');
+    this.waveState.setText(state);this.waveState.setAttribute?.('title',state);this.voiceMonitor.setAttribute?.('data-state',['EN VEILLE','VEILLE'].includes(state)?'idle':'active');
   }
   startVoiceWave() {
     if(this.closed || !this.audio || !this.voicePcm)return;
     if(this.waveFrame!==undefined && typeof window?.cancelAnimationFrame==='function')window.cancelAnimationFrame(this.waveFrame);
     this.waveFrame=undefined;
-    this.setVoiceMonitor('ONDE AUDIO · PIPER');
+    this.setVoiceMonitor('SYNTHÈSE VOCALE');
     if(typeof window?.requestAnimationFrame!=='function')return;
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if(reduced){this.setVoiceMonitor('LECTURE · ANIMATION RÉDUITE');return;}
@@ -591,7 +614,7 @@ class SuperIAView extends ItemView {
   stopVoiceWave() {
     if(this.waveFrame!==undefined && typeof window?.cancelAnimationFrame==='function')window.cancelAnimationFrame(this.waveFrame);
     this.waveFrame=undefined;this.waveLastFrame=0;this.voicePcm=null;
-    this.setVoiceMonitor('EN VEILLE');this.drawVoiceWave();
+    this.setVoiceMonitor('VEILLE');this.drawVoiceWave();
   }
   setupVoice(root, actionsRoot) {
     root.createEl('h3',{text:'Voix de bord'});
@@ -599,7 +622,7 @@ class SuperIAView extends ItemView {
     const panel = root.createDiv({ cls: 'superia-terminal-voice' });
     const enabled=panel.createEl('label',{text:'Activer la voix '});
     this.voiceEnabled=enabled.createEl('input',{type:'checkbox'});this.voiceEnabled.checked=this.plugin.settings.voiceEnabled;
-    this.voiceEnabled.onchange=()=>{this.plugin.settings.voiceEnabled=this.voiceEnabled.checked;if(!this.voiceEnabled.checked)this.stopVoice();this.refreshVoices();void this.plugin.savePreferences().catch(()=>{});};
+    this.voiceEnabled.onchange=()=>{this.plugin.settings.voiceEnabled=this.voiceEnabled.checked;if(!this.voiceEnabled.checked)this.stopVoice();this.refreshVoices();this.updateMuteButton();void this.plugin.savePreferences().catch(()=>{});};
     const serverLabel=panel.createEl('label',{text:'Voix installée sur le serveur'});
     this.serverVoiceSelect=serverLabel.createEl('select');
     this.serverVoiceSelect.onchange=()=>{this.stopVoice();this.plugin.settings.serverVoice=this.serverVoiceSelect.value;void this.plugin.savePreferences().catch(()=>{});};
@@ -637,7 +660,7 @@ class SuperIAView extends ItemView {
       const last = [...this.messages].reverse().find(item => item.role === 'assistant');
       if (last) void this.speak(last.content);
     };
-    this.stopButton = (actionsRoot || row).createEl('button', { text: 'Silence', type: 'button' });
+    this.stopButton = (actionsRoot || row).createEl('button', { text: 'Stop', type: 'button' });
     this.stopButton.disabled = true; this.stopButton.hidden=true; this.stopButton.onclick = () => this.stopVoice();
     const test=panel.createEl('button',{text:'Tester la voix',type:'button'});test.onclick=()=>void this.speak('Ordinateur de bord prêt. Canal vocal opérationnel.');
     this.pauseButton=panel.createEl('button',{text:'Pause',type:'button'});this.pauseButton.disabled=true;
@@ -695,12 +718,13 @@ class SuperIAView extends ItemView {
     } catch { this.serverVoiceAvailable = false; }
     if (!this.closed) this.refreshVoices();
   }
-  async speak(text) {
+  async speak(text, model = [...this.messages].reverse().find(item=>item.role==='assistant')?.model || this.model?.value) {
+    const color=getModelColor(model,this.plugin.settings.modelColors);
     if(!this.voiceAvailable())return;
-    if (this.voiceEngine.value === 'piper') { await this.speakServer(text); return; }
+    if (this.voiceEngine.value === 'piper') { await this.speakServer(text,color); return; }
     const voice = this.localVoices[Number(this.voiceSelect.value) || 0];
     if (!voice || voice.localService !== true || !this.synth || !this.Utterance) return;
-    this.stopVoice();
+    this.stopVoice();this.voiceColor=color;
     // Garder une référence à l’énoncé jusqu’à sa fin ; ne jamais sélectionner une voix distante.
     const clean = text.replace(/```[\s\S]*?```/g, ' [bloc de code omis] ').replace(/https?:\/\/\S+/g, '').replace(/[#*_`]/g, '').slice(0, 4000);
     const utterance = new this.Utterance(clean);
@@ -713,8 +737,8 @@ class SuperIAView extends ItemView {
     try { this.synth.speak(utterance); }
     catch { utterance.onerror(); }
   }
-  async speakServer(text) {
-    this.stopVoice();
+  async speakServer(text, color = this.modelColor) {
+    this.stopVoice();this.voiceColor=color;
     const generation = this.speechGeneration;
     this.stopButton.disabled = false; this.stopButton.hidden=false;
     this.voiceState.setText('Piper prépare la voix…');this.setVoiceMonitor('PRÉPARATION AUDIO');
@@ -748,7 +772,7 @@ class SuperIAView extends ItemView {
     }
   }
   stopVoice() {
-    this.speechGeneration++;this.stopVoiceWave();
+    this.speechGeneration++;this.voiceColor=null;this.stopVoiceWave();
     if(this.pauseButton){this.pauseButton.disabled=true;this.pauseButton.setText('Pause');}
     if (this.audio) { this.audio.onended = null; this.audio.onerror = null; this.audio.onplaying=null; this.audio.pause(); this.audio = null; }
     if (this.audioUrl) { URL.revokeObjectURL(this.audioUrl); this.audioUrl = null; }
@@ -758,7 +782,7 @@ class SuperIAView extends ItemView {
   onClose() {
     this.closed = true; this.generation++;this.lifecycle=(this.lifecycle || 0)+1;this.pendingTurn=null;this.resuming=false;this.readyTask=null;this.stopVoice();
     this.preferences?.close();
-    clearInterval(this.activityTimer);this.chatRequest?.destroy(new Error('Panneau fermé.'));
+    clearInterval(this.clockTimer);clearInterval(this.activityTimer);this.chatRequest?.destroy(new Error('Panneau fermé.'));
     this.synth?.removeEventListener?.('voiceschanged', this.voiceChanged);
     this.plugin.views?.delete(this);this.plugin.connection.release();
   }
@@ -767,7 +791,7 @@ class SuperIAView extends ItemView {
 class SuperIASettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
   display() {
-    this.containerEl.empty(); this.containerEl.createEl('h2', { text: 'SuperIA Bridge' });
+    this.containerEl.empty(); this.containerEl.createEl('h2', { text: 'MOTHER · MU-TH-UR 6000' });
     const feedback = this.containerEl.createEl('p', { attr: { role: 'status' } });
     let endpoint = this.plugin.settings.endpoint;
     new Setting(this.containerEl).setName('Adresse du serveur Super IA').setDesc('Adresse de l’entrée Obsidian suivie de /ia/. Sur le poste serveur, http://127.0.0.1:3210/ fonctionne aussi. Aucun secret dans cette adresse.')
@@ -788,14 +812,15 @@ class SuperIABridge extends Plugin {
     try { this.settings = { endpoint: normalizeEndpoint(data?.endpoint || DEFAULT_ENDPOINT) }; }
     catch { this.settings = { endpoint: DEFAULT_ENDPOINT }; }
     Object.assign(this.settings, { voiceEnabled: data?.voiceEnabled!==false, autoVoice: data?.autoVoice===true, serverVoice: typeof data?.serverVoice==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(data.serverVoice)?data.serverVoice:'', voiceVolume: Number.isFinite(data?.voiceVolume)?Math.max(0,Math.min(100,data.voiceVolume)):80, voiceTone: data?.voiceTone==='natural'?'natural':'terminal', voiceEngine: data?.voiceEngine === 'device' ? 'device' : 'piper', voiceRate: [0.8,0.9,1,1.15].includes(data?.voiceRate) ? data.voiceRate : 0.9, thinking: data?.thinking===true, useNotes: data?.useNotes !== false, useMemory: data?.useMemory !== false, model: typeof data?.model === 'string' ? data.model.slice(0,180) : '', lastConversationId: typeof data?.lastConversationId==='string' && /^[a-f0-9-]{36}$/.test(data.lastConversationId) ? data.lastConversationId : '' });
+    this.settings.modelColors=Object.fromEntries(Object.entries(data?.modelColors || {}).filter(([name,color])=>name.length<=180 && /^#[0-9a-f]{6}$/i.test(color)));
     this.connection=new BackendConnection(this);
     this.networkOnline=()=>{if(![...this.views].some(view=>view.busy))void this.connection.ensure(true);};
     if(typeof window!=='undefined')window.addEventListener?.('online',this.networkOnline);
     this.app.workspace.onLayoutReady?.(()=>void this.connection.ensure());
     void this.connection.ensure();
     this.registerView(VIEW_TYPE, leaf => { const view = new SuperIAView(leaf, this); this.views.add(view); return view; });
-    this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
-    this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
+    this.addRibbonIcon('bot', 'Ouvrir MOTHER / MAMAN', () => this.activateView());
+    this.addCommand({ id: 'open-superia', name: 'Ouvrir MOTHER / MAMAN', callback: () => this.activateView() });
     this.addSettingTab(new SuperIASettingTab(this.app, this));
   }
   async applyEndpoint(input) {
@@ -895,3 +920,6 @@ class SuperIABridge extends Plugin {
 }
 
 module.exports = SuperIABridge;
+
+// Export utilitaire sans changer le point d’entrée Obsidian.
+module.exports.getModelColor = getModelColor;

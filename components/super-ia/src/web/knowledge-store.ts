@@ -6,7 +6,7 @@ import { join, relative, sep } from "node:path";
 
 export type Embedding = (texts: string[]) => Promise<number[][]>;
 export type Memory = { id: string; content: string; kind: string; status: string; model: string; sources: string[]; created: string };
-export type ConversationMessage = { role: "user" | "assistant"; content: string; sources?: string[] };
+export type ConversationMessage = { role: "user" | "assistant"; content: string; sources?: string[]; model?: string };
 export type Conversation = { id: string; title: string; model: string; messages: ConversationMessage[]; revision: number; created: string; updated: string };
 type Chunk = { path: string; part: number; text: string; hash: string; vector: string | null };
 const STOP = new Set("avec dans pour les des une est que qui sur mon mes ton tes comment peux peut faire suis sont aux ces cette tout plus pas par et du le la un de je tu il on nous vous".split(" "));
@@ -195,7 +195,7 @@ export class KnowledgeStore {
     if (conversation.revision !== revision) throw new Error("Conversation modifiée sur un autre appareil. Rouvre-la depuis Historique.");
     if (conversation.messages.length >= 200) throw new Error("Conversation pleine : ouvre une nouvelle discussion.");
     if (!question.trim() || question.length > 8000 || !answer.trim() || answer.length > 80000) throw new Error("Échange trop long pour l’historique.");
-    const messages: ConversationMessage[] = [...conversation.messages, { role:"user",content:question }, { role:"assistant",content:answer,sources:sourcePaths(sources) }];
+    const messages: ConversationMessage[] = [...conversation.messages, { role:"user",content:question }, { role:"assistant",content:answer,model,sources:sourcePaths(sources) }];
     const title = conversation.messages.length ? conversation.title : question.replace(/\s+/g," ").slice(0,80);
     const result = this.db.prepare("UPDATE conversations SET title=?,model=?,messages=?,revision=revision+1,updated=? WHERE id=? AND revision=?")
       .run(title,model,JSON.stringify(messages),new Date().toISOString(),id,revision);

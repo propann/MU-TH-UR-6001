@@ -1,7 +1,7 @@
 export function renderChatPage(): string {
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Azoth IA</title><style>
+<title>MOTHER · MU-TH-UR 6000</title><style>
 :root{color-scheme:dark;--bg:#030604;--panel:#07100a;--panel2:#0a1710;--line:#143521;--line2:#1d4a2e;--text:#c9f5d6;--muted:#a7b7a1;--green:#97e59a;--amber:#ffb53d;--red:#ff3b2f;--violet:#b9a8ff;--mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;--term:'VT323',var(--mono)}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 40% -30%,#102819 0,transparent 55%),var(--bg);color:var(--text);font:14px/1.5 var(--mono)}
 main{min-height:100vh;display:grid;grid-template-columns:290px 1fr}.side{border-right:1px solid var(--line);background:#030604ee;padding:24px;display:flex;flex-direction:column;gap:18px}.brand{color:var(--green);font:30px/1 var(--term);letter-spacing:.08em;text-shadow:0 0 10px #3dff7f77}.brand span{color:var(--red);text-shadow:0 0 10px #ff3b2f66}
@@ -14,7 +14,7 @@ dialog{width:min(520px,calc(100% - 28px));border:1px solid var(--line2);border-r
 @media(max-width:800px){main{grid-template-columns:1fr}.side{border-right:0;border-bottom:1px solid var(--line);padding:15px;display:grid;grid-template-columns:1fr 1fr}.brand,.status,.hint{grid-column:1/-1}.messages{min-height:48vh;padding:18px}.composer{padding:14px}.top{padding:14px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style></head><body><main>
-<aside class="side"><div class="brand">AZOTH <span>// IA</span></div>
+<aside class="side"><div class="brand">MOTHER <span>// MAMAN</span></div>
 <div class="status"><b id="state">● SYSTÈME EN LIGNE</b><small id="detail">MU-TH-UR // Ollama local prioritaire</small></div>
 <label>Fournisseur<select id="provider"><option value="ollama">Ollama — local et privé</option><option value="mistral">Mistral API — utilisation facturable</option></select></label>
 <label>Modèle<select id="model"><option value="Chargement…">Chargement des modèles…</option></select><button id="refreshModels" type="button" style="padding:6px;border:1px solid var(--line2);background:var(--panel);color:var(--green);cursor:pointer">↻ Actualiser les modèles Ollama</button><small class="hint" id="modelState" aria-live="polite"></small></label>

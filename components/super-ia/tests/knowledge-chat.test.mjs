@@ -87,12 +87,15 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
     assert.equal(result.status, 200);
     const instructions=upstreamBodies[0].messages.filter(message=>message.role==='system').map(message=>message.content).join('\n');
     assert.match(instructions,/SuperIA Bridge/);assert.match(instructions,/ne dépend pas de Copilot/);
+    assert.match(instructions,/Tu es MOTHER, appelée MAMAN/);
+    assert.match(instructions,/Azoth est le nom de l’utilisateur, jamais ton propre nom/);
     assert.match(instructions,/lecture seule de Quant Core/);
     assert.match(result.text, /Serveur.md/);
     assert.match(result.text, /"type":"conversation"/);
     const stored=(await call('/api/conversations/item?id='+thread.id)).json();
     assert.equal(stored.revision,1);assert.equal(stored.messages.length,2);
     assert.deepEqual(stored.messages[1].sources,['Serveur.md']);
+    assert.equal(stored.messages[1].model,'qwen3:8b');
     const note = await readFile(join(inbox, 'reprise.md'), 'utf8');
     assert.match(note, /status: brouillon/);
     assert.match(note, /\[\[Serveur\]\]/);

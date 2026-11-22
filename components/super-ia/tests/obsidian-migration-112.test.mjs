@@ -27,7 +27,7 @@ test('manifeste 1.12.0 inspecté : migration sauvegardée et préférences conse
     assert.equal(result.changed, true);
     assert.deepEqual(await readFile(join(result.backup, 'manifest.json')), previous);
     assert.deepEqual(await readFile(join(f.plugin, 'data.json')), preferences);
-    assert.equal(JSON.parse(await readFile(join(f.plugin, 'manifest.json'), 'utf8')).version, '1.15.0');
+    assert.equal(JSON.parse(await readFile(join(f.plugin, 'manifest.json'), 'utf8')).version, '1.16.0');
     assert.equal((await installBridge(f.vault, f.backups)).changed, false);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });

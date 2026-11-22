@@ -113,7 +113,7 @@ test("web dashboard stays local, direct and read-only", async () => {
     const page = await fetch(`${base}/`, { headers: {} });
     assert.equal(page.status, 200);
     const pageHtml = await page.text();
-    assert.match(pageHtml, /AZOTH/);
+    assert.match(pageHtml, /MOTHER/);
     assert.match(pageHtml, /Mistral API/);
     assert.match(pageHtml, /Utiliser Obsidian avec citations/);
     assert.match(pageHtml, /Profil stable : 0,6 avec raisonnement, 0,7 sans/);
