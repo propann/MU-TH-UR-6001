@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { applyRuntimeSecretsUpdate, EMPTY_RUNTIME_SECRETS } from './runtime-secrets';
+import { applyRuntimeSecretsUpdate, EMPTY_RUNTIME_SECRETS, normalizeRuntimeSecrets } from './runtime-secrets';
 
 describe('runtime secrets', () => {
+  test('conserve les identifiants Hyperliquid pendant un changement Telegram', () => {
+    const current = { ...EMPTY_RUNTIME_SECRETS, exchange: { ...EMPTY_RUNTIME_SECRETS.exchange, walletAddress: 'adresse-principale-test', privateKey: 'cle-api-test' } };
+    const loaded = normalizeRuntimeSecrets(JSON.parse(JSON.stringify(current)));
+    expect(applyRuntimeSecretsUpdate(loaded, { telegramAuthorizedUsers: '12345' }).exchange).toEqual(current.exchange);
+  });
   test('accepts a complete exchange and Telegram replacement', () => {
     const value = applyRuntimeSecretsUpdate(EMPTY_RUNTIME_SECRETS, {
       exchangeKey: 'exchange-key', exchangeSecret: 'exchange-secret',

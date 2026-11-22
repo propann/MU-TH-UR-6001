@@ -2,7 +2,7 @@ import { chmod, mkdir, open, readFile, rename, stat, unlink } from 'fs/promises'
 import path from 'path';
 
 export type RuntimeSecrets = {
-  exchange: { key: string; secret: string; password: string; uid: string };
+  exchange: { key: string; secret: string; password: string; uid: string; walletAddress?: string; privateKey?: string };
   telegram: { enabled: boolean; token: string; chat_id: string; authorized_users: string[] };
 };
 
@@ -32,7 +32,7 @@ function boundedString(value: unknown, field: string, maximum = 512): string | u
   return value.trim();
 }
 
-function normalized(value: unknown): RuntimeSecrets {
+export function normalizeRuntimeSecrets(value: unknown): RuntimeSecrets {
   const root = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const exchange = root.exchange && typeof root.exchange === 'object' ? root.exchange as Record<string, unknown> : {};
   const telegram = root.telegram && typeof root.telegram === 'object' ? root.telegram as Record<string, unknown> : {};
@@ -42,6 +42,8 @@ function normalized(value: unknown): RuntimeSecrets {
       secret: typeof exchange.secret === 'string' ? exchange.secret : '',
       password: typeof exchange.password === 'string' ? exchange.password : '',
       uid: typeof exchange.uid === 'string' ? exchange.uid : '',
+      ...(typeof exchange.walletAddress === 'string' ? { walletAddress: exchange.walletAddress } : {}),
+      ...(typeof exchange.privateKey === 'string' ? { privateKey: exchange.privateKey } : {}),
     },
     telegram: {
       enabled: telegram.enabled === true,
@@ -69,6 +71,7 @@ export function applyRuntimeSecretsUpdate(current: RuntimeSecrets, input: Runtim
     throw new Error('Une rotation exchange exige la nouvelle clé et le nouveau secret ensemble.');
   }
   const exchange = {
+    ...current.exchange,
     key: replacingExchangeKey ? exchangeKey! : current.exchange.key,
     secret: replacingExchangeSecret ? exchangeSecret! : current.exchange.secret,
     password: exchangePassword || current.exchange.password,
@@ -99,7 +102,7 @@ export function applyRuntimeSecretsUpdate(current: RuntimeSecrets, input: Runtim
 
 export async function readRuntimeSecrets(): Promise<RuntimeSecrets> {
   try {
-    return normalized(JSON.parse(await readFile(SECRET_PATH, 'utf-8')));
+    return normalizeRuntimeSecrets(JSON.parse(await readFile(SECRET_PATH, 'utf-8')));
   } catch (error: unknown) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return structuredClone(EMPTY_RUNTIME_SECRETS);
     throw new Error('Coffre serveur illisible');
@@ -130,7 +133,7 @@ export async function runtimeSecretsStatus() {
   let updatedAt: string | null = null;
   try { updatedAt = (await stat(SECRET_PATH)).mtime.toISOString(); } catch { /* not initialized */ }
   return {
-    exchangeConfigured: Boolean(value.exchange.key && value.exchange.secret),
+    exchangeConfigured: Boolean((value.exchange.key && value.exchange.secret) || (value.exchange.walletAddress && value.exchange.privateKey)),
     exchangePasswordConfigured: Boolean(value.exchange.password),
     telegramConfigured: Boolean(value.telegram.token && value.telegram.chat_id),
     telegramEnabled: value.telegram.enabled,
