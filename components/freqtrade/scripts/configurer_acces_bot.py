@@ -57,7 +57,7 @@ def rendered_matches(value, expected):
 def validate_password(password, confirmation):
     if not password.isascii():
         raise ValueError("Utiliser un mot de passe sans accents ni emoji pour l'authentification du bot")
-    if password != confirmation or len(password) < 12 or not password.strip() or any(ord(c) < 32 for c in password):
+    if password != confirmation or len(password) < 8 or not password.strip() or any(ord(c) < 32 for c in password):
         raise ValueError("Confirmation différente, mot de passe trop court ou caractère de contrôle")
 
 
@@ -87,7 +87,7 @@ def main():
     username = input("Identifiant de connexion au bot [azoth] : ").strip() or "azoth"
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username):
         raise ValueError("Identifiant : lettres, chiffres, point, tiret ou underscore")
-    password = getpass.getpass("Nouveau mot de passe FreqUI (12 caractères minimum, sans accents) : ")
+    password = getpass.getpass("Nouveau mot de passe FreqUI (8 caractères minimum, sans accents) : ")
     confirmation = getpass.getpass("Confirmer le mot de passe : ")
     validate_password(password, confirmation)
     values = {"FREQTRADE_USERNAME":username,"FREQTRADE_PASSWORD":password,

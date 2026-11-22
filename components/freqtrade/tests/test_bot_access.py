@@ -13,7 +13,9 @@ class BotAccessTests(unittest.TestCase):
             validate_password('mot-de-passe-é-test','mot-de-passe-é-test')
         with self.assertRaises(ValueError):
             validate_password(' ' * 12,' ' * 12)
-        validate_password('mot-$-test-12345','mot-$-test-12345')
+        validate_password('test-$12','test-$12')
+        with self.assertRaises(ValueError):
+            validate_password('test-12','test-12')
 
     def test_updates_only_target_values_and_removes_duplicate_definitions(self):
         previous = '# privé\nFREQTRADE_USERNAME=old\nFREQTRADE_PASSWORD=old\nFREQTRADE_USERNAME=duplicate\nHYPERLIQUID_API_PRIVATE_KEY=preserved-test\n'
