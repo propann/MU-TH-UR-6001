@@ -69,6 +69,7 @@ def main():
     env_file = args.env_file.expanduser()
     if env_file.is_symlink() or not env_file.is_file():
         raise ValueError("Fichier d'environnement existant ordinaire attendu")
+    print("[1/5] Vérification du moteur et de sa configuration active…",flush=True)
     before = json.loads(command(["docker","exec",args.engine,"python","-c",RPC],timeout=18))
     if before.get("state") not in {"running","stopped","paused"} or not isinstance(before.get("dry_run"), bool):
         raise ValueError("État du moteur non confirmé ; aucun service modifié")
@@ -84,6 +85,7 @@ def main():
                if service in {"freqtrade-engine","trading-terminal","rack-agent"}}
     if "freqtrade-engine" not in targets:
         raise ValueError("Moteur actif introuvable")
+    print("[2/5] Choix de l'accès FreqUI…",flush=True)
     username = input("Identifiant de connexion au bot [azoth] : ").strip() or "azoth"
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username):
         raise ValueError("Identifiant : lettres, chiffres, point, tiret ou underscore")
@@ -94,6 +96,7 @@ def main():
               "FREQTRADE_API_JWT_SECRET":secrets.token_urlsafe(48),"FREQTRADE_WS_TOKEN":secrets.token_urlsafe(32)}
     previous = env_file.read_text()
     candidate = update_env(previous, values)
+    print("[3/5] Sauvegarde et validation Compose ; aucun service modifié à ce stade…",flush=True)
     backup = Path.home()/".superia/bot-access"/uuid.uuid4().hex
     backup.mkdir(parents=True, mode=0o700)
     for name, content in [("previous.env",previous),("candidate.env",candidate)]:
@@ -106,11 +109,14 @@ def main():
     pins["services"]["freqtrade-engine"]["environment"] = {"FREQTRADE__INITIAL_STATE":str(before["state"]).lower()}
     private_write(backup/"images.json",pins)
     def compose(environment_file):
-        cmd=["docker","compose","--env-file",str(environment_file),"-p",project]
+        cmd=["docker","compose","--env-file",str(environment_file),"-p",project,"--profile","trading-engine"]
         for file in files:cmd.extend(["-f",str(file)])
         return [*cmd,"-f",str(backup/"images.json")]
     rendered = json.loads(command([*compose(backup/"candidate.env"),"config","--format","json"]))
-    actual = rendered["services"]["freqtrade-engine"]["environment"]
+    service = rendered.get("services", {}).get("freqtrade-engine")
+    if not isinstance(service, dict) or not isinstance(service.get("environment"), dict):
+        raise ValueError("Le moteur est absent de la configuration Compose rendue ; vérifier le profil trading-engine. Aucun fichier actif remplacé")
+    actual = service["environment"]
     if not rendered_matches(actual.get("FREQTRADE__API_SERVER__USERNAME"), username) or not rendered_matches(actual.get("FREQTRADE__API_SERVER__PASSWORD"), password):
         raise ValueError("Un réglage existant impose d'autres identifiants ; aucun fichier remplacé")
     def activate():
@@ -120,12 +126,14 @@ def main():
     current_labels=json.loads(command(["docker","inspect","-f","{{json .Config.Labels}}",args.engine]))
     if any(current.get(k)!=before.get(k) for k in ["dry_run","exchange","state","max_open_trades"]) or current_labels.get("com.docker.compose.project.config_files")!=source_files:
         raise ValueError("Configuration du moteur modifiée pendant la préparation ; relancer sans écraser ces changements")
+    print("[4/5] Application du nouvel accès aux seuls services déjà actifs…",flush=True)
     replace_checked(env_file,previous,candidate)
     expected_env={"FREQTRADE__API_SERVER__USERNAME":username,"FREQTRADE__API_SERVER__PASSWORD":password,
                   "FREQTRADE__API_SERVER__JWT_SECRET_KEY":values["FREQTRADE_API_JWT_SECRET"],"FREQTRADE__API_SERVER__WS_TOKEN":values["FREQTRADE_WS_TOKEN"]}
     verify = "import json,os,sys\nexpected=json.load(sys.stdin)\nif any(os.environ.get(k)!=v for k,v in expected.items()):raise SystemExit(1)\n" + RPC
     try:
         activate()
+        print("[5/5] Vérification de la nouvelle authentification API…",flush=True)
         deadline=time.monotonic()+120
         for _ in range(30):
             try:
@@ -151,4 +159,4 @@ def main():
 if __name__ == "__main__":
     try:raise SystemExit(main())
     except (ValueError,RuntimeError) as error:print(str(error),file=sys.stderr);raise SystemExit(1)
-    except Exception:print("Configuration interrompue : Docker ou stockage inaccessible. Aucun secret affiché.",file=sys.stderr);raise SystemExit(1)
+    except Exception as error:print("Configuration interrompue à l'étape affichée ("+type(error).__name__+"). Aucun détail privé affiché.",file=sys.stderr);raise SystemExit(1)

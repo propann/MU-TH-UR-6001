@@ -44,7 +44,11 @@ Le mode et l'état du moteur sont conservés. Un moteur réel en cours de tradin
 ou avec des trades ouverts est refusé pour cette opération de configuration.
 
 La configuration candidate est relue par le client Docker Compose avant toute
-modification. Les caractères spéciaux du mot de passe sont conservés ; les
+modification, avec le profil `trading-engine` activé explicitement. Sans ce profil,
+Compose omettait le moteur du résultat et le script échouait après la saisie,
+avant de remplacer le fichier actif. Les étapes sont désormais affichées et
+l'absence du moteur dans la configuration produit un diagnostic précis.
+Les caractères spéciaux du mot de passe sont conservés ; les
 [règles d'interpolation Compose](https://docs.docker.com/reference/compose-file/interpolation/)
 et la sérialisation des dollars sont prises en compte. Après redémarrage, le
 script vérifie les nouvelles valeurs dans le conteneur sans les afficher, puis

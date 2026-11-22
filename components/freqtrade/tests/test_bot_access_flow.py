@@ -29,7 +29,10 @@ class BotAccessFlowTests(unittest.TestCase):
                     if 'Labels' in args[3]:return json.dumps({'com.docker.compose.project':'freqtrade','com.docker.compose.project.config_files':str(compose)})
                     return 'sha256:existing-image'
                 if args[1]=='ps':return 'engine-id freqtrade-engine\nconsole-id trading-terminal\n'
-                if 'config' in args:return json.dumps({'services':{'freqtrade-engine':{'environment':{'FREQTRADE__API_SERVER__USERNAME':'azoth','FREQTRADE__API_SERVER__PASSWORD':password}}}})
+                if 'config' in args:
+                    if '--profile' not in args or args[args.index('--profile')+1]!='trading-engine':
+                        return json.dumps({'services':{}})
+                    return json.dumps({'services':{'freqtrade-engine':{'environment':{'FREQTRADE__API_SERVER__USERNAME':'azoth','FREQTRADE__API_SERVER__PASSWORD':password}}}})
                 if 'up' in args:
                     self.assertIn('--no-deps',args);self.assertIn('--no-build',args)
                     self.assertEqual(args[-2:],['freqtrade-engine','trading-terminal'])

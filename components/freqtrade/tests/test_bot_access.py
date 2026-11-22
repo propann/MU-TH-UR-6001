@@ -43,3 +43,14 @@ class BotAccessTests(unittest.TestCase):
                 self.assertTrue(rendered_matches(json.loads(result.stdout)['services']['example']['environment']['VALUE'],value))
                 environment=subprocess.run(['docker','compose','--env-file',str(env),'-f',str(compose),'config','--environment'],capture_output=True,text=True,check=True)
                 self.assertIn('VALUE='+value,environment.stdout.splitlines())
+
+    @unittest.skipUnless(shutil.which('docker'),'Client Docker absent')
+    def test_compose_engine_profile_must_be_enabled_during_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/'compose.json'
+            source.write_text(json.dumps({'services':{'freqtrade-engine':{'image':'alpine:3','profiles':['trading-engine']}}}))
+            def services(extra):
+                result=subprocess.run(['docker','compose',*extra,'-f',str(source),'config','--format','json'],capture_output=True,text=True,check=True)
+                return json.loads(result.stdout)['services']
+            self.assertNotIn('freqtrade-engine',services([]))
+            self.assertIn('freqtrade-engine',services(['--profile','trading-engine']))
