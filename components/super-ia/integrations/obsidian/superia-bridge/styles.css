@@ -1,31 +1,31 @@
-/* Terminal de bord : cadres cyan, phosphore vert, lecture claire sans texture sur le texte. */
+/* Terminal de bord : cadres industriels, phosphore vert, lecture claire sans texture sur le texte. */
 .superia-bridge, .superia-terminal-modal {
-  --terminal-bg: #080f14;
-  --terminal-panel: #101e25;
-  --terminal-line: #385764;
-  --terminal-green: #b3f5c4;
-  --terminal-cyan: #91ddeb;
-  --terminal-dim: #adc1c9;
-  --terminal-amber: #f0ce92;
-  --text-normal: #e3edf0;
-  --text-muted: #adc1c9;
-  --text-accent: #b3f5c4;
-  --interactive-accent: #b3f5c4;
-  --background-modifier-border: #385764;
+  --terminal-bg: #050805;
+  --terminal-panel: #0d160e;
+  --terminal-line: #48654a;
+  --terminal-green: #b8f5b0;
+  --terminal-cyan: #97e59a;
+  --terminal-dim: #a7b7a1;
+  --terminal-amber: #e6c174;
+  --text-normal: #dcebd3;
+  --text-muted: #a7b7a1;
+  --text-accent: #b8f5b0;
+  --interactive-accent: #b8f5b0;
+  --background-modifier-border: #48654a;
   color-scheme: dark;
   color: var(--text-normal);
   background: var(--terminal-bg);
-  font: 14px/1.6 var(--font-interface, system-ui, sans-serif);
+  font: 14px/1.6 ui-monospace, "Courier New", monospace;
 }
 .superia-bridge *, .superia-terminal-modal * { box-sizing: border-box; }
 .superia-bridge [hidden], .superia-terminal-modal [hidden] { display: none !important; }
 .view-content.superia-bridge, .superia-bridge {
   box-sizing: border-box; height: 100%; min-height: 0; display: flex; flex-direction: column;
   gap: 10px; padding: 14px; overflow: auto; container-type: inline-size;
-  scrollbar-width: thin; scrollbar-color: #52727e var(--terminal-bg);
+  scrollbar-width: thin; scrollbar-color: #52734f var(--terminal-bg);
 }
 .superia-bridge > :not(.superia-bridge-messages) { flex: 0 0 auto; }
-.superia-bridge-header { padding: 9px 12px; border: 1px solid var(--terminal-line); border-top: 2px solid var(--terminal-cyan); background: #0e1a21; }
+.superia-bridge-header { padding: 9px 12px; border: 1px solid var(--terminal-line); border-top: 2px solid var(--terminal-cyan); background: #0a120b; }
 .superia-terminal-kicker { display: block; color: var(--terminal-cyan); font: 10px/1.5 ui-monospace, "Courier New", monospace; letter-spacing: .1em; }
 .superia-bridge-header strong { display: block; color: var(--terminal-green); font: 600 22px/1.4 ui-monospace, "Courier New", monospace; letter-spacing: .06em; }
 .superia-terminal-telemetry { margin-top: 4px; color: var(--terminal-green); font: 11px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
@@ -33,32 +33,32 @@
 .superia-bridge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .superia-main-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .superia-bridge button, .superia-terminal-modal button {
-  appearance: none; border: 1px solid var(--terminal-line); border-radius: 3px; background: #13252e;
+  appearance: none; border: 1px solid var(--terminal-line); border-radius: 3px; background: #112213;
   color: var(--terminal-cyan); font: 600 12px/1.4 var(--font-interface, system-ui, sans-serif);
   padding: 9px 12px; min-height: 36px; height: auto; white-space: normal; box-shadow: none; cursor: pointer;
 }
 .superia-main-actions button { padding: 8px 4px; }
-.superia-bridge button:hover:enabled, .superia-terminal-modal button:hover:enabled { background: #213d49; border-color: var(--terminal-cyan); color: #f0fcff; }
+.superia-bridge button:hover:enabled, .superia-terminal-modal button:hover:enabled { background: #233b23; border-color: var(--terminal-cyan); color: #f0ffe8; }
 .superia-bridge button:disabled, .superia-terminal-modal button:disabled { opacity: .5; cursor: default; }
 .superia-bridge :is(button, select, textarea, input):focus-visible, .superia-terminal-modal :is(button, input, select):focus-visible { outline: 2px solid var(--terminal-amber); outline-offset: 3px; }
 .superia-bridge :is(select, textarea, input[type="url"]), .superia-terminal-modal :is(select, input[type="url"], input[type="text"]) {
   display: block; width: 100%; min-width: 0; max-width: 100%; height: auto; min-height: 40px;
-  border: 1px solid #607e8b; border-radius: 3px; background: #0a151c; color: #edf6f8;
+  border: 1px solid #65845e; border-radius: 3px; background: #091009; color: #e5f1dc;
   font: 14px/1.5 var(--font-interface, system-ui, sans-serif); padding: 9px 10px; box-shadow: none;
 }
 .superia-terminal-modal select { padding-right: 30px; text-overflow: ellipsis; }
-.superia-terminal-modal option { color: #edf6f8; background: #0a151c; }
+.superia-terminal-modal option { color: #e5f1dc; background: #091009; }
 .superia-bridge-status { min-height: 20px; max-height: 64px; overflow-y: auto; font-size: 12px; line-height: 1.55; color: var(--terminal-amber); margin: 0; overflow-wrap: anywhere; }
 .superia-bridge-messages {
   flex: 1 1 0; min-height: 100px; overflow: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 14px; padding: 6px 6px 12px 0;
-  scrollbar-width: thin; scrollbar-color: #52727e var(--terminal-bg); scroll-padding: 12px;
+  scrollbar-width: thin; scrollbar-color: #52734f var(--terminal-bg); scroll-padding: 12px;
 }
-.superia-bridge-message { flex: 0 0 auto; border: 1px solid #324c57; border-left: 3px solid var(--terminal-green); padding: 14px 16px; background: #101e25; border-radius: 3px; overflow-wrap: anywhere; }
-.superia-bridge-message.user { border-left-color: var(--terminal-cyan); background: #102630; margin-left: min(6%, 30px); }
+.superia-bridge-message { flex: 0 0 auto; border: 1px solid #48654a; border-left: 3px solid var(--terminal-green); padding: 14px 16px; background: #0d160e; border-radius: 3px; overflow-wrap: anywhere; }
+.superia-bridge-message.user { border-left-color: var(--terminal-cyan); background: #112213; margin-left: min(6%, 30px); }
 .superia-bridge-message strong { display: block; color: var(--terminal-green); font: 600 10px/1.5 ui-monospace, monospace; letter-spacing: .08em; margin-bottom: 8px; }
 .superia-bridge-message.user strong { color: var(--terminal-cyan); }
-.superia-bridge-message > .superia-message-text { white-space: pre-wrap; line-height: 1.75; color: #e3edf0; font-family: var(--font-text, system-ui, sans-serif); font-size: 15px; }
+.superia-bridge-message > .superia-message-text { white-space: pre-wrap; line-height: 1.75; color: #dcebd3; font-family: var(--font-text, system-ui, sans-serif); font-size: 15px; }
 .superia-bridge-composer { display: grid; gap: 8px; border-top: 1px solid var(--terminal-line); padding-top: 10px; }
 .superia-bridge-composer textarea { width: 100%; min-height: 64px; max-height: 150px; resize: vertical; caret-color: var(--terminal-green); font-size: 15px; }
 .superia-bridge-composer textarea::placeholder { color: var(--terminal-dim); }
@@ -78,8 +78,8 @@
 .superia-volume input[type="range"] { flex: 1 1 70px; width: 70px; min-width: 40px; max-width: 180px; margin: 0; accent-color: var(--terminal-cyan); }
 .superia-volume output { min-width: 36px; font-variant-numeric: tabular-nums; color: var(--terminal-green); }
 /* Une fenêtre, trois catégories ; aucun réglage ne comprime la conversation. */
-.modal.superia-preferences-shell { width: min(640px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); padding: 0; background: #080f14; border: 1px solid #607e8b; border-top: 2px solid #91ddeb; }
-.superia-preferences-shell .modal-close-button { color: #adc1c9; top: 12px; right: 12px; }
+.modal.superia-preferences-shell { width: min(640px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); padding: 0; background: #050805; border: 1px solid #65845e; border-top: 2px solid #97e59a; }
+.superia-preferences-shell .modal-close-button { color: #a7b7a1; top: 12px; right: 12px; }
 .superia-terminal-modal { box-sizing: border-box; padding: 22px; max-height: 80vh; overflow-y: auto; scrollbar-width: thin; }
 .superia-terminal-modal h2 { margin: 6px 0 8px; color: var(--terminal-green); font: 600 23px/1.3 ui-monospace, monospace; }
 .superia-terminal-modal h3 { margin: 0 0 6px; color: var(--text-normal); font-size: 18px; }
@@ -127,3 +127,7 @@
   -webkit-user-select: text; user-select: text; cursor: text;
 }
 .superia-message-text:focus-visible { outline: 1px solid var(--terminal-cyan); outline-offset: 4px; }
+
+/* Relief du cadre uniquement : le texte reste net et sélectionnable. */
+.superia-bridge-header { border-radius: 1px; box-shadow: inset 0 0 20px #97e59a08; }
+.superia-bridge-header strong { text-shadow: 0 0 8px #97e59a26; }

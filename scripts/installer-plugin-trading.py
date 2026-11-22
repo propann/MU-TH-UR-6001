@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'components/super-ia/integrations/obsidian/quant-trading'
 FILES = ('main.js', 'manifest.json', 'styles.css')
+# Version 1.0.0 inspectée : autorise sa migration sans accepter les modifications inconnues.
+PREVIOUS_HASHES = {'main.js': '7a83f1a9ced033c5b0e6451bfdf44aa192a0db23a862a1151866835b84eccd75', 'manifest.json': '44cf3bc391dd354133343619ea3a44c1fb641ba0c4c013563f82a5f9b1bbb6fe', 'styles.css': '44b4536ca0849625a4d809d52cb558806411098c56fdb9cfa068632dc7037e4c'}
 
 
 def ordinary(path):
@@ -62,9 +64,10 @@ def install(vault, backup_root, endpoint=None, activate=False):
   exists = target.exists()
   if target.is_symlink() or (exists and not target.is_dir()):
     raise ValueError('Dossier de plugin ordinaire attendu.')
+  previous = {name: ordinary(target / name) for name in FILES} if exists else {}
   if exists:
     for name, content in source.items():
-      if ordinary(target / name) != content:
+      if previous[name] != content and hashlib.sha256(previous[name]).hexdigest() != PREVIOUS_HASHES[name]:
         raise ValueError('Plugin existant différent : aucun fichier remplacé (' + name + ').')
   active_file = obsidian / 'community-plugins.json'
   active_before = snapshot(active_file)
@@ -83,6 +86,9 @@ def install(vault, backup_root, endpoint=None, activate=False):
       path = backup / name
       path.write_bytes(content)
       path.chmod(0o600)
+  for name, content in previous.items():
+    (backup / name).write_bytes(content)
+    (backup / name).chmod(0o600)
   stage = plugins / ('.quant-trading-install-' + uuid.uuid4().hex)
   try:
     if not exists:
@@ -92,6 +98,12 @@ def install(vault, backup_root, endpoint=None, activate=False):
       if target.exists():
         raise ValueError('Le plugin a été créé sur un autre client : arrêt.')
       stage.rename(target)
+    if exists:
+      if any(ordinary(target / name) != previous[name] for name in FILES):
+        raise ValueError('Modification concurrente du plugin : arrêt.')
+      for name, content in source.items():
+        if previous[name] != content:
+          replace_checked(target / name, previous[name], content)
     for name, content in source.items():
       if ordinary(target / name) != content:
         raise ValueError('Installation du plugin non confirmée : ' + name)

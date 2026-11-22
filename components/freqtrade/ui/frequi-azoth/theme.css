@@ -1,20 +1,20 @@
 /* Habillage Azoth de FreqUI : les données et graphiques restent ceux de FreqUI. */
 :root {
-  --color-brand-300: #b3f5c4;
-  --color-brand-400: #91ddeb;
-  --color-brand-500: #44b8cd;
-  --color-brand-600: #23758a;
+  --color-brand-300: #b8f5b0;
+  --color-brand-400: #97e59a;
+  --color-brand-500: #76cb79;
+  --color-brand-600: #397341;
 }
 :root.dark {
-  --ui-bg: #080f14;
-  --ui-bg-muted: #0e1a21;
-  --ui-bg-elevated: #101e25;
-  --ui-bg-accented: #182f39;
-  --ui-border: #324c57;
-  --ui-border-muted: #213640;
-  --ui-text: #e3edf0;
-  --ui-text-muted: #a1bcc6;
-  --ui-primary: #91ddeb;
+  --ui-bg: #050805;
+  --ui-bg-muted: #0a120b;
+  --ui-bg-elevated: #0d160e;
+  --ui-bg-accented: #1c301c;
+  --ui-border: #48654a;
+  --ui-border-muted: #2b422b;
+  --ui-text: #dcebd3;
+  --ui-text-muted: #a7b7a1;
+  --ui-primary: #97e59a;
 }
 html, body, #app { min-height: 100%; }
 #app { font-family: system-ui, sans-serif; }
@@ -23,16 +23,16 @@ html, body, #app { min-height: 100%; }
   letter-spacing: .035em;
 }
 .dark #app header {
-  background: #0e1a21;
-  border-top: 2px solid #91ddeb;
+  background: #0a120b;
+  border-top: 2px solid #97e59a;
 }
 .dark #app .drag-header {
-  background: #102630;
-  color: #b3f5c4;
-  border-bottom-color: #324c57;
+  background: #112213;
+  color: #b8f5b0;
+  border-bottom-color: #48654a;
 }
 #app table { font-variant-numeric: tabular-nums; }
-#app :focus-visible { outline: 2px solid #44b8cd; outline-offset: 2px; }
+#app :focus-visible { outline: 2px solid #76cb79; outline-offset: 2px; }
 .azoth-readonly { color: var(--ui-text-muted); padding: .5rem; font-size: .85rem; }
 @media (prefers-reduced-motion: reduce) {
   body.ft-theme-transition, body.ft-theme-transition * { transition: none !important; }

@@ -4,7 +4,7 @@ import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startWebServer } from '../dist/web/server.js';
@@ -130,6 +130,26 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
     assert.equal((await call('/api/conversations/item?id='+active.id)).json().revision,1);
     globalThis.fetch=async()=>Response.json({message:{content:'Nouvelle réponse'}});
     assert.equal((await call('/api/chat',{model:'qwen3:8b',conversationId:active.id,conversationRevision:1,messages:[{role:'user',content:'Réessayer'}]})).json().conversation.revision,2);
+    // Un coffre démonté ne doit pas empêcher Ollama de répondre ni réutiliser l'index ancien.
+    await rename(vault, vault + '-offline');
+    try {
+      globalThis.fetch = async (url, init) => {
+        assert.equal(url, 'http://127.0.0.1:11434/api/chat');
+        const body = JSON.parse(init.body);
+        assert.ok(body.tools.every(tool => !['vault_search','inbox_save'].includes(tool.function.name)));
+        assert.match(JSON.stringify(body.messages), /Aucun extrait du coffre/);
+        assert.doesNotMatch(JSON.stringify(body.messages), /SOURCE: Serveur.md/);
+        return Response.json({message:{content:'Réponse sans coffre'}});
+      };
+      const fallback = await call('/api/chat', { model:'qwen3:8b', vaultContext:true, messages:[{role:'user',content:'sauvegarde'}] });
+      assert.equal(fallback.status, 200);
+      assert.equal(fallback.json().message, 'Réponse sans coffre');
+      assert.deepEqual(fallback.json().sources, []);
+      assert.match(fallback.json().warnings[0], /Coffre indisponible/);
+      const streamed = await call('/api/chat?stream=1', { model:'qwen3:8b', vaultContext:true, messages:[{role:'user',content:'sauvegarde'}] });
+      assert.match(streamed.text, /"type":"warning"/);
+      assert.match(streamed.text, /"type":"done"/);
+    } finally { await rename(vault + '-offline', vault); }
     await saveEncryptedApiKey('mistral', 'fake-key-only-for-test', { root: home });
     globalThis.fetch = async (url, init) => {
       assert.equal(url, 'https://api.mistral.ai/v1/chat/completions');

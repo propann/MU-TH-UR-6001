@@ -478,7 +478,7 @@ class SuperIAView extends ItemView {
       if(!data.message)throw new Error('Le modèle a répondu sans texte.');
       answer=data.message;reply.content.setText(answer);this.sources=noteSources(data.sources);this.addSources(reply.item,this.sources);
       this.messages.push({role:'assistant',content:answer,sources:this.sources});
-      this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s');
+      this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s'+(data.warnings?.length?' · '+data.warnings.join(' · '):''));
       this.signal.setText(data.truncated?'○ RÉPONSE INCOMPLÈTE':'● RÉPONSE TERMINÉE');
       this.saveButton.disabled=false;this.readButton.disabled=!this.voiceAvailable();
       if(this.autoVoice.checked)void this.speak(answer);
@@ -848,12 +848,13 @@ class SuperIABridge extends Plugin {
     return result;
   }
   async streamChat(body, event, onRequest) {
-    let buffer='',sse=false,done=false,error='',message='',sources=[],conversation=null,truncated=false;
+    let buffer='',sse=false,done=false,error='',message='',sources=[],warnings=[],conversation=null,truncated=false;
     const consume=value=>{
       if(value.type==='error')error=String(value.error || 'Erreur du modèle.');
       if(value.type==='reset')message='';
       if(value.type==='delta')message+=String(value.text || '');
       if(value.type==='sources')sources=noteSources(value.sources);
+      if(value.type==='warning')warnings.push(String(value.message || 'Coffre indisponible.'));
       if(value.type==='conversation')conversation=value.conversation;
       if(value.type==='truncated')truncated=true;
       if(value.type==='done')done=true;
@@ -882,7 +883,7 @@ class SuperIABridge extends Plugin {
     }
     if(error)throw new Error(error);
     if(!done)throw new Error('Flux interrompu avant la fin de la réponse.');
-    return {message:message.trim(),sources,conversation,truncated};
+    return {message:message.trim(),sources,warnings,conversation,truncated};
   }
   async activateView() {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];

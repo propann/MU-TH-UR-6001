@@ -66,6 +66,21 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
   return { plugin, requests, writes, opened, get modal(){return lastModal;},get menu(){return lastMenu;},get settingTab(){return lastSettingTab;}, setHistoryResponse(value){historyResponse=value;}, setRestoredConversation(value){restoredConversation=value;}, setRespond(fn) { respond = fn; } };
 }
 
+test('coffre indisponible : avertissement conservé après la réponse en flux', async () => {
+  const f = fixture(); await f.plugin.onload();
+  const view = f.plugin.factory({}); await view.onOpen();
+  f.setRespond(() => ({status:200,contentType:'text/event-stream',chunks:[
+    'data: {"type":"warning","message":"Coffre indisponible : réponse sans notes."}\n\n',
+    'data: {"type":"delta","text":"Réponse locale disponible."}\n\n',
+    'data: {"type":"done"}\n\n',
+  ]}));
+  view.prompt.value = 'Bonjour'; await view.sendMessage();
+  assert.equal(view.messages.at(-1).content, 'Réponse locale disponible.');
+  assert.match(view.status.text, /Coffre indisponible/);
+  assert.equal(view.sources.length, 0);
+  view.onClose();
+});
+
 test('panneau Obsidian natif : modèle, chat local, sources et brouillon dans Inbox', async () => {
   const f = fixture(); await f.plugin.onload();
   const view = f.plugin.factory({}); await view.onOpen();

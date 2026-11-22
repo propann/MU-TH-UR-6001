@@ -53,6 +53,17 @@ class TradingInstallTests(unittest.TestCase):
     self.assertEqual(path.read_text(), '// modification utilisateur')
     self.assertNotIn('quant-trading', json.loads(self.active.read_text()))
 
+  def test_known_100_upgrade_preserves_preferences_and_backs_up_sources(self):
+    result = INSTALLER.install(self.vault, self.backups)
+    target = Path(result['target'])
+    for name in ('styles.css', 'manifest.json'):
+      (target / name).write_bytes((ROOT / 'tests/fixtures/quant-trading-1.0.0' / name).read_bytes())
+    (target / 'data.json').write_text('{"endpoint":"http://127.0.0.1:8766/","custom":true}')
+    migrated = INSTALLER.install(self.vault, self.backups)
+    self.assertEqual(json.loads((target / 'manifest.json').read_text())['version'], '1.0.1')
+    self.assertTrue(json.loads((target / 'data.json').read_text())['custom'])
+    self.assertEqual(json.loads((Path(migrated['backup']) / 'manifest.json').read_text())['version'], '1.0.0')
+
   def test_bad_activation_file_rejected_before_plugin_creation(self):
     self.active.write_text('{"invalide":true}')
     with self.assertRaises(ValueError):
