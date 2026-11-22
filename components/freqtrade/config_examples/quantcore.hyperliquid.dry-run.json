@@ -14,8 +14,8 @@
   "cancel_open_orders_on_exit": false,
   "exchange": {
     "name": "hyperliquid",
-    "key": "",
-    "secret": "",
+    "walletAddress": "",
+    "privateKey": "",
     "ccxt_config": {"enableRateLimit": true},
     "ccxt_async_config": {"enableRateLimit": true},
     "pair_whitelist": [
