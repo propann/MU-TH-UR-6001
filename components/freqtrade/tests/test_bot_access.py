@@ -4,10 +4,17 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from scripts.configurer_acces_bot import update_env, replace_checked, rendered_matches
+from scripts.configurer_acces_bot import update_env, replace_checked, rendered_matches, validate_password
 
 
 class BotAccessTests(unittest.TestCase):
+    def test_refuses_passwords_that_basic_auth_cannot_decode(self):
+        with self.assertRaisesRegex(ValueError,'sans accents'):
+            validate_password('mot-de-passe-é-test','mot-de-passe-é-test')
+        with self.assertRaises(ValueError):
+            validate_password(' ' * 12,' ' * 12)
+        validate_password('mot-$-test-12345','mot-$-test-12345')
+
     def test_updates_only_target_values_and_removes_duplicate_definitions(self):
         previous = '# privé\nFREQTRADE_USERNAME=old\nFREQTRADE_PASSWORD=old\nFREQTRADE_USERNAME=duplicate\nHYPERLIQUID_API_PRIVATE_KEY=preserved-test\n'
         result = update_env(previous, {'FREQTRADE_USERNAME':'azoth','FREQTRADE_PASSWORD':'passe-test-12345'})

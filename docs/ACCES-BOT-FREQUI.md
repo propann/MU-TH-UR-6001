@@ -12,7 +12,9 @@ python3 components/freqtrade/scripts/configurer_acces_bot.py
 ```
 
 Le script demande un identifiant, puis deux fois un mot de passe masqué d'au
-moins 12 caractères. Aucun mot de passe ne passe dans les arguments de commande,
+moins 12 caractères, sans accents ni emoji pour la compatibilité avec
+[HTTPBasic de FastAPI](https://github.com/fastapi/fastapi/blob/master/fastapi/security/http.py).
+Aucun mot de passe ne passe dans les arguments de commande,
 le chat ou les préférences Obsidian synchronisées. Le fichier `.env` historique
 existant est sauvegardé hors Git avant remplacement atomique en 0600.
 

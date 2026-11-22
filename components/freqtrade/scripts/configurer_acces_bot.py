@@ -54,6 +54,13 @@ def rendered_matches(value, expected):
     return isinstance(value, str) and (value == expected or value.replace("$$", "$") == expected)
 
 
+def validate_password(password, confirmation):
+    if not password.isascii():
+        raise ValueError("Utiliser un mot de passe sans accents ni emoji pour l'authentification du bot")
+    if password != confirmation or len(password) < 12 or not password.strip() or any(ord(c) < 32 for c in password):
+        raise ValueError("Confirmation différente, mot de passe trop court ou caractère de contrôle")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default="quantapex-freqtrade-core")
@@ -80,10 +87,9 @@ def main():
     username = input("Identifiant de connexion au bot [azoth] : ").strip() or "azoth"
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", username):
         raise ValueError("Identifiant : lettres, chiffres, point, tiret ou underscore")
-    password = getpass.getpass("Nouveau mot de passe FreqUI (12 caractères minimum) : ")
+    password = getpass.getpass("Nouveau mot de passe FreqUI (12 caractères minimum, sans accents) : ")
     confirmation = getpass.getpass("Confirmer le mot de passe : ")
-    if password != confirmation or len(password) < 12 or any(ord(c) < 32 for c in password):
-        raise ValueError("Confirmation différente, mot de passe trop court ou caractère de contrôle")
+    validate_password(password, confirmation)
     values = {"FREQTRADE_USERNAME":username,"FREQTRADE_PASSWORD":password,
               "FREQTRADE_API_JWT_SECRET":secrets.token_urlsafe(48),"FREQTRADE_WS_TOKEN":secrets.token_urlsafe(32)}
     previous = env_file.read_text()
