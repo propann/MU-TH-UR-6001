@@ -53,6 +53,11 @@ python3 components/freqtrade/scripts/preparer_hyperliquid.py
 Le fichier créé est hors Git, en 0600 ; un fichier existant est conservé et provoque
 un refus de remplacement. La saisie de la clé privée est masquée.
 
+Si le fichier existe déjà, le préparateur vérifie son format et ses permissions
+sans redemander la clé ni le remplacer. Un ancien message d'échec générique
+pouvait masquer ce cas. La vérification locale de format ne prouve pas encore
+que le portefeuille API est autorisé ni que le moteur utilise ce compte.
+
 Vérifier le compte et afficher le plan sans changer le moteur :
 
 ```bash
