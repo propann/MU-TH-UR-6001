@@ -58,6 +58,12 @@ pas les tests de la console Next.js ni le rendu Electron/Windows.
 
 ## Vérification GitHub
 
+Le premier passage GitHub confirme la réussite de la suite IA complète ainsi
+que des tests, du lint et du build Next.js de Quant Core. Il a révélé une
+dépendance non déclarée à `rg` dans le comptage des worktrees de migration :
+ce comptage utilise désormais `awk`, disponible dans le socle Linux. Le checkout
+du job infrastructure récupère deux commits pour le contrôle d'espaces `HEAD^`.
+
 `.github/workflows/verification.yml` exécute, sur chaque push ou pull request :
 
 1. Installation verrouillée, compilation et suite Super IA sous Node 22.

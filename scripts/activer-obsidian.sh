@@ -132,7 +132,7 @@ if [[ "$ready" != true ]]; then
 fi
 if [[ -d "$legacy_source/.git" ]]; then
   # Préserver entièrement les modifications et caches de l'ancien dépôt, sans copie Drive.
-  worktree_count="$(git -C "$legacy_source" worktree list --porcelain | rg -c '^worktree ')"
+  worktree_count="$(git -C "$legacy_source" worktree list --porcelain | awk '/^worktree / { count++ } END { print count + 0 }')"
   if [[ "$worktree_count" == 1 ]]; then
     mv -- "$legacy_source" "$backup_dir/retired/veille-azoth-source"
   else
