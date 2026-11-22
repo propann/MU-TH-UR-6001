@@ -22,7 +22,7 @@ class ConnectionFlowTests(unittest.TestCase):
             output = ""
             if args[1] == "inspect":
                 expression = args[3]
-                output = json.dumps({"com.docker.compose.project":"freqtrade"}) if "Labels" in expression else '"sha256:test"'
+                output = json.dumps({"com.docker.compose.project":"freqtrade","com.docker.compose.project.config_files":str(home/'active-compose.json')}) if "Labels" in expression else '"sha256:test"'
                 if ".Image" in expression: output = "sha256:test\n"
                 if "Entrypoint" in expression: output = '["/bin/sh","/opt/quant/scripts/start-engine"]'
                 if "Cmd" in expression: output = "null"
@@ -46,6 +46,7 @@ class ConnectionFlowTests(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout=output, stderr="")
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
+            (home/'active-compose.json').write_text('{}')
             private = home/"credentials.json"
             private.write_text(json.dumps({"exchange":{"walletAddress":"0x"+"1"*40,"privateKey":key}}))
             private.chmod(0o600)
@@ -66,6 +67,7 @@ class ConnectionFlowTests(unittest.TestCase):
         self.assertFalse(self.installed[0]["profile"]["dry_run"])
         self.assertEqual(self.installed[0]["profile"]["initial_state"], "stopped")
         self.assertIn("trades-hyperliquid-live-stopped-", self.installed[0]["database"])
+        self.assertTrue(any(any(arg.endswith('active-compose.json') for arg in call) for call in self.commands if call[1]=='compose'))
 
     def test_incorrect_post_restart_state_rolls_back(self):
         with self.assertRaisesRegex(RuntimeError, "non validé"):

@@ -153,8 +153,13 @@ def main():
     private_write(backup/"compose-hyperliquid.json", override)
     private_write(backup/"compose-previous.json", rollback)
     private_write(backup/"verification-compte.json", report)
-    compose = ["docker","compose","--env-file",str(args.env_file),"-p",project,
-               "-f",str(COMPONENT/"docker-compose.coolify.yml"),"-f",str(COMPONENT/"docker-compose.frequi.yml")]
+    source_files = labels.get("com.docker.compose.project.config_files", "")
+    files = [Path(path) for path in source_files.split(",") if path] or [COMPONENT/"docker-compose.coolify.yml", COMPONENT/"docker-compose.frequi.yml"]
+    if not all(path.is_file() for path in files):
+        raise ValueError("Un fichier Compose actif est absent ; aucun moteur remplacé")
+    compose = ["docker","compose","--env-file",str(args.env_file),"-p",project]
+    for path in files:
+        compose.extend(["-f",str(path)])
     def activate(path):
         command([*compose,"-f",str(path),"up","-d","--no-deps","--no-build","freqtrade-engine"], timeout=90)
     print("[3/4] Raccordement du seul moteur ; image existante et base séparée. Sauvegarde : "+str(backup), flush=True)
