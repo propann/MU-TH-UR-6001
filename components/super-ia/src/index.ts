@@ -64,6 +64,11 @@ function printScan(scan: Awaited<ReturnType<typeof scanRepository>>): void {
 async function main(): Promise<void> {
   const [command = "help", ...args] = process.argv.slice(2);
   const json = args.includes("--json");
+  if (command === "mcp") {
+    const { handleMcpCommand } = await import("./mcp/cli.js");
+    handleMcpCommand(command, args);
+    return;
+  }
   if (await handleConnectionCommand(command, args, json)) return;
 
   if (await handleSafetyCommand(command, args, json)) return;

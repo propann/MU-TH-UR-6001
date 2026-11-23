@@ -221,11 +221,25 @@ Seul le nom `TEAM_AI_API_KEY` est enregistré.
 ### État d’intégration MCP
 
 Les types `mcp-stdio` et `mcp-http` peuvent être déclarés dans le registre.
-Aujourd’hui, `connection doctor` contrôle les métadonnées, l’exécutable et les
+Le serveur documentaire local `superia mcp obsidian` expose trois capacités
+bornées à un hôte MCP compatible. Il ne lance aucun port réseau et ne donne
+aucun accès shell. `connection doctor` contrôle les métadonnées, l’exécutable et les
 variables attendues ; il ne lance pas de handshake MCP, ne découvre pas les
 outils et ne les appelle pas. La sonde HTTP générique `connection probe` ne
 fait pas de requête JSON-RPC. Ces entrées décrivent donc des connexions, mais
-ne rendent pas encore leurs capacités disponibles dans le chat ou la CLI.
+ne rendent pas encore des serveurs MCP externes disponibles dans le chat.
+
+Lancement du serveur Obsidian par un client MCP :
+
+```text
+commande : /chemin/vers/node
+arguments : /chemin/vers/super-ia/dist/index.js mcp obsidian
+environnement : AZOTH_VAULT_PATH et AZOTH_INBOX_PATH
+```
+
+Le client doit demander un consentement explicite avant
+`obsidian.create_draft`. Les lectures peuvent être préautorisées uniquement
+pour ce serveur local épinglé et ce coffre.
 
 Voir l’[étude MCP pour Super IA](ETUDE_MCP_SUPERIA.md) pour les bénéfices,
 l’état du code, les risques et la recommandation d’intégration au rack logiciel.

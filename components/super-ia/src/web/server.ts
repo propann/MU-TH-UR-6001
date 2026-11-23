@@ -25,6 +25,7 @@ import { createObsidianEntry } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { optionalVaultContext } from "./optional-vault-context.js";
+import { createObsidianDraft } from "../obsidian/service.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 3210;
@@ -1110,8 +1111,12 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
                 const inbox = configuredInbox();
                 if (!inbox) throw new Error("Inbox Obsidian non configurée.");
                 const references = sourcePaths([...citedPaths]);
-                const text = `---\nstatus: brouillon\ncreated: ${new Date().toISOString()}\nsource: MOTHER / MAMAN\n---\n\n${String(args?.content ?? "")}\n\n## Sources\n\n${references.length ? references.map(path => `- [[${path.replace(/\.md$/i, "")}]]`).join("\n") : "Aucune note source consultée ; proposition IA à vérifier."}\n`;
-                result = await inboxSave(String(args?.name ?? ""), text, inbox);
+                const created = await createObsidianDraft(inbox, {
+                  title: String(args?.name ?? "Note issue du chat IA"),
+                  content: String(args?.content ?? ""),
+                  sources: references,
+                });
+                result = `Brouillon créé : ${created.path}`;
               } else result = await runChatTool(name, args);
               toolEvents.push({ type: "tool", name, status: "effectué", result: result.slice(0, 1000) });
             } catch (error) {
@@ -1239,24 +1244,12 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/vault/draft" && request.method === "POST") {
         const parsed = JSON.parse(await readBody(request)) as { title?: string; content?: string; sources?: string[] };
-        const title = String(parsed.title || "Note IA").trim().slice(0, 100);
-        const content = String(parsed.content || "").trim().slice(0, 80_000);
-        if (!content) { sendJson(response, 400, { error: "Contenu vide." }); return; }
         const vaultPath = options.vaultPath ?? process.env.AZOTH_VAULT_PATH ?? "";
         if (!vaultPath) { sendJson(response, 409, { error: "Coffre Obsidian non monté." }); return; }
         const inboxPath = options.inboxPath ?? process.env.AZOTH_INBOX_PATH ?? join(vaultPath, "Inbox");
-        const safeTitle = title.normalize("NFKD").replace(/[^a-zA-Z0-9À-ÿ _-]/g, "").replace(/\s+/g, " ").trim() || "Note IA";
-        const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const fileName = `${timestamp} — ${safeTitle}.md`;
-        const relativePath = `Inbox/${fileName}`;
-        const destination = join(inboxPath, fileName);
-        const sources = Array.isArray(parsed.sources)
-          ? parsed.sources.map(String).filter((item) => item && !item.includes("..") && !item.startsWith("/") && item.endsWith(".md")).map((item) => item.replace(/[\[\]\r\n]/g, "")).slice(0, 20)
-          : [];
-        const note = `---\ncreated: ${new Date().toISOString()}\nsource: MOTHER / MAMAN\nstatus: brouillon\n---\n\n# ${title}\n\n${content}\n${sources.length ? `\n## Sources\n\n${sources.map((item) => `- [[${item.replace(/\.md$/i, "")}]]`).join("\n")}\n` : ""}`;
-        await writeFile(destination, note, { encoding: "utf8", flag: "wx", mode: 0o600 });
+        const result = await createObsidianDraft(inboxPath, { title: parsed.title, content: String(parsed.content || ""), sources: parsed.sources });
         vaultFileCache.delete(vaultPath);
-        sendJson(response, 201, { ok: true, path: relativePath });
+        sendJson(response, 201, result);
         return;
       }
 

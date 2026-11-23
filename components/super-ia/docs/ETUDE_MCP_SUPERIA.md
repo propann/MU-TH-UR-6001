@@ -101,7 +101,13 @@ ouvrir un port LAN. Il faut toutefois distinguer deux livrables :
 2. le **client MCP dans Super IA**, seul moyen pour le chat Super IA lui-même
    de découvrir et d’appeler ce serveur.
 
-Créer seulement le serveur ne rendrait donc pas l’outil visible dans notre chat.
+Le pilote serveur est désormais disponible avec `superia mcp obsidian`. Il
+utilise le SDK TypeScript MCP v2 officiel et `stdio`, sans port réseau. Il
+expose `obsidian.search`, `obsidian.read` et `obsidian.create_draft` avec des
+entrées et sorties bornées. La lecture refuse chemins cachés, liens et sorties
+du coffre ; l’écriture crée exclusivement un nouveau fichier dans `Inbox/`.
+
+Créer seulement le serveur ne rend pas l’outil visible dans notre chat.
 L’intégration actuelle possède déjà recherche contextuelle locale, recherche
 de notes et création de brouillons dans `Inbox/`, mais elle utilise des routes
 et fonctions natives, pas MCP. Le bon pilote consiste à extraire d’abord ces
@@ -109,7 +115,7 @@ opérations dans un service Obsidian partagé, puis à y brancher une façade MC
 `stdio` et, séparément, le client MCP du chat. Cela évite deux implémentations
 des permissions et des chemins.
 
-Capacités du premier pilote : `obsidian.search`, `obsidian.read` (contenu
+Capacités du pilote : `obsidian.search`, `obsidian.read` (contenu
 borné), et `obsidian.create_draft` (création exclusive dans `Inbox/`). Pas de
 remplacement, suppression, commande shell, accès aux fichiers cachés, secrets
 ou exposition du coffre complet comme ressource par défaut. Les retours du
