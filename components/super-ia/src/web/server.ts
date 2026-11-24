@@ -24,6 +24,7 @@ import { PiperSpeech, type SpeechEngine } from "./speech.js";
 import { createObsidianEntry } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
+import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 3210;
@@ -560,6 +561,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   }
   const readiness = options.readiness ?? buildReadinessReport;
   const conversationLocks = new Set<string>();
+  const targets = configuredChatTargets(process.env.SUPERIA_LOCAL_CHAT_TARGETS);
+  const chatPool = targets.length ? new ChatNodePool(targets) : undefined;
   const consoles = new ConsoleManager();
   const speech = options.speech ?? new PiperSpeech(options.controlHome ?? resolveSuperIaHome());
   let knowledgePromise: Promise<KnowledgeStore> | undefined;
@@ -852,7 +855,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/chat/models" && request.method === "GET") {
         try {
-          const payload = await jsonRequest("http://127.0.0.1:11434/api/tags", { method: "GET" });
+          if(chatPool){sendJson(response,200,{models:chatPool.models()});return;}
+          const payload = await jsonRequest("http://127.0.0.1:11434/api/tags", { method: "GET",redirect:"error" });
           const models = Array.isArray(payload.models)
             ? [...new Map(payload.models
               .map((item: any) => ({ name: String(item.name || item.model || "").trim() }))
@@ -913,7 +917,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const clientAbort=new AbortController();
         const onClientClose=()=>{if(!response.writableEnded)clientAbort.abort();};
         response.once?.("close",onClientClose);
+        let lease: Awaited<ReturnType<ChatNodePool["acquire"]>> | undefined;
         try {
+        if(chatPool) lease=await chatPool.acquire(model,clientAbort.signal);
         const saveConversation = async (answer: string, paths: string[]) => {
           if (!conversationId) return null;
           const saved = (await knowledge()).appendConversationTurn(conversationId,conversationRevision,questionText,answer,model,paths);
@@ -964,7 +970,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const remainingMs = inferenceDeadline - Date.now();
           if (clientAbort.signal.aborted) throw new Error("La requête a été annulée par le client.");
           if (remainingMs <= 0) throw new Error("Délai maximal de 3 minutes dépassé pendant la réponse du modèle local.");
-          const upstream = await fetch("http://127.0.0.1:11434/api/chat", {
+          const upstream = await fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat", {
             method: "POST", redirect: "error",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ model, messages, stream, think: thinking, ...(toolTurns < 5 ? {tools: availableTools} : {}), options: ollamaOptions }),
@@ -1047,7 +1053,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const savedConversation = await saveConversation(message,[...citedPaths]);
         sendJson(response, 200, { provider, model, message, conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
         return;
-        } finally { response.off?.("close",onClientClose);if (conversationId) conversationLocks.delete(conversationId); }
+        } finally { lease?.release(); response.off?.("close",onClientClose);if (conversationId) conversationLocks.delete(conversationId); }
       }
 
       if (url.pathname === "/api/conversations" && request.method === "GET") {
