@@ -96,11 +96,15 @@ export class MarkdownIndex {
       for(const part of scope.split("/")){path=join(path,part);if((await lstat(path)).isSymbolicLink())throw new Error("Périmètre symbolique interdit.");}
       await walk(path,0);
     }
-    const old=this.db.prepare("SELECT path,sha256 FROM rag_docs").all() as {path:string;sha256:string}[];
+
     
     let changed=0,removed=0,unchanged=0;
     this.db.exec("BEGIN IMMEDIATE");
     try{
+      const old=this.db.prepare("SELECT path,sha256 FROM rag_docs").all() as {path:string;sha256:string}[];
+      // Si un autre processus a modifié l'index pendant le parcours, ne jamais
+      // publier des chunks vides issus d'un snapshot devenu obsolète.
+      if(old.length!==known.size || old.some(row=>known.get(row.path)!==row.sha256))throw new Error("Index modifié pendant le parcours : relancer la recherche.");
       const del=this.db.prepare("DELETE FROM rag_fts WHERE path=?");
       const delDoc=this.db.prepare("DELETE FROM rag_docs WHERE path=?");
       const put=this.db.prepare("INSERT OR REPLACE INTO rag_docs VALUES (?,?)");
