@@ -87,7 +87,7 @@ export class MarkdownIndex {
         totalBytes+=bytes.length;
         if(totalBytes>64*1024*1024)throw new Error("Corpus trop volumineux pour ce pilote.");
         const sha=hash(bytes);
-        files.set(source,{sha,chunks:known.get(source)===sha?[]:splitMarkdown(bytes.toString("utf8"))});
+        files.set(source,{sha,chunks:known.get(source)===sha?[]:splitMarkdown(bytes.toString())});
       }finally{await file.close();}
     };
     for(const scope of this.scopes){
