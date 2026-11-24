@@ -943,7 +943,7 @@ class SonicLabView extends ItemView {
     this.code.value='setcps(110/240)\n\nstack(\n  note("c2 ~ c2 eb2").s("triangle").lpf(500).gain(.35),\n  note("<c4 eb4 g4 bb4>*4").s("sine").gain(.2)\n)';
     this.revision=0;this.code.oninput=()=>{this.revision++;};
     const actions=editor.createDiv({cls:'sonic-actions'});
-    actions.createEl('button',{text:'Copier vers Strudel'}).onclick=()=>void this.copyCode();
+    actions.createEl('button',{text:'Copier le code Strudel'}).onclick=()=>void this.copyCode();
     actions.createEl('button',{text:'Enregistrer dans Obsidian'}).onclick=()=>void this.saveNote();
     this.undo=actions.createEl('button',{text:'Annuler la modification'});this.undo.disabled=true;
     this.undo.onclick=()=>{if(this.previousCode!==undefined){this.code.value=this.previousCode;this.previousCode=undefined;this.revision++;this.undo.disabled=true;this.status.setText('Version précédente restaurée.');}};
@@ -964,11 +964,11 @@ class SonicLabView extends ItemView {
       const models=permittedChatModels(result.models);
       for(const model of models)this.model.createEl('option',{value:model.name,text:model.name});
       this.model.value=models.find(m=>/abliterat/i.test(m.name))?.name||models[0]?.name||'';
-      this.status.setText(models.length?'Prêt · lecture dans Engineering-Studio après copie.':'Aucun modèle local disponible.');
+      this.status.setText(models.length?'Prêt · lecture dans SONIC REPL local après copie.':'Aucun modèle local disponible.');
     }catch(e){if(!this.closed)this.status.setText(e.message);}
   }
   async copyCode(){
-    try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans le rack Strudel et relis-le avant lecture.');}
+    try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}
     catch(e){if(!this.closed)this.status.setText(e.message);}
   }
   async propose(){
