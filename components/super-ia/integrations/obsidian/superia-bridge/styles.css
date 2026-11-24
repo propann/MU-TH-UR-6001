@@ -147,3 +147,18 @@
 .superia-trading-view .superia-trading-logs { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .superia-trading-view .superia-bridge-actions { flex-wrap: wrap; }
 @media (max-width: 650px) { .superia-trading-view { padding: 12px; } .superia-trading-grid { grid-template-columns: 1fr; } }
+
+/* SONIC LAB : atelier documentaire, sans exécution audio dans Electron. */
+.superia-sonic-lab { --sonic-line:#385764; --sonic-accent:#a5f6bb; background:#0b151a; color:#d2e4e5; padding:16px; overflow:auto; }
+.superia-sonic-lab h2,.superia-sonic-lab h3 { color:var(--sonic-accent); font-family:ui-monospace,monospace; letter-spacing:.06em; }
+.superia-sonic-lab .sonic-meta,.superia-sonic-lab .sonic-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.superia-sonic-lab .sonic-meta input { flex:1 1 100px; min-width:0; }
+.superia-sonic-lab .sonic-grid { display:grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap:12px; }
+.superia-sonic-lab .sonic-panel { min-width:0; border:1px solid var(--sonic-line); padding:12px; border-radius:6px; background:#101e26; display:flex; flex-direction:column; gap:10px; }
+.superia-sonic-lab textarea { width:100%; box-sizing:border-box; resize:vertical; min-height:180px; background:#081117; color:#a5f6bb; font:13px/1.6 ui-monospace,monospace; border:1px solid var(--sonic-line); }
+.superia-sonic-lab .sonic-grid>div:first-child textarea { min-height:360px; flex:1; }
+.superia-sonic-lab .sonic-grid>div:nth-child(2) textarea:first-of-type { min-height:95px; }
+.superia-sonic-lab button { white-space:normal; height:auto; min-height:32px; border:1px solid var(--sonic-line); }
+.superia-sonic-lab button:focus-visible,.superia-sonic-lab textarea:focus-visible { outline:2px solid var(--sonic-accent); }
+.superia-sonic-lab { container-type:inline-size; }
+@container (max-width:620px) { .superia-sonic-lab .sonic-grid { grid-template-columns:1fr; } }
