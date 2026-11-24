@@ -646,7 +646,7 @@ class SuperIAView extends ItemView {
     const heading=this.voiceMonitor.createDiv({cls:'superia-voice-monitor-heading'});
     heading.createEl('span',{text:'CANAL VOCAL',cls:'superia-voice-monitor-title'});
     this.waveState=heading.createEl('span',{text:'EN VEILLE',attr:{role:'status','aria-live':'polite'}});
-    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'640',height:'96','aria-hidden':'true'}});
+    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'240',height:'240','aria-hidden':'true'}});
     this.voiceMonitorActions=this.voiceMonitor.createDiv({cls:'superia-voice-controls'});
     const volumeLabel=this.voiceMonitorActions.createEl('label',{cls:'superia-volume',text:'Volume'});
     this.volumeInput=volumeLabel.createEl('input',{type:'range',attr:{min:'0',max:'100',step:'1','aria-label':'Volume de la voix'}});
@@ -664,21 +664,33 @@ class SuperIAView extends ItemView {
   drawVoiceWave() {
     const canvas=this.waveCanvas,ctx=canvas?.getContext?.('2d');
     if(!ctx)return;
-    const width=canvas.width,height=canvas.height,mid=height/2;
-    ctx.clearRect(0,0,width,height);ctx.strokeStyle='#385764';ctx.lineWidth=1;
-    ctx.beginPath();for(let x=0;x<=width;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,height);}ctx.moveTo(0,mid);ctx.lineTo(width,mid);ctx.stroke();
-    ctx.beginPath();ctx.strokeStyle='#a5f6bb';ctx.lineWidth=2;
-    const pcm=this.voicePcm;
-    for(let i=0;i<320;i++){
+    const width=canvas.width,height=canvas.height,cx=width/2,cy=height/2;
+    const radius=Math.min(width,height)*.32,amplitude=Math.min(width,height)*.13;
+    ctx.clearRect(0,0,width,height);
+    const ring=(r,color,lineWidth)=>{
+      ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lineWidth;
+      for(let i=0;i<=160;i++){
+        const angle=i/160*Math.PI*2-Math.PI/2;
+        const x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    };
+    ring(radius*.78,'#385764',1);
+    ring(radius*1.45,'#203740',1);
+    const pcm=this.voicePcm,playing=pcm && this.audio && !this.audio.paused;
+    ctx.beginPath();ctx.strokeStyle=playing?'#a5f6bb':'#608b79';ctx.lineWidth=2;
+    for(let i=0;i<=160;i++){
+      const phase=(i%160)/160,angle=phase*Math.PI*2-Math.PI/2;
       let value=0;
-      if(pcm && this.audio && !this.audio.paused){
-        const frame=Math.floor((this.audio.currentTime+i/319*0.08)*pcm.rate);
-        if(frame<pcm.frames){
+      if(playing){
+        const frame=Math.floor((Math.max(0,this.audio.currentTime)+phase*.08)*pcm.rate);
+        if(frame>=0 && frame<pcm.frames){
           for(let channel=0;channel<pcm.channels;channel++)value+=pcm.view.getInt16(pcm.offset+frame*pcm.align+channel*2,true)/32768;
           value/=pcm.channels;
         }
       }
-      const x=i/319*width,y=mid-value*(height*.44);
+      const r=radius+value*amplitude,x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
