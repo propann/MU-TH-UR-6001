@@ -42,6 +42,7 @@ function permittedChatModels(input) {
   return input.filter(model=>{
     if(!model || typeof model.name!=='string' || !/^[a-zA-Z0-9._:/-]{1,180}$/.test(model.name) || seen.has(model.name))return false;
     if(model.allowed===false || model.chatAllowed===false || model.forbidden===true)return false;
+    if(/(?:^|[-_:/])cloud(?:$|[-_:/])/i.test(model.name))return false;
     if(/(?:^|\/)(?:embeddinggemma|nomic-embed[^:]*|mxbai-embed[^:]*|snowflake-arctic-embed[^:]*|all-minilm|bge-m3)(?::|$)/i.test(model.name))return false;
     if(Array.isArray(model.capabilities) && model.capabilities.includes('embedding') && !model.capabilities.includes('completion'))return false;
     seen.add(model.name);return true;
@@ -73,7 +74,7 @@ class BackendConnection {
         const models=permittedChatModels(data.models);
         if(!models.length)throw new Error('Aucun modèle de conversation autorisé disponible.');
         const previous=this.plugin.settings.model;
-        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
+        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>/abliterat/i.test(model.name))?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
         this.models=models;this.notice=previous && previous!==chosen?'Modèle précédent indisponible · '+chosen+' sélectionné.':'';
         if(chosen!==previous){this.plugin.settings.model=chosen;try{await this.plugin.savePreferences();}catch{this.notice+=' Le modèle sélectionné ne sera pas mémorisé.';}}
         if(this.disposed || revision!==this.revision)return false;
@@ -646,7 +647,7 @@ class SuperIAView extends ItemView {
     const heading=this.voiceMonitor.createDiv({cls:'superia-voice-monitor-heading'});
     heading.createEl('span',{text:'CANAL VOCAL',cls:'superia-voice-monitor-title'});
     this.waveState=heading.createEl('span',{text:'EN VEILLE',attr:{role:'status','aria-live':'polite'}});
-    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'640',height:'96','aria-hidden':'true'}});
+    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'240',height:'240','aria-hidden':'true'}});
     this.voiceMonitorActions=this.voiceMonitor.createDiv({cls:'superia-voice-controls'});
     const volumeLabel=this.voiceMonitorActions.createEl('label',{cls:'superia-volume',text:'Volume'});
     this.volumeInput=volumeLabel.createEl('input',{type:'range',attr:{min:'0',max:'100',step:'1','aria-label':'Volume de la voix'}});
@@ -664,21 +665,33 @@ class SuperIAView extends ItemView {
   drawVoiceWave() {
     const canvas=this.waveCanvas,ctx=canvas?.getContext?.('2d');
     if(!ctx)return;
-    const width=canvas.width,height=canvas.height,mid=height/2;
-    ctx.clearRect(0,0,width,height);ctx.strokeStyle='#385764';ctx.lineWidth=1;
-    ctx.beginPath();for(let x=0;x<=width;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,height);}ctx.moveTo(0,mid);ctx.lineTo(width,mid);ctx.stroke();
-    ctx.beginPath();ctx.strokeStyle='#a5f6bb';ctx.lineWidth=2;
-    const pcm=this.voicePcm;
-    for(let i=0;i<320;i++){
+    const width=canvas.width,height=canvas.height,cx=width/2,cy=height/2;
+    const radius=Math.min(width,height)*.32,amplitude=Math.min(width,height)*.13;
+    ctx.clearRect(0,0,width,height);
+    const ring=(r,color,lineWidth)=>{
+      ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lineWidth;
+      for(let i=0;i<=160;i++){
+        const angle=i/160*Math.PI*2-Math.PI/2;
+        const x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    };
+    ring(radius*.78,'#385764',1);
+    ring(radius*1.45,'#203740',1);
+    const pcm=this.voicePcm,playing=pcm && this.audio && !this.audio.paused;
+    ctx.beginPath();ctx.strokeStyle=playing?'#a5f6bb':'#608b79';ctx.lineWidth=2;
+    for(let i=0;i<=160;i++){
+      const phase=(i%160)/160,angle=phase*Math.PI*2-Math.PI/2;
       let value=0;
-      if(pcm && this.audio && !this.audio.paused){
-        const frame=Math.floor((this.audio.currentTime+i/319*0.08)*pcm.rate);
-        if(frame<pcm.frames){
+      if(playing){
+        const frame=Math.floor((Math.max(0,this.audio.currentTime)+phase*.08)*pcm.rate);
+        if(frame>=0 && frame<pcm.frames){
           for(let channel=0;channel<pcm.channels;channel++)value+=pcm.view.getInt16(pcm.offset+frame*pcm.align+channel*2,true)/32768;
           value/=pcm.channels;
         }
       }
-      const x=i/319*width,y=mid-value*(height*.44);
+      const r=radius+value*amplitude,x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
@@ -909,9 +922,88 @@ class SuperIASettingTab extends PluginSettingTab {
   }
 }
 
+const SONIC_VIEW_TYPE='superia-sonic-lab';
+class SonicLabView extends ItemView {
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.busy=false;}
+  getViewType(){return SONIC_VIEW_TYPE;}
+  getDisplayText(){return 'Sonic Lab';}
+  getIcon(){return 'audio-lines';}
+  async onOpen(){
+    this.closed=false;this.plugin.sonicViews.add(this);
+    const root=this.contentEl;root.empty();root.addClass('superia-sonic-lab');
+    root.createEl('h2',{text:'SONIC LAB / 6001'});
+    root.createEl('p',{text:'Composition Strudel · IA locale · mémoire Obsidian'});
+    const meta=root.createDiv({cls:'sonic-meta'});
+    this.title=meta.createEl('input',{attr:{placeholder:'Titre', 'aria-label':'Titre'}});this.title.value='Nostromo Signal';
+    this.bpm=meta.createEl('input',{type:'number',attr:{min:'20',max:'300','aria-label':'Tempo BPM'}});this.bpm.value='110';
+    this.key=meta.createEl('input',{attr:{placeholder:'Tonalité','aria-label':'Tonalité'}});this.key.value='C minor';
+    const grid=root.createDiv({cls:'sonic-grid'});
+    const editor=grid.createDiv({cls:'sonic-panel'});editor.createEl('h3',{text:'LIVE CODE'});
+    this.code=editor.createEl('textarea',{attr:{spellcheck:'false','aria-label':'Code Strudel'}});
+    this.code.value='setcps(110/240)\n\nstack(\n  note("c2 ~ c2 eb2").s("triangle").lpf(500).gain(.35),\n  note("<c4 eb4 g4 bb4>*4").s("sine").gain(.2)\n)';
+    this.revision=0;this.code.oninput=()=>{this.revision++;};
+    const actions=editor.createDiv({cls:'sonic-actions'});
+    actions.createEl('button',{text:'Copier le code Strudel'}).onclick=()=>void this.copyCode();
+    actions.createEl('button',{text:'Enregistrer dans Obsidian'}).onclick=()=>void this.saveNote();
+    this.undo=actions.createEl('button',{text:'Annuler la modification'});this.undo.disabled=true;
+    this.undo.onclick=()=>{if(this.previousCode!==undefined){this.code.value=this.previousCode;this.previousCode=undefined;this.revision++;this.undo.disabled=true;this.status.setText('Version précédente restaurée.');}};
+    const assistant=grid.createDiv({cls:'sonic-panel'});assistant.createEl('h3',{text:'COMPOSER'});
+    this.model=assistant.createEl('select',{attr:{'aria-label':'Modèle local'}});
+    this.prompt=assistant.createEl('textarea',{attr:{placeholder:'Ex. Ajoute une basse syncopée et une variation toutes les 4 mesures.','aria-label':'Instruction musicale'}});
+    this.ask=assistant.createEl('button',{text:'Proposer une variation'});this.ask.onclick=()=>void this.propose();
+    this.proposal=assistant.createEl('textarea',{attr:{readonly:'true','aria-label':'Proposition IA'}});
+    this.apply=assistant.createEl('button',{text:'Appliquer la proposition'});this.apply.disabled=true;
+    this.apply.onclick=()=>{
+      if(this.closed||this.proposalRevision!==this.revision||!this.proposal.value.trim()){this.status.setText('Le code a changé : demande une nouvelle proposition.');return;}
+      this.previousCode=this.code.value;this.code.value=this.proposal.value;this.revision++;this.undo.disabled=false;this.apply.disabled=true;this.status.setText('Proposition appliquée. Code non exécuté.');
+    };
+    this.status=root.createEl('p',{text:'Chargement des modèles…',attr:{role:'status','aria-live':'polite'}});
+    try{
+      const result=await this.plugin.api('api/chat/models');
+      if(this.closed)return;
+      const models=permittedChatModels(result.models);
+      for(const model of models)this.model.createEl('option',{value:model.name,text:model.name});
+      this.model.value=models.find(m=>/abliterat/i.test(m.name))?.name||models[0]?.name||'';
+      this.status.setText(models.length?'Prêt · lecture dans SONIC REPL local après copie.':'Aucun modèle local disponible.');
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async copyCode(){
+    try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}
+    catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async propose(){
+    if(this.busy||this.closed)return;
+    const instruction=this.prompt.value.trim(),code=this.code.value,revision=this.revision;
+    if(!this.model.value||!instruction||instruction.length>1500||code.length>5500){this.status.setText('Modèle, instruction (1500 caractères) et code (5500 caractères) requis.');return;}
+    this.busy=true;this.ask.disabled=true;this.apply.disabled=true;this.proposal.value='';this.status.setText('Composition locale en cours…');
+    try{
+      const result=await this.plugin.api('api/chat',{provider:'ollama',mode:'compose',model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages:[{role:'user',content:JSON.stringify({instruction,code,bpm:Number(this.bpm.value),key:this.key.value})}]},{request:req=>{this.pending=req;}});
+      if(this.closed)return;
+      const proposed=String(result.message||'').trim().replace(/^```(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n```$/,'').trim();
+      if(!proposed||proposed.length>12000||proposed.includes('```'))throw Error('Proposition invalide ou trop longue.');
+      this.proposal.value=proposed;this.proposalRevision=revision;
+      this.apply.disabled=revision!==this.revision;this.status.setText(this.apply.disabled?'Le code a changé pendant la génération.':'Proposition prête · relis avant application.');
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{this.pending=null;this.busy=false;if(!this.closed)this.ask.disabled=false;}
+  }
+  async saveNote(){
+    if(this.closed||this.saving)return;
+    const title=this.title.value.trim(),bpm=Number(this.bpm.value),key=this.key.value.trim(),code=this.code.value;
+    if(!title||title.length>100||/[\r\n]/.test(title)||!Number.isFinite(bpm)||bpm<20||bpm>300||key.length>80||/[\r\n]/.test(key)||!code.trim()||code.length>12000||code.includes('```')){this.status.setText('Vérifie le titre, le tempo, la tonalité et le code.');return;}
+    this.saving=true;
+    try{
+      const content=['Type : composition Strudel','Tempo : '+bpm+' BPM','Tonalité : '+key,'État : brouillon, code non exécuté','','```strudel',code,'```'].join('\n');
+      const result=await this.plugin.api('api/vault/draft',{title:'SONIC LAB - '+title,content,sources:[]});
+      if(!this.closed)this.status.setText('Brouillon créé : '+result.path);
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{this.saving=false;}
+  }
+  onClose(){this.closed=true;this.pending?.destroy(new Error('Sonic Lab fermé.'));this.plugin.sonicViews.delete(this);}
+}
+
 class SuperIABridge extends Plugin {
   async onload() {
-    this.views = new Set();this.tradingViews=new Set();
+    this.views = new Set();this.tradingViews=new Set();this.sonicViews=new Set();
     const data = await this.loadData();
     try { this.settings = { endpoint: normalizeEndpoint(data?.endpoint || DEFAULT_ENDPOINT) }; }
     catch { this.settings = { endpoint: DEFAULT_ENDPOINT }; }
@@ -923,9 +1015,17 @@ class SuperIABridge extends Plugin {
     void this.connection.ensure();
     this.registerView(VIEW_TYPE, leaf => { const view = new SuperIAView(leaf, this); this.views.add(view); return view; });
     this.registerView(TRADING_VIEW_TYPE,leaf=>new TradingView(leaf,this));
+    this.registerView(SONIC_VIEW_TYPE,leaf=>new SonicLabView(leaf,this));
+    this.addRibbonIcon('audio-lines','Ouvrir Sonic Lab',()=>this.activateSonic());
+    this.addCommand({id:'open-sonic-lab',name:'Ouvrir Sonic Lab',callback:()=>this.activateSonic()});
     this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
     this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
     this.addSettingTab(new SuperIASettingTab(this.app, this));
+  }
+  async activateSonic(){
+    let leaf=this.app.workspace.getLeavesOfType(SONIC_VIEW_TYPE)[0];
+    if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:SONIC_VIEW_TYPE,active:true});}
+    await this.app.workspace.revealLeaf(leaf);
   }
   async activateTrading(){
     let leaf=this.app.workspace.getLeavesOfType(TRADING_VIEW_TYPE)[0];
@@ -1024,6 +1124,7 @@ class SuperIABridge extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   onunload() {
+    for(const view of this.sonicViews || [])view.onClose();
     for(const view of this.tradingViews || [])view.onClose(); for (const view of this.views || []) view.onClose(); this.views?.clear();this.connection?.dispose();if(typeof window!=='undefined')window.removeEventListener?.('online',this.networkOnline); }
 }
 

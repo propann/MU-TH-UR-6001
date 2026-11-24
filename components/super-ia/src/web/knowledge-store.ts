@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { chmod, lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { join, relative, sep } from "node:path";
+import { MarkdownIndex } from "./markdown-index.js";
 
 export type Embedding = (texts: string[]) => Promise<number[][]>;
 export type Memory = { id: string; content: string; kind: string; status: string; model: string; sources: string[]; created: string };
@@ -37,7 +38,10 @@ export class KnowledgeStore {
   private semanticRetryAt = 0;
   private semanticState = "en attente";
   private truncated = false;
+  private pilotDirectory: string;
+  private lexicalQueue: Promise<unknown> = Promise.resolve();
   constructor(directory: string, private embed: Embedding | null, private model: string) {
+    this.pilotDirectory=directory;
     this.db = new DatabaseSync(join(directory, "knowledge.sqlite"));
     this.db.exec(`PRAGMA journal_mode=DELETE; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS chunks(path TEXT, part INTEGER, text TEXT, hash TEXT, vector TEXT, PRIMARY KEY(path,part));
@@ -151,8 +155,30 @@ export class KnowledgeStore {
     if (!Array.isArray(vectors) || vectors.length !== texts.length || vectors.some(v => !Array.isArray(v) || !v.length || v.length > 8192 || v.some(x => !Number.isFinite(x)) || !v.some(x => x !== 0)) || vectors.some(v => v.length !== vectors[0].length)) throw new Error("Vecteurs locaux invalides.");
     return vectors;
   }
-  async search(vault: string, query: string): Promise<Array<{ path: string; excerpt: string }>> {
+  async search(vault: string, query: string): Promise<Array<{ path: string; excerpt: string; section?: string; startLine?: number; endLine?: number; sha256?: string }>> {
     if (!query.trim()) return [];
+    const rawScopes=process.env.SUPERIA_RAG_SCOPES;
+    if(rawScopes){
+      const scopes:unknown=JSON.parse(rawScopes);
+      if(!Array.isArray(scopes)||!scopes.length||!scopes.every(s=>typeof s==="string"))throw Error("Périmètre RAG invalide.");
+      // Sérialiser les actualisations du pilote. Ne jamais mélanger des notes hors périmètre.
+      const run=async()=>{
+        const index=await MarkdownIndex.open(vault,join(this.pilotDirectory,"rag-pilot.sqlite"),scopes);
+        try{await index.refresh();return index.search(query,12);}finally{index.close();}
+      };
+      const pending=this.lexicalQueue.then(run,run);
+      this.lexicalQueue=pending.catch(()=>{});
+      const hits=await pending;
+      // Fusion sémantique bornée sur les extraits autorisés uniquement.
+      let vectorScores=new Map<number,number>();
+      if(this.embed&&hits.length&&Date.now()>=this.semanticRetryAt){
+        try{
+          const [q,...vectors]=await this.vectors([query.slice(0,2000),...hits.map(h=>h.excerpt.slice(0,2000))]);
+          vectorScores=new Map(vectors.map((v,i)=>[i,v.reduce((sum,x,j)=>sum+x*q[j],0)/(Math.hypot(...v)*Math.hypot(...q))]));
+        }catch{this.semanticRetryAt=Date.now()+60000;}
+      }
+      return hits.map((h,i)=>({h,score:1/(i+1)+(vectorScores.get(i)??0)*0.5})).sort((a,b)=>b.score-a.score).slice(0,6).map(({h})=>h);
+    }
     await this.refresh(vault);
     let vector: number[] | undefined;
     if (this.embed && Date.now() >= this.semanticRetryAt) {
