@@ -15,17 +15,19 @@ const SONIC_TYPES: Record<string, string> = {
 };
 const SONIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
-async function serveSonic(pathname: string, response: any): Promise<boolean> {
+async function serveSonic(pathname: string, method: string, response: any): Promise<boolean> {
   if (!pathname.startsWith("/ia/sonic/")) return false;
-  const rel = normalize(pathname.slice("/ia/sonic/".length)).replace(/^([/\\])+/, "");
-  if (!rel || rel.includes("..")) { response.statusCode = 400; response.end("Chemin invalide."); return true; }
+  if (method !== "GET" && method !== "HEAD") { response.statusCode = 405; response.end(); return true; }
+  const raw = normalize(pathname.slice("/ia/sonic/".length)).replace(/^([/\\])+/, "");
+  const rel = raw === "." ? "" : raw;
+  if (rel.includes("..")) { response.statusCode = 400; response.end("Chemin invalide."); return true; }
   const file = join(SONIC_DIST, rel === "" ? "index.html" : rel);
   if (!file.startsWith(SONIC_DIST)) { response.statusCode = 400; response.end("Chemin invalide."); return true; }
   try {
     const body = await readFile(file);
     response.setHeader("Content-Type", SONIC_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream");
     response.setHeader("Content-Security-Policy", SONIC_CSP);
-    response.end(body);
+    response.end(method === "HEAD" ? undefined : body);
   } catch {
     response.statusCode = 404; response.end("Ressource Sonic introuvable.");
   }
@@ -57,7 +59,7 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
       response.end(JSON.stringify({ok: true, mode: 'obsidian', interface: 'Obsidian', rss: 'obsidian-plugin'}));
       return;
     }
-    if (request.method === 'GET' && (await serveSonic(url.pathname, response))) return;
+    if ((await serveSonic(url.pathname, request.method, response))) return;
     const path = url.pathname.startsWith('/ia/') ? url.pathname.slice(3) : '';
     if (!routes.has(request.method + ' ' + path)) {
       response.statusCode = 404;
