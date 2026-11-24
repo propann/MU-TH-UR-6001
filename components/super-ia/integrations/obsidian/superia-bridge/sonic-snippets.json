@@ -1,0 +1,11 @@
+[
+  { "label": "🥁 Batterie", "code": "s(\"bd*4, ~ sd, hh*8\")" },
+  { "label": "🎸 Basse", "code": "note(\"c2 ~ c2 eb2\").s(\"sawtooth\").lpf(600)" },
+  { "label": "🎹 Accords", "code": "chord(\"<Cm7 Fm7 G7>\").voicing().s(\"piano\")" },
+  { "label": "✨ Mélodie", "code": "n(\"0 2 4 7\").scale(\"C:minor\").s(\"triangle\")" },
+  { "label": "🌫️ Nappe", "code": "note(\"<c3 eb3>\").s(\"sine\").attack(1).release(2).room(.8)" },
+  { "label": "🎛️ Effets", "code": ".room(.5).delay(.25).lpf(sine.range(400,2000).slow(8))" },
+  { "label": "🧱 Structure", "code": "stack(\n  /* batterie */,\n  /* basse */,\n  /* mélodie */\n)" },
+  { "label": "⏱️ Tempo", "code": "setcps(120/60/4)" },
+  { "label": "📊 Visuel", "code": "._punchcard()" }
+]

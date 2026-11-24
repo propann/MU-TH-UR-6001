@@ -1,4 +1,37 @@
 /** Surface LAN limitée au panneau Obsidian, sans ancien cockpit ni collecteur RSS. */
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SONIC_DIST = fileURLToPath(new URL("../../integrations/sonic-repl/dist/", import.meta.url));
+const SONIC_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".map": "application/json; charset=utf-8",
+};
+const SONIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+
+async function serveSonic(pathname: string, response: any): Promise<boolean> {
+  if (!pathname.startsWith("/ia/sonic/")) return false;
+  const rel = normalize(pathname.slice("/ia/sonic/".length)).replace(/^([/\\])+/, "");
+  if (!rel || rel.includes("..")) { response.statusCode = 400; response.end("Chemin invalide."); return true; }
+  const file = join(SONIC_DIST, rel === "" ? "index.html" : rel);
+  if (!file.startsWith(SONIC_DIST)) { response.statusCode = 400; response.end("Chemin invalide."); return true; }
+  try {
+    const body = await readFile(file);
+    response.setHeader("Content-Type", SONIC_TYPES[extname(file).toLowerCase()] ?? "application/octet-stream");
+    response.setHeader("Content-Security-Policy", SONIC_CSP);
+    response.end(body);
+  } catch {
+    response.statusCode = 404; response.end("Ressource Sonic introuvable.");
+  }
+  return true;
+}
+
 const routes = new Set([
   'GET /api/chat/models', 'POST /api/chat',
   'GET /api/conversations', 'POST /api/conversations',
@@ -11,7 +44,7 @@ const routes = new Set([
 ]);
 
 export function createObsidianEntry(handler: (request: any, response: any) => void) {
-  return (request: any, response: any): void => {
+  return async (request: any, response: any): Promise<void> => {
     let url: URL;
     try {
       if(typeof request.url !== 'string' || !request.url.startsWith('/') || request.url.startsWith('//'))throw new Error();
@@ -24,6 +57,7 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
       response.end(JSON.stringify({ok: true, mode: 'obsidian', interface: 'Obsidian', rss: 'obsidian-plugin'}));
       return;
     }
+    if (request.method === 'GET' && (await serveSonic(url.pathname, response))) return;
     const path = url.pathname.startsWith('/ia/') ? url.pathname.slice(3) : '';
     if (!routes.has(request.method + ' ' + path)) {
       response.statusCode = 404;

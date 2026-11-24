@@ -951,12 +951,25 @@ class SonicLabView extends ItemView {
     this.model=assistant.createEl('select',{attr:{'aria-label':'Modèle local'}});
     this.prompt=assistant.createEl('textarea',{attr:{placeholder:'Ex. Ajoute une basse syncopée et une variation toutes les 4 mesures.','aria-label':'Instruction musicale'}});
     this.ask=assistant.createEl('button',{text:'Proposer une variation'});this.ask.onclick=()=>void this.propose();
+    const explain=assistant.createEl('button',{text:'Expliquer la sélection'});explain.onclick=()=>void this.explainSelection();
+    const correct=assistant.createEl('button',{text:'Corriger le code'});correct.onclick=()=>void this.correctCode();
     this.proposal=assistant.createEl('textarea',{attr:{readonly:'true','aria-label':'Proposition IA'}});
     this.apply=assistant.createEl('button',{text:'Appliquer la proposition'});this.apply.disabled=true;
     this.apply.onclick=()=>{
       if(this.closed||this.proposalRevision!==this.revision||!this.proposal.value.trim()){this.status.setText('Le code a changé : demande une nouvelle proposition.');return;}
       this.previousCode=this.code.value;this.code.value=this.proposal.value;this.revision++;this.undo.disabled=false;this.apply.disabled=true;this.status.setText('Proposition appliquée. Code non exécuté.');
     };
+    const snippetsBar=root.createDiv({cls:'sonic-snippets'});
+    snippetsBar.createEl('span',{text:'Bases de code :',cls:'sonic-snippets-label'});
+    this.snippets=snips=>{for(const s of snips){const b=snippetsBar.createEl('button',{text:s.label,attr:{title:s.code}});b.onclick=()=>this.insertSnippet(s.code);}};
+    this.snippets(this.defaultSnippets());
+    try{
+      const dir=this.plugin.manifest?.dir;
+      if(dir&&this.app.vault?.adapter?.read){const raw=await this.app.vault.adapter.read(dir+'/sonic-snippets.json');const custom=JSON.parse(raw);if(Array.isArray(custom)&&custom.every(s=>s&&typeof s.label==='string'&&typeof s.code==='string'))this.snippets(custom);}
+    }catch{/* garder les bases embarquées */}
+    const transport=root.createDiv({cls:'sonic-transport'});
+    const open=transport.createEl('button',{text:'Ouvrir le REPL local (Lecture/Stop manuels)'});
+    open.onclick=()=>{const url=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';this.contentEl.ownerDocument?.defaultView?.open?.(url,'_blank','noopener');this.status.setText('REPL local ouvert : colle le code puis ▶ Lecture, ■ Stop. Aucune lecture automatique.');};
     this.status=root.createEl('p',{text:'Chargement des modèles…',attr:{role:'status','aria-live':'polite'}});
     try{
       const result=await this.plugin.api('api/chat/models');
@@ -967,9 +980,51 @@ class SonicLabView extends ItemView {
       this.status.setText(models.length?'Prêt · lecture dans SONIC REPL local après copie.':'Aucun modèle local disponible.');
     }catch(e){if(!this.closed)this.status.setText(e.message);}
   }
+  defaultSnippets(){return [
+    {label:'🥁 Batterie',code:'s("bd*4, ~ sd, hh*8")'},
+    {label:'🎸 Basse',code:'note("c2 ~ c2 eb2").s("sawtooth").lpf(600)'},
+    {label:'🎹 Accords',code:'chord("<Cm7 Fm7 G7>").voicing().s("piano")'},
+    {label:'✨ Mélodie',code:'n("0 2 4 7").scale("C:minor").s("triangle")'},
+    {label:'🌫️ Nappe',code:'note("<c3 eb3>").s("sine").attack(1).release(2).room(.8)'},
+    {label:'🎛️ Effets',code:'.room(.5).delay(.25).lpf(sine.range(400,2000).slow(8))'},
+    {label:'🧱 Structure',code:'stack(\n  /* batterie */,\n  /* basse */,\n  /* mélodie */\n)'},
+    {label:'⏱️ Tempo',code:'setcps(120/60/4)'},
+    {label:'📊 Visuel',code:'._punchcard() · ._pianoroll() · ._scope()'},
+  ];}
+  insertSnippet(code){
+    if(this.closed)return;
+    const area=this.code,start=area.selectionStart??area.value.length,end=area.selectionEnd??start;
+    area.value=area.value.slice(0,start)+code+area.value.slice(end);
+    area.selectionStart=area.selectionEnd=start+code.length;
+    this.revision++;area.dispatchEvent(new Event('input'));this.status.setText('Base insérée au curseur · non jouée.');
+  }
   async copyCode(){
     try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}
     catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async explainSelection(){
+    const area=this.code,sel=area.value.slice(area.selectionStart??0,area.selectionEnd??0).trim()||area.value;
+    if(!sel){this.status.setText('Sélectionne du code à expliquer.');return;}
+    this.status.setText('Explication demandée au modèle local…');
+    try{
+      const result=await this.plugin.api('api/chat',{provider:'ollama',mode:'compose',model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages:[{role:'user',content:JSON.stringify({instruction:'Explique ce code Strudel en français, ligne par ligne, sans le modifier.',code:sel.slice(0,5500)})}]});
+      if(!this.closed)this.status.setText(String(result.message||'').slice(0,400));
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async correctCode(){
+    if(this.busy||this.closed)return;
+    const code=this.code.value,revision=this.revision;
+    if(!this.model.value||!code.trim()||code.length>5500){this.status.setText('Modèle et code requis (5500 caractères max).');return;}
+    this.busy=true;this.ask.disabled=true;
+    try{
+      const result=await this.plugin.api('api/chat',{provider:'ollama',mode:'compose',model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages:[{role:'user',content:JSON.stringify({instruction:'Corrige ce code Strudel pour qu’il soit valide et jouable. Réponds uniquement par le code corrigé, sans Markdown.',code})}]});
+      if(this.closed)return;
+      const proposed=String(result.message||'').trim().replace(/^```(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n```$/,'').trim();
+      if(!proposed||proposed.length>12000||proposed.includes('```'))throw Error('Correction invalide.');
+      this.proposal.value=proposed;this.proposalRevision=revision;this.apply.disabled=revision!==this.revision;
+      this.status.setText('Correction proposée · compare avant/après puis Appliquer ou Annuler.');
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{this.busy=false;if(!this.closed)this.ask.disabled=false;}
   }
   async propose(){
     if(this.busy||this.closed)return;

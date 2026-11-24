@@ -162,3 +162,7 @@
 .superia-sonic-lab button:focus-visible,.superia-sonic-lab textarea:focus-visible { outline:2px solid var(--sonic-accent); }
 .superia-sonic-lab { container-type:inline-size; }
 @container (max-width:620px) { .superia-sonic-lab .sonic-grid { grid-template-columns:1fr; } }
+.superia-sonic-lab .sonic-snippets { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
+.superia-sonic-lab .sonic-snippets-label { font-size:12px; opacity:.8; }
+.superia-sonic-lab .sonic-transport { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+.superia-sonic-lab .sonic-repl-frame { width:100%; height:420px; border:1px solid var(--sonic-accent); border-radius:6px; background:#0b0f0d; }

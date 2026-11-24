@@ -46,3 +46,11 @@ for(const button of document.querySelectorAll('[data-visual]'))button.onclick=ac
 });
 status.textContent='REPL local · lecture uniquement sur action utilisateur.';
 window.addEventListener('pagehide',()=>{try{stop();}catch{}});
+// Pilotage manuel depuis le plugin Obsidian (iframe sandbox) : jamais d'évaluation automatique.
+window.addEventListener('message',event=>{
+  const data=event?.data;
+  if(!data||typeof data!=='object')return;
+  if(data.type==='sonic:code'){try{replace(String(data.code??''));}catch(e){status.textContent=e.message;}}
+  else if(data.type==='sonic:play'){action(async()=>{if(typeof repl.editor?.evaluate!=='function')throw Error('Transport indisponible.');await repl.editor.evaluate();status.textContent='Lecture lancée manuellement.';})();}
+  else if(data.type==='sonic:stop'){action(()=>{stop();status.textContent='Lecture arrêtée.';})();}
+});
