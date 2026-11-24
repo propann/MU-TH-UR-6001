@@ -37,7 +37,7 @@ document.querySelector('#export').onclick=action(()=>{
   const a=document.createElement('a');a.href=url;a.download='composition.strudel';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 const visuals={punchcard:'._punchcard({cycles:4,labels:1})',pianoroll:'._pianoroll({cycles:4})',scope:'._scope()',spectrum:'._spectrum()',pitchwheel:'._pitchwheel()'};
-for(const button of document.querySelectorAll('[data-visual]'))button.onclick=action(()=>{
+for(const button of document.querySelectorAll('[data-visual]'))button.onclick=action(async()=>{
   const code=visuals[button.dataset.visual];if(!code)return;
   // Copie uniquement : une composition peut contenir plusieurs expressions.
   // Ne jamais modifier arbitrairement sa syntaxe ou déclencher une évaluation.
