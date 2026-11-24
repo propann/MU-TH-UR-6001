@@ -484,10 +484,11 @@ function writeChatEvent(response: any, value: unknown): void {
   response.write(`data: ${JSON.stringify(value)}\n\n`);
 }
 
-function mistralDeltaText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (!Array.isArray(value)) return "";
-  return value.map((part: any) => typeof part?.text === "string" ? part.text : "").join("");
+// Les tags cloud explicites sont refusés même lorsque Ollama écoute en local.
+function isLocalChatModelName(name: string): boolean {
+  return /^[a-zA-Z0-9._:/-]{1,180}$/.test(name)
+    && !/(?:^|[-_:/])cloud(?:$|[-_:/])/i.test(name)
+    && !/(?:^|\/)(?:embeddinggemma|nomic-embed[^:]*|mxbai-embed[^:]*|snowflake-arctic-embed[^:]*|all-minilm|bge-m3)(?::|$)/i.test(name);
 }
 
 async function markdownFiles(root: string, limit = 2_000): Promise<string[]> {
@@ -855,7 +856,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const models = Array.isArray(payload.models)
             ? [...new Map(payload.models
               .map((item: any) => ({ name: String(item.name || item.model || "").trim() }))
-              .filter((item: { name: string }) => item.name && item.name.replace(/:latest$/, "") !== (process.env.SUPERIA_EMBED_MODEL || "embeddinggemma").replace(/:latest$/, ""))
+              .filter((item: { name: string }) => isLocalChatModelName(item.name) && item.name.replace(/:latest$/, "") !== (process.env.SUPERIA_EMBED_MODEL || "embeddinggemma").replace(/:latest$/, ""))
               .map((item: { name: string }) => [item.name, item])).values()]
             : [];
           sendJson(response, 200, { models });
@@ -885,7 +886,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const provider = "ollama" as "ollama" | "mistral";
         const stream = url.searchParams.get("stream") === "1";
         const model = String(parsed.model || (provider === "mistral" ? "mistral-small-latest" : "qwen3:8b")).slice(0, 180);
-        if (!/^[a-zA-Z0-9._:/-]+$/.test(model)) throw new Error("Nom de modèle invalide.");
+        if (!isLocalChatModelName(model)) { sendJson(response,403,{error:"Modèle non autorisé par la politique IA locale."}); return; }
         let messages = cleanMessages(parsed.messages);
         const questionText = [...messages].reverse().find(item => item.role === "user")?.content ?? "";
         if (!questionText) { sendJson(response,400,{error:"Une question utilisateur est requise."}); return; }
