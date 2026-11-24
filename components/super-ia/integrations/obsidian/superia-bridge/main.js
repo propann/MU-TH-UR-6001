@@ -1,18 +1,8 @@
 const { ItemView, Modal, Menu, Plugin, PluginSettingTab, Setting } = require('obsidian');
 
 const VIEW_TYPE = 'superia-bridge-view';
+const TRADING_VIEW_TYPE = 'superia-trading-view';
 const DEFAULT_ENDPOINT = 'http://192.168.2.132:8765/ia/';
-
-const MODEL_PALETTE = { qwen:'#39ff9e', deepseek:'#00e5ff', llama:'#c084fc', mistral:'#ff7b54', gemma:'#ffd166' };
-function getModelColor(modelName = '', customOverrides = {}) {
-  if (/^#[0-9a-f]{6}$/i.test(customOverrides?.[modelName] || '')) return customOverrides[modelName];
-  if(!modelName)return MODEL_PALETTE.qwen;
-  const lower=String(modelName).toLowerCase();
-  for(const [family,color] of Object.entries(MODEL_PALETTE))if(lower.includes(family))return color;
-  let hash=0;for(const char of String(modelName))hash=(char.charCodeAt(0)+((hash<<5)-hash))|0;
-  return `hsl(${Math.abs(hash)%360}, 95%, 65%)`;
-}
-function setModelColor(element, color) { if(element?.style?.setProperty)element.style.setProperty('--model-color',color); }
 
 function normalizeEndpoint(input) {
   const url = new URL(String(input).trim());
@@ -52,6 +42,7 @@ function permittedChatModels(input) {
   return input.filter(model=>{
     if(!model || typeof model.name!=='string' || !/^[a-zA-Z0-9._:/-]{1,180}$/.test(model.name) || seen.has(model.name))return false;
     if(model.allowed===false || model.chatAllowed===false || model.forbidden===true)return false;
+    if(/(?:^|[-_:/])cloud(?:$|[-_:/])/i.test(model.name))return false;
     if(/(?:^|\/)(?:embeddinggemma|nomic-embed[^:]*|mxbai-embed[^:]*|snowflake-arctic-embed[^:]*|all-minilm|bge-m3)(?::|$)/i.test(model.name))return false;
     if(Array.isArray(model.capabilities) && model.capabilities.includes('embedding') && !model.capabilities.includes('completion'))return false;
     seen.add(model.name);return true;
@@ -83,7 +74,7 @@ class BackendConnection {
         const models=permittedChatModels(data.models);
         if(!models.length)throw new Error('Aucun modèle de conversation autorisé disponible.');
         const previous=this.plugin.settings.model;
-        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
+        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>/abliterat/i.test(model.name))?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
         this.models=models;this.notice=previous && previous!==chosen?'Modèle précédent indisponible · '+chosen+' sélectionné.':'';
         if(chosen!==previous){this.plugin.settings.model=chosen;try{await this.plugin.savePreferences();}catch{this.notice+=' Le modèle sélectionné ne sera pas mémorisé.';}}
         if(this.disposed || revision!==this.revision)return false;
@@ -106,6 +97,132 @@ class BackendConnection {
     if(this.flight){this.revision++;this.request?.destroy(new Error('Panneau fermé.'));this.request=null;this.flight=null;this.state='idle';}
   }
   dispose(){this.disposed=true;this.revision++;clearTimeout(this.timer);this.request?.destroy(new Error('Plugin fermé.'));this.timer=undefined;this.flight=null;}
+}
+
+class TradingView extends ItemView {
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=true;this.tab='overview';this.offset=0;this.sequence=0;this.autoscroll=true;}
+  getViewType(){return TRADING_VIEW_TYPE;}
+  getDisplayText(){return 'Trading · Quant Core';}
+  getIcon(){return 'chart-candlestick';}
+  async onOpen(){
+    this.closed=false;this.loading=false;this.sequence++;this.plugin.tradingViews.add(this);this.contentEl.empty();this.contentEl.addClass('superia-trading-view');
+    this.contentEl.createEl('h2',{text:'QUANT CORE // TRADING'});
+    this.contentEl.createEl('p',{text:'Lecture seule · simulation exigée pour les données détaillées',cls:'superia-setting-help'});
+    this.status=this.contentEl.createEl('p',{attr:{role:'status','aria-live':'polite'}});
+    const nav=this.contentEl.createDiv({cls:'superia-trading-tabs'});this.tabs=[];
+    for(const [key,label] of [['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Graphique'],['strategy','Stratégie / paires'],['logs','Journaux'],['backtests','Backtests']]){
+      const button=nav.createEl('button',{text:label,type:'button'});button.onclick=()=>{this.tab=key;void this.refresh();};this.tabs.push([key,button]);
+    }
+    const tools=this.contentEl.createDiv({cls:'superia-bridge-actions'});
+    this.refreshButton=tools.createEl('button',{text:'Actualiser',type:'button'});this.refreshButton.onclick=()=>void this.refresh();
+    this.body=this.contentEl.createDiv({cls:'superia-trading-body'});
+    await this.refresh();
+    if(!this.closed){this.timer=setInterval(()=>{if(this.tab!=='logs' || this.autoscroll)void this.refresh(true);},30000);this.timer?.unref?.();}
+  }
+  show(value){return value===undefined || value===null || value===''?'Indisponible':typeof value==='object'?JSON.stringify(value):String(value);}
+  table(parent,columns,rows){
+    if(!Array.isArray(rows)){parent.createEl('p',{text:'Données indisponibles.'});return;}
+    if(!rows.length){parent.createEl('p',{text:'Aucune donnée dans cette sélection.'});return;}
+    const wrap=parent.createDiv({cls:'superia-trading-table-wrap'}),table=wrap.createEl('table');
+    const head=table.createEl('thead').createEl('tr');for(const [,label] of columns)head.createEl('th',{text:label});
+    const tbody=table.createEl('tbody');for(const row of rows){const tr=tbody.createEl('tr');for(const [key] of columns)tr.createEl('td',{text:this.show(row[key])});}
+  }
+  grid(parent,entries){const grid=parent.createEl('dl',{cls:'superia-trading-grid'});for(const [label,value] of entries){grid.createEl('dt',{text:label});grid.createEl('dd',{text:this.show(value)});}}
+  async refresh(background=false){
+    if(this.closed || this.loading)return;
+    this.loading=true;this.refreshButton.disabled=true;const seq=++this.sequence,tab=this.tab;
+    this.tabs.forEach(([key,button])=>{button.disabled=key===tab;});
+    this.status.setText('Lecture du moteur…');
+    try{
+      if(tab==='logs'){
+        const result=await this.plugin.api('api/trading/logs?limit=200');if(this.closed || seq!==this.sequence || tab!==this.tab)return;
+        this.logs=Array.isArray(result.data?.messages)?result.data.messages:[];
+        if(!background || !this.logOutput){this.body.empty();const filters=this.body.createDiv({cls:'superia-bridge-actions'});
+          this.logSearch=filters.createEl('input',{type:'search',attr:{placeholder:'Rechercher dans les journaux','aria-label':'Rechercher dans les journaux'}});
+          this.logLevel=filters.createEl('select',{attr:{'aria-label':'Niveau des journaux'}});for(const value of ['Tous','DEBUG','INFO','WARNING','ERROR'])this.logLevel.createEl('option',{value,text:value});
+          const label=filters.createEl('label',{text:'Défilement automatique '});const scroll=label.createEl('input',{type:'checkbox'});scroll.checked=this.autoscroll;scroll.onchange=()=>{this.autoscroll=scroll.checked;};
+          this.logOutput=this.body.createEl('pre',{cls:'superia-trading-logs'});this.logSearch.oninput=this.logLevel.onchange=()=>this.renderLogs();
+        }this.renderLogs();this.status.setText('Journaux · lecture du '+new Date().toLocaleTimeString('fr-FR'));return;
+      }
+      this.logOutput=null;
+      if(tab==='candles'){
+        if(!background){this.body.empty();const form=this.body.createDiv({cls:'superia-bridge-actions'});
+          this.pairInput=form.createEl('input',{value:this.pair || '',attr:{placeholder:'BTC/USDC:USDC','aria-label':'Paire'}});
+          this.timeframeInput=form.createEl('input',{value:this.timeframe || '5m',attr:{'aria-label':'Période'}});
+          const load=form.createEl('button',{text:'Afficher',type:'button'});load.onclick=()=>{this.pair=this.pairInput.value.trim();this.timeframe=this.timeframeInput.value.trim();void this.refresh(true);};this.chart=this.body.createDiv();
+        }
+        if(!this.pair){this.status.setText('Choisis une paire exacte et sa période pour lire les chandeliers du moteur.');return;}
+      }
+      const section=tab==='positions'?'overview':tab;
+      const params=new URLSearchParams({section,...(tab==='history'?{offset:String(this.offset)}:{}),...(tab==='candles'?{pair:this.pair,timeframe:this.timeframe || '5m'}:{})});
+      let result;
+      try{result=await this.plugin.api('api/trading/view?'+params);}
+      catch(error){
+        if(error.status===404 && tab==='overview'){
+          const legacy=await this.plugin.api('api/trading/status');
+          if(this.closed || seq!==this.sequence || tab!==this.tab)return;
+          const data=legacy.data || {};this.body.empty();
+          this.status.setText('Service ancien · suivi de base disponible · mise à jour serveur nécessaire pour les nouveaux onglets.');
+          this.grid(this.body,[['État',data.engine_status || data.bot_state],['Mode',data.dry_run===true?'DRY-RUN':data.dry_run===false?'RÉEL':'Non confirmé'],['Exchange',data.exchange],['Stratégie',data.strategy],['Positions',data.open_trades],['PnL total',data.degraded?null:data.profit_total]]);return;
+        }
+        throw error;
+      }
+      if(this.closed || seq!==this.sequence || tab!==this.tab)return;
+      if(result.readOnly!==true || result.dryRun!==true)throw new Error('Mode dry-run non confirmé.');
+      const data=result.data;
+      this.status.setText('DRY-RUN · '+(result.stale?'PÉRIMÉ · ':result.degraded?'PARTIEL · ':'')+'Lecture du '+new Date(result.observedAt).toLocaleString('fr-FR')+(data.state?' · '+String(data.state).toUpperCase():'')+(data.exchange?' · '+data.exchange:''));
+      if(tab!=='candles')this.body.empty();
+      if(result.degraded)this.body.createEl('p',{text:'Sources indisponibles : '+(result.unavailable || []).join(', '),cls:'superia-trading-warning'});
+      if(tab==='overview'){
+        const today=data.daily?.[0];
+        this.grid(this.body,[['Stratégie',data.strategy],['Période',data.timeframe],['Devise',data.stake_currency],['PnL total',data.profit?.profit_all_coin],['PnL total (%)',data.profit?.profit_all_percent],['PnL journalier',today?.abs_profit],['Solde du bot',data.balance?.total_bot],['Solde total',data.balance?.total],['Exposition (capital engagé)',data.exposure],['Positions ouvertes',Array.isArray(data.positions)?data.positions.length:null],['Maximum de positions',data.max_open_trades]]);
+        this.body.createEl('p',{text:'Équité : indisponible tant qu’une série d’équité n’est pas fournie par le moteur.'});
+        this.table(this.body,[['date','Jour'],['abs_profit','PnL réalisé'],['rel_profit','Ratio'],['trade_count','Opérations']],data.daily);
+      }else if(tab==='positions')this.table(this.body,[['pair','Paire'],['is_short','Short'],['open_rate','Entrée'],['current_rate','Cours'],['amount','Quantité'],['stake_amount','Capital engagé'],['profit_abs','PnL'],['profit_pct','PnL %'],['stop_loss_abs','Stop'],['open_date','Ouverture']],data.positions);
+      else if(tab==='history'){
+        const pagination=this.body.createDiv({cls:'superia-bridge-actions'});
+        const prev=pagination.createEl('button',{text:'Précédent',type:'button'});prev.disabled=!this.offset;prev.onclick=()=>{this.offset=Math.max(0,this.offset-50);void this.refresh();};
+        pagination.createEl('span',{text:'À partir de '+this.offset+' · total '+this.show(data.total)});
+        const next=pagination.createEl('button',{text:'Suivant',type:'button'});next.disabled=!Array.isArray(data.trades) || data.trades.length<50 || this.offset>=100000;next.onclick=()=>{this.offset+=50;void this.refresh();};
+        this.table(this.body,[['trade_id','ID'],['pair','Paire'],['open_date','Ouverture'],['close_date','Clôture'],['close_profit_abs','PnL réalisé'],['exit_reason','Sortie']],data.trades);
+        const orders=(data.trades || []).flatMap(trade=>(trade.orders || []).map(order=>({...order,pair:trade.pair})));
+        this.body.createEl('h3',{text:'Ordres associés aux opérations affichées'});this.table(this.body,[['pair','Paire'],['order_id','Ordre'],['status','État'],['ft_order_side','Sens'],['price','Prix'],['filled','Exécuté']],orders);
+      }else if(tab==='strategy'){
+        this.grid(this.body,Object.entries(data).filter(([key])=>!['whitelist','blacklist','locks'].includes(key)));
+        this.body.createEl('h3',{text:'Liste autorisée'});this.body.createEl('p',{text:this.show(data.whitelist)});
+        this.body.createEl('h3',{text:'Liste noire'});this.body.createEl('p',{text:this.show(data.blacklist)});
+        this.body.createEl('h3',{text:'Verrous / protections actives'});this.table(this.body,[['pair','Paire'],['side','Sens'],['reason','Raison'],['lock_end_time','Fin'],['active','Actif']],data.locks);
+        this.body.createEl('p',{text:'Seuls les paramètres publiés par le moteur sont présentés. Aucune modification depuis Obsidian.'});
+      }else if(tab==='backtests'){
+        this.body.createEl('p',{text:'Résultats déjà présents dans le moteur ; aucun backtest n’est lancé ici.'});
+        this.table(this.body,[['filename','Résultat'],['strategy','Stratégie'],['timeframe','Période'],['profit_total','Profit'],['total_trades','Opérations'],['backtest_start_time','Début'],['backtest_end_time','Fin']],data.results);
+      }else if(tab==='candles')this.drawChart(data.candles,data.executions);
+    }catch(error){if(!this.closed && seq===this.sequence){this.status.setText(error.message+' · actualisation automatique dans 30 s.');if(!background){this.body.createEl('p',{text:'Le service peut nécessiter sa mise à jour. Les données absentes ne sont pas remplacées par des valeurs de démonstration.'});}}}
+    finally{if(seq===this.sequence){this.loading=false;if(!this.closed)this.refreshButton.disabled=false;if(!this.closed && tab!==this.tab)void this.refresh();}}
+  }
+  renderLogs(){if(!this.logOutput)return;const text=this.logSearch.value.toLowerCase(),level=this.logLevel.value;this.logOutput.setText(this.logs.filter(line=>String(line).toLowerCase().includes(text) && (level==='Tous' || String(line).includes(level))).join('\n') || 'Aucune ligne correspondante.');if(this.autoscroll)this.logOutput.scrollTop=this.logOutput.scrollHeight;}
+  drawChart(rows,executions){
+    this.chart.empty();const candles=Array.isArray(rows)?rows.filter(row=>['open','high','low','close'].every(key=>typeof row[key]==='number' && Number.isFinite(row[key]))):[];
+    if(!candles.length){this.chart.createEl('p',{text:'Aucun chandelier valide disponible.'});return;}
+    const canvas=this.chart.createEl('canvas',{attr:{width:'1000',height:'360','aria-label':'Chandeliers réels et signaux de stratégie'}}),ctx=canvas.getContext?.('2d');
+    this.chart.createEl('p',{text: candles.length+' chandeliers · vert : hausse · rouge : baisse · flèches : signaux réels de la stratégie (entrée / sortie), pas preuve d’exécution.'});
+    if(!ctx)return;
+    const min=Math.min(...candles.map(c=>c.low)),max=Math.max(...candles.map(c=>c.high));const y=value=>320-(value-min)/(max-min || 1)*280,step=920/candles.length;
+    ctx.clearRect(0,0,1000,360);ctx.font='12px monospace';ctx.fillStyle='#d5e4dd';ctx.fillText(String(max),5,25);ctx.fillText(String(min),5,338);
+    candles.forEach((row,index)=>{const x=65+index*step;ctx.strokeStyle=ctx.fillStyle=row.close>=row.open?'#85ddaa':'#f28b82';ctx.beginPath();ctx.moveTo(x,y(row.high));ctx.lineTo(x,y(row.low));ctx.stroke();ctx.fillRect(x-Math.max(1,step*.25),Math.min(y(row.open),y(row.close)),Math.max(1,step*.5),Math.max(1,Math.abs(y(row.open)-y(row.close))));
+      if(row.enter_long===1 || row.enter_short===1){ctx.fillStyle='#c8bbff';ctx.fillText('↑',x,y(row.low)+18);}if(row.exit_long===1 || row.exit_short===1){ctx.fillStyle='#ffd486';ctx.fillText('↓',x,y(row.high)-8);}
+    });
+    const stamps=candles.map(row=>typeof row.date==='number'?row.date:Date.parse(row.date));
+    const markers=new Set();
+    for(const trade of executions || [])for(const [kind,date,price] of [['E',trade.open_date,trade.open_rate],['S',trade.close_date,trade.close_rate]]){
+      const stamp=Date.parse(date),id=trade.trade_id+kind;if(markers.has(id) || !Number.isFinite(stamp) || typeof price!=='number' || stamp<stamps[0] || stamp>stamps.at(-1))continue;markers.add(id);
+      let nearest=0;for(let index=1;index<stamps.length;index++)if(Math.abs(stamps[index]-stamp)<Math.abs(stamps[nearest]-stamp))nearest=index;
+      ctx.fillStyle='#ffffff';ctx.fillText(kind,65+nearest*step,y(price));
+    }
+    this.chart.createEl('p',{text:'E / S : entrées et sorties des opérations réellement retournées par le moteur. Historique limité aux 100 dernières opérations.'});
+    this.table(this.chart,[['date','Dernier chandelier'],['open','O'],['high','H'],['low','L'],['close','C']],candles.slice(-1));
+  }
+  onClose(){this.closed=true;this.sequence++;clearInterval(this.timer);this.plugin.tradingViews.delete(this);}
 }
 
 class MemoryModal extends Modal {
@@ -212,7 +329,7 @@ class PreferencesModal extends Modal {
 class SuperIAView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.messages = []; this.sources = []; this.busy = false; this.closed = false; this.generation = 0; this.pendingHistoryId='';this.conversationId=''; this.conversationRevision=0; this.historyAvailable=true; }
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return 'MOTHER · MU-TH-UR 6000'; }
+  getDisplayText() { return 'Super IA'; }
   getIcon() { return 'bot'; }
   async onOpen() {
     this.closed = false;this.lifecycle=(this.lifecycle || 0)+1;this.busy=false;this.resuming=false;this.readyTask=null;this.pendingTurn=null;this.plugin.views.add(this);
@@ -220,35 +337,25 @@ class SuperIAView extends ItemView {
     root.empty(); root.addClass('superia-bridge');
     root.oncopy=root.oncut=root.onpaste=event=>event.stopPropagation();
     root.onkeydown=event=>{if((event.ctrlKey || event.metaKey) && /^[cvx]$/i.test(event.key))event.stopPropagation();};
-    this.root=root;
     const header = root.createDiv({ cls: 'superia-bridge-header' });
-    const top=header.createDiv({cls:'superia-header-top'});
-    top.createEl('span',{text:'W▾Y',cls:'superia-company-mark',attr:{title:'Nostromo · repère Weyland-Yutani', 'aria-label':'Repère Nostromo'}});
-    this.modelDot=top.createEl('span',{text:'●',cls:'superia-model-dot',attr:{'aria-hidden':'true'}});
-    this.model = top.createEl('select',{cls:'superia-quick-model',attr:{'aria-label':'Modèle actif',title:'Modèle actif'}});
-    this.vaultStatus=top.createEl('small',{text:'COFFRE : NON VÉRIFIÉ',cls:'superia-vault-state',attr:{title:'Le statut sera confirmé lors de la recherche documentaire.'}});
-    this.muteButton=top.createEl('button',{text:'🔊',type:'button',attr:{title:'Couper la voix','aria-label':'Couper la voix'}});
-    this.muteButton.onclick=()=>{this.plugin.settings.voiceEnabled=!this.plugin.settings.voiceEnabled;this.stopVoice();this.refreshVoices();this.updateMuteButton();void this.plugin.savePreferences().catch(()=>this.status.setText('Réglage non enregistré.'));};
-    this.clock=top.createEl('time',{cls:'superia-clock',attr:{'aria-label':'Heure locale'}});
-    const tick=()=>this.clock.setText(new Date().toLocaleTimeString('fr-FR',{hour12:false}));tick();
-    this.clockTimer=setInterval(tick,1000);this.clockTimer?.unref?.();
-    const lower=header.createDiv({cls:'superia-header-bottom'});
-    const identity=lower.createDiv({cls:'superia-identity'});
-    identity.createEl('strong',{text:'MU-TH-UR 6000'});
-    this.signal=identity.createEl('span',{text:'● CONNEXION',cls:'superia-terminal-telemetry',attr:{role:'status'}});
-    const actions=lower.createDiv({cls:'superia-bridge-actions superia-main-actions'});
-    const action=(icon,label)=>{const button=actions.createEl('button',{type:'button',attr:{title:label,'aria-label':label}});button.createEl('span',{text:icon,attr:{'aria-hidden':'true'}});button.createEl('span',{text:label,cls:'superia-action-label'});return button;};
-    this.settingsToggle=action('⚙','Réglages');this.settingsToggle.setAttribute?.('aria-haspopup','dialog');
-    this.historyButton=action('▤','Historique');this.historyButton.onclick=()=>new HistoryModal(this).open();
-    this.tradingButton=action('◈','Trading');
-    this.tradingButton.onclick=async()=>{try{const trader=this.app.plugins?.getPlugin?.('quant-trading');if(!trader?.activateView)throw new Error('Active le plugin Quant Trading pour ouvrir ce poste.');await trader.activateView();}catch(error){this.status.setText(error.message);}};
-    this.clearButton=action('+','Nouveau');
+    header.createEl('small', { text: 'NOSTROMO // INTERFACE ÉQUIPAGE', cls: 'superia-terminal-kicker' });
+    header.createEl('strong', { text: 'MU-TH-UR 6000' });
+    const telemetry = header.createDiv({ cls: 'superia-terminal-telemetry' });
+    this.signal = telemetry.createEl('span', { text: '● Connexion en cours' });
+    const actions = root.createDiv({ cls: 'superia-bridge-actions superia-main-actions' });
+    this.settingsToggle = actions.createEl('button', { text: 'Réglages', type: 'button', attr: { 'aria-haspopup': 'dialog' } });
+    this.historyButton=actions.createEl('button',{text:'Historique',type:'button'});
+    this.historyButton.onclick=()=>new HistoryModal(this).open();
+    actions.createEl('button',{text:'Trading',type:'button'}).onclick=()=>void this.plugin.activateTrading();
+    this.clearButton = actions.createEl('button', { text: 'Nouveau', type: 'button' });
     this.preferences=new PreferencesModal(this);
     this.settingsToggle.onclick=()=>this.preferences.open();
     const settings=this.preferences.sections.conversation;
     settings.createEl('h3',{text:'Conversation'});
     settings.createEl('p',{text:'Choisis le modèle et les informations qu’il peut consulter.',cls:'superia-setting-help'});
-    this.modelSummary=settings.createEl('small',{cls:'superia-active-model',text:'Le modèle se choisit dans l’en-tête du terminal.'});
+    this.modelSummary=header.createEl('small',{cls:'superia-active-model',text:'Détection du modèle…'});
+    const modelLabel = settings.createEl('label', { text: 'Modèle de conversation' });
+    this.model = modelLabel.createEl('select');
     const modelActions=settings.createDiv({cls:'superia-bridge-actions'});
     this.refreshModelsButton=modelActions.createEl('button',{text:'Actualiser les modèles',type:'button'});
     this.refreshModelsButton.onclick=()=>void this.loadModels(true);
@@ -270,24 +377,24 @@ class SuperIAView extends ItemView {
     thinkingLabel.createEl('span',{text:'Raisonnement du modèle'});
     thinkingLabel.createEl('small',{text:'Si compatible. La réponse peut prendre plus de temps.'});
     const saveContext = () => {
-      this.plugin.settings.useNotes = this.context.checked;this.vaultStatus.setText(this.context.checked?'COFFRE : NON VÉRIFIÉ':'COFFRE : DÉSACTIVÉ'); this.plugin.settings.useMemory = this.memory.checked;this.plugin.settings.thinking=this.thinking.checked;
+      this.plugin.settings.useNotes = this.context.checked; this.plugin.settings.useMemory = this.memory.checked;this.plugin.settings.thinking=this.thinking.checked;
       void this.plugin.savePreferences().catch(() => this.status.setText('Réglage non enregistré.'));
     };
     this.context.onchange = saveContext; this.memory.onchange = saveContext;this.thinking.onchange=saveContext;
     settings.createEl('button',{text:'Gérer la mémoire',type:'button'}).onclick=()=>{this.preferences.close();new MemoryModal(this.plugin).open();};
     this.setupVoiceMonitor(root);
-    this.setupVoice(this.preferences.sections.voice,this.voiceMonitorActions);this.updateMuteButton();
+    this.setupVoice(this.preferences.sections.voice,this.voiceMonitorActions);
     this.setupServerPreferences(this.preferences.sections.server);
     this.status = root.createEl('p', { cls: 'superia-bridge-status', attr: { role: 'status', 'aria-live': 'polite' } });
-    this.log = root.createDiv({ cls: 'superia-bridge-messages', attr: { role: 'log', 'aria-label': 'Discussion avec MOTHER' } });
-    this.addMessage('assistant', 'MOTHER / MAMAN\nINTERFACE 2037 · EN ATTENTE DE REQUÊTE');
+    this.log = root.createDiv({ cls: 'superia-bridge-messages', attr: { role: 'log', 'aria-label': 'Discussion Super IA' } });
+    this.addMessage('assistant', 'Liaison équipage ouverte.\nQue souhaites-tu explorer dans tes archives ?');
     const form = root.createEl('form', { cls: 'superia-bridge-composer' });
-    this.prompt = form.createEl('textarea', { attr: { placeholder: 'MAMAN, …', 'aria-label': 'Message à MAMAN', rows: '2', required: '' } });
+    this.prompt = form.createEl('textarea', { attr: { placeholder: 'Écris ton message…', 'aria-label': 'Message à Super IA', rows: '2', required: '' } });
     this.prompt.oncontextmenu=event=>this.showTextMenu(event);
     this.prompt.onpaste=event=>event.stopPropagation();
     this.prompt.oninput = () => { this.prompt.style.height = 'auto'; this.prompt.style.height = Math.min(this.prompt.scrollHeight, 170) + 'px'; };
     const buttons = form.createDiv({ cls: 'superia-bridge-actions' });
-    this.saveButton = buttons.createEl('button', { text: '📥 Inbox', type: 'button' }); this.saveButton.disabled = true;
+    this.saveButton = buttons.createEl('button', { text: 'Enregistrer dans Inbox', type: 'button' }); this.saveButton.disabled = true;
     this.saveButton.onclick = () => void this.saveDraft();
     this.sendButton = buttons.createEl('button', { text: 'Envoyer ↵', type: 'submit' }); this.sendButton.disabled = false;
     form.createEl('small', { text: 'Entrée pour envoyer · Maj + Entrée pour une nouvelle ligne', cls: 'superia-composer-hint' });
@@ -327,9 +434,9 @@ class SuperIAView extends ItemView {
     if(this.closed || lifecycle!==this.lifecycle)return;
     if(!Array.isArray(data.messages) || typeof data.id!=='string')throw new Error('Historique invalide.');
     this.stopVoice(); this.conversationId=data.id; this.conversationRevision=data.revision;
-    this.messages=data.messages.map(message=>({role:message.role,content:message.content,sources:noteSources(message.sources),model:message.model || data.model || ''}));
+    this.messages=data.messages.map(message=>({role:message.role,content:message.content,sources:noteSources(message.sources)}));
     this.log.empty();
-    for(const message of this.messages)this.addMessage(message.role,message.content,message.sources,message.model);
+    for(const message of this.messages)this.addMessage(message.role,message.content,message.sources);
     const last=[...this.messages].reverse().find(message=>message.role==='assistant');
     this.sources=last?.sources || []; this.saveButton.disabled=!last; this.readButton.disabled=!last || !this.voiceAvailable();
     if(Array.from(this.model.options).some(option=>option.value===data.model))this.model.value=data.model;
@@ -338,8 +445,7 @@ class SuperIAView extends ItemView {
     await this.plugin.savePreferences();
     this.status.setText('Conversation reprise · '+data.title);
   }
-  updateModelSummary(){this.modelSummary?.setText(this.model.value || 'Aucun modèle disponible');this.modelColor=getModelColor(this.model.value,this.plugin.settings.modelColors);setModelColor(this.root,this.modelColor);this.drawVoiceWave();}
-  updateMuteButton(){if(this.voiceEnabled)this.voiceEnabled.checked=this.plugin.settings.voiceEnabled;this.muteButton?.setText(this.plugin.settings.voiceEnabled?'🔊':'🔇');const label=this.plugin.settings.voiceEnabled?'Couper la voix':'Activer la voix';this.muteButton?.setAttribute?.('title',label);this.muteButton?.setAttribute?.('aria-label',label);this.muteButton?.setAttribute?.('aria-pressed',String(!this.plugin.settings.voiceEnabled));}
+  updateModelSummary(){this.modelSummary?.setText(this.model.value || 'Aucun modèle disponible');}
   get connectionTimer(){return this.plugin.connection.timer;}
   get connectionAttempts(){return this.plugin.connection.attempts;}
   applyConnectionState(connection){
@@ -352,7 +458,7 @@ class SuperIAView extends ItemView {
       const previous=this.plugin.settings.model;
       this.model.empty();for(const model of connection.models)this.model.createEl('option',{value:model.name,text:model.name});
       if(Array.from(this.model.options).some(model=>model.value===previous))this.model.value=previous;
-      this.updateModelSummary();this.signal.setText('● LIAISON ACTIVE');
+      this.updateModelSummary();this.signal.setText('● CONNECTÉ');
       this.status.setText(connection.notice || 'Prêt · '+connection.models.length+' modèles disponibles');
       if(this.voiceEngine.value==='piper')void this.loadServerVoice();
     }else{
@@ -433,10 +539,9 @@ class SuperIAView extends ItemView {
     }
     menu.showAtMouseEvent(event);
   }
-  addMessage(role, text, sources = [], model = this.model?.value || this.plugin.settings.model) {
+  addMessage(role, text, sources = []) {
     const item=this.log.createDiv({cls:'superia-bridge-message '+role});
-    if(role==='assistant')setModelColor(item,getModelColor(model,this.plugin.settings.modelColors));
-    item.createEl('strong',{text:role==='user'?'> ÉQUIPAGE':'MOTHER / MAMAN'+(model?' · '+model:'')});
+    item.createEl('strong',{text:role==='user'?'> ÉQUIPAGE':'MU-TH-UR // RÉPONSE'});
     const content=item.createEl('div',{text,cls:'superia-message-text',attr:{tabindex:'0'}});
     content.oncontextmenu=event=>this.showTextMenu(event,content);
     this.addSources(item,sources);this.log.scrollTop=this.log.scrollHeight;return {item,content};
@@ -466,7 +571,7 @@ class SuperIAView extends ItemView {
       void this.loadModels();return;
     }
     this.stopVoice();this.readButton.disabled=true;
-    this.busy=true;this.root.setAttribute?.('aria-busy','true');this.vaultStatus.setText(this.context.checked?'COFFRE : VÉRIFICATION':'COFFRE : DÉSACTIVÉ');this.sendButton.disabled=true;this.saveButton.disabled=true;this.clearButton.disabled=true;this.historyButton.disabled=true;this.model.disabled=true;this.refreshModelsButton.disabled=true;
+    this.busy=true;this.sendButton.disabled=true;this.saveButton.disabled=true;this.clearButton.disabled=true;this.historyButton.disabled=true;this.model.disabled=true;this.refreshModelsButton.disabled=true;
     this.messages.push({role:'user',content:text});this.addMessage('user',text);this.prompt.value='';
     if(this.prompt.style)this.prompt.style.height='auto';
     const reply=this.addMessage('assistant','Chargement du modèle et préparation de la réponse…');
@@ -501,20 +606,19 @@ class SuperIAView extends ItemView {
       if(this.closed)return;
       if(!data.message)throw new Error('Le modèle a répondu sans texte.');
       answer=data.message;reply.content.setText(answer);this.sources=noteSources(data.sources);this.addSources(reply.item,this.sources);
-      this.messages.push({role:'assistant',content:answer,sources:this.sources,model:this.model.value});
-      this.vaultStatus.setText(data.warnings?.length?'COFFRE : INDISPONIBLE':this.context.checked?'COFFRE : ACTIF':'COFFRE : DÉSACTIVÉ');
-      this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s'+(data.warnings?.length?' · '+data.warnings.join(' · '):''));
+      this.messages.push({role:'assistant',content:answer,sources:this.sources});
+      this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s');
       this.signal.setText(data.truncated?'○ RÉPONSE INCOMPLÈTE':'● RÉPONSE TERMINÉE');
       this.saveButton.disabled=false;this.readButton.disabled=!this.voiceAvailable();
       if(this.autoVoice.checked)void this.speak(answer);
     }catch(error){
       if(!this.closed){
         if(answer)reply.content.setText(answer+'\n\n[Réponse interrompue : '+error.message+']');else reply.item.remove();
-        this.signal.setText('○ RÉPONSE INTERROMPUE');this.vaultStatus.setText(this.context.checked?'COFFRE : NON VÉRIFIÉ':'COFFRE : DÉSACTIVÉ');this.status.setText(error.message);this.messages.pop();this.prompt.value=text;
+        this.signal.setText('○ RÉPONSE INTERROMPUE');this.status.setText(error.message);this.messages.pop();this.prompt.value=text;
         if(error.network || error.status===502 || error.status===503){this.connected=false;this.scheduleConnectionRetry(error);}
       }
     }finally{
-      clearInterval(this.activityTimer);this.chatRequest=null;this.busy=false;this.root.setAttribute?.('aria-busy','false');
+      clearInterval(this.activityTimer);this.chatRequest=null;this.busy=false;
       if(!this.closed){this.sendButton.disabled=false;this.clearButton.disabled=false;this.historyButton.disabled=false;this.model.disabled=false;this.refreshModelsButton.disabled=false;}
     }
   }
@@ -540,9 +644,11 @@ class SuperIAView extends ItemView {
   }
   setupVoiceMonitor(root) {
     this.voiceMonitor=root.createDiv({cls:'superia-voice-monitor'});
+    const heading=this.voiceMonitor.createDiv({cls:'superia-voice-monitor-heading'});
+    heading.createEl('span',{text:'CANAL VOCAL',cls:'superia-voice-monitor-title'});
+    this.waveState=heading.createEl('span',{text:'EN VEILLE',attr:{role:'status','aria-live':'polite'}});
+    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'240',height:'240','aria-hidden':'true'}});
     this.voiceMonitorActions=this.voiceMonitor.createDiv({cls:'superia-voice-controls'});
-    this.waveCanvas=this.voiceMonitor.createEl('canvas',{attr:{width:'640',height:'64','aria-hidden':'true'}});
-    this.waveState=this.voiceMonitor.createEl('span',{text:'VEILLE',cls:'superia-wave-state',attr:{role:'status','aria-live':'polite'}});
     const volumeLabel=this.voiceMonitorActions.createEl('label',{cls:'superia-volume',text:'Volume'});
     this.volumeInput=volumeLabel.createEl('input',{type:'range',attr:{min:'0',max:'100',step:'1','aria-label':'Volume de la voix'}});
     this.volumeInput.value=String(this.plugin.settings.voiceVolume);
@@ -559,21 +665,33 @@ class SuperIAView extends ItemView {
   drawVoiceWave() {
     const canvas=this.waveCanvas,ctx=canvas?.getContext?.('2d');
     if(!ctx)return;
-    const width=canvas.width,height=canvas.height,mid=height/2;
-    ctx.clearRect(0,0,width,height);ctx.strokeStyle='#254832';ctx.lineWidth=1;
-    ctx.beginPath();for(let x=0;x<=width;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,height);}ctx.moveTo(0,mid);ctx.lineTo(width,mid);ctx.stroke();
-    ctx.beginPath();ctx.strokeStyle=this.voiceColor || this.modelColor || '#39ff9e';ctx.lineWidth=2;
-    const pcm=this.voicePcm;
-    for(let i=0;i<320;i++){
+    const width=canvas.width,height=canvas.height,cx=width/2,cy=height/2;
+    const radius=Math.min(width,height)*.32,amplitude=Math.min(width,height)*.13;
+    ctx.clearRect(0,0,width,height);
+    const ring=(r,color,lineWidth)=>{
+      ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=lineWidth;
+      for(let i=0;i<=160;i++){
+        const angle=i/160*Math.PI*2-Math.PI/2;
+        const x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    };
+    ring(radius*.78,'#385764',1);
+    ring(radius*1.45,'#203740',1);
+    const pcm=this.voicePcm,playing=pcm && this.audio && !this.audio.paused;
+    ctx.beginPath();ctx.strokeStyle=playing?'#a5f6bb':'#608b79';ctx.lineWidth=2;
+    for(let i=0;i<=160;i++){
+      const phase=(i%160)/160,angle=phase*Math.PI*2-Math.PI/2;
       let value=0;
-      if(pcm && this.audio && !this.audio.paused){
-        const frame=Math.floor((this.audio.currentTime+i/319*0.08)*pcm.rate);
-        if(frame<pcm.frames){
+      if(playing){
+        const frame=Math.floor((Math.max(0,this.audio.currentTime)+phase*.08)*pcm.rate);
+        if(frame>=0 && frame<pcm.frames){
           for(let channel=0;channel<pcm.channels;channel++)value+=pcm.view.getInt16(pcm.offset+frame*pcm.align+channel*2,true)/32768;
           value/=pcm.channels;
         }
       }
-      const x=i/319*width,y=mid-value*(height*.44);
+      const r=radius+value*amplitude,x=cx+Math.cos(angle)*r,y=cy+Math.sin(angle)*r;
       if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
     }
     ctx.stroke();
@@ -594,13 +712,13 @@ class SuperIAView extends ItemView {
   }
   setVoiceMonitor(state) {
     if(!this.waveState)return;
-    this.waveState.setText(state);this.waveState.setAttribute?.('title',state);this.voiceMonitor.setAttribute?.('data-state',['EN VEILLE','VEILLE'].includes(state)?'idle':'active');
+    this.waveState.setText(state);this.voiceMonitor.setAttribute?.('data-state',state==='EN VEILLE'?'idle':'active');
   }
   startVoiceWave() {
     if(this.closed || !this.audio || !this.voicePcm)return;
     if(this.waveFrame!==undefined && typeof window?.cancelAnimationFrame==='function')window.cancelAnimationFrame(this.waveFrame);
     this.waveFrame=undefined;
-    this.setVoiceMonitor('SYNTHÈSE VOCALE');
+    this.setVoiceMonitor('ONDE AUDIO · PIPER');
     if(typeof window?.requestAnimationFrame!=='function')return;
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if(reduced){this.setVoiceMonitor('LECTURE · ANIMATION RÉDUITE');return;}
@@ -614,7 +732,7 @@ class SuperIAView extends ItemView {
   stopVoiceWave() {
     if(this.waveFrame!==undefined && typeof window?.cancelAnimationFrame==='function')window.cancelAnimationFrame(this.waveFrame);
     this.waveFrame=undefined;this.waveLastFrame=0;this.voicePcm=null;
-    this.setVoiceMonitor('VEILLE');this.drawVoiceWave();
+    this.setVoiceMonitor('EN VEILLE');this.drawVoiceWave();
   }
   setupVoice(root, actionsRoot) {
     root.createEl('h3',{text:'Voix de bord'});
@@ -622,7 +740,7 @@ class SuperIAView extends ItemView {
     const panel = root.createDiv({ cls: 'superia-terminal-voice' });
     const enabled=panel.createEl('label',{text:'Activer la voix '});
     this.voiceEnabled=enabled.createEl('input',{type:'checkbox'});this.voiceEnabled.checked=this.plugin.settings.voiceEnabled;
-    this.voiceEnabled.onchange=()=>{this.plugin.settings.voiceEnabled=this.voiceEnabled.checked;if(!this.voiceEnabled.checked)this.stopVoice();this.refreshVoices();this.updateMuteButton();void this.plugin.savePreferences().catch(()=>{});};
+    this.voiceEnabled.onchange=()=>{this.plugin.settings.voiceEnabled=this.voiceEnabled.checked;if(!this.voiceEnabled.checked)this.stopVoice();this.refreshVoices();void this.plugin.savePreferences().catch(()=>{});};
     const serverLabel=panel.createEl('label',{text:'Voix installée sur le serveur'});
     this.serverVoiceSelect=serverLabel.createEl('select');
     this.serverVoiceSelect.onchange=()=>{this.stopVoice();this.plugin.settings.serverVoice=this.serverVoiceSelect.value;void this.plugin.savePreferences().catch(()=>{});};
@@ -660,7 +778,7 @@ class SuperIAView extends ItemView {
       const last = [...this.messages].reverse().find(item => item.role === 'assistant');
       if (last) void this.speak(last.content);
     };
-    this.stopButton = (actionsRoot || row).createEl('button', { text: 'Stop', type: 'button' });
+    this.stopButton = (actionsRoot || row).createEl('button', { text: 'Silence', type: 'button' });
     this.stopButton.disabled = true; this.stopButton.hidden=true; this.stopButton.onclick = () => this.stopVoice();
     const test=panel.createEl('button',{text:'Tester la voix',type:'button'});test.onclick=()=>void this.speak('Ordinateur de bord prêt. Canal vocal opérationnel.');
     this.pauseButton=panel.createEl('button',{text:'Pause',type:'button'});this.pauseButton.disabled=true;
@@ -718,13 +836,12 @@ class SuperIAView extends ItemView {
     } catch { this.serverVoiceAvailable = false; }
     if (!this.closed) this.refreshVoices();
   }
-  async speak(text, model = [...this.messages].reverse().find(item=>item.role==='assistant')?.model || this.model?.value) {
-    const color=getModelColor(model,this.plugin.settings.modelColors);
+  async speak(text) {
     if(!this.voiceAvailable())return;
-    if (this.voiceEngine.value === 'piper') { await this.speakServer(text,color); return; }
+    if (this.voiceEngine.value === 'piper') { await this.speakServer(text); return; }
     const voice = this.localVoices[Number(this.voiceSelect.value) || 0];
     if (!voice || voice.localService !== true || !this.synth || !this.Utterance) return;
-    this.stopVoice();this.voiceColor=color;
+    this.stopVoice();
     // Garder une référence à l’énoncé jusqu’à sa fin ; ne jamais sélectionner une voix distante.
     const clean = text.replace(/```[\s\S]*?```/g, ' [bloc de code omis] ').replace(/https?:\/\/\S+/g, '').replace(/[#*_`]/g, '').slice(0, 4000);
     const utterance = new this.Utterance(clean);
@@ -737,8 +854,8 @@ class SuperIAView extends ItemView {
     try { this.synth.speak(utterance); }
     catch { utterance.onerror(); }
   }
-  async speakServer(text, color = this.modelColor) {
-    this.stopVoice();this.voiceColor=color;
+  async speakServer(text) {
+    this.stopVoice();
     const generation = this.speechGeneration;
     this.stopButton.disabled = false; this.stopButton.hidden=false;
     this.voiceState.setText('Piper prépare la voix…');this.setVoiceMonitor('PRÉPARATION AUDIO');
@@ -772,7 +889,7 @@ class SuperIAView extends ItemView {
     }
   }
   stopVoice() {
-    this.speechGeneration++;this.voiceColor=null;this.stopVoiceWave();
+    this.speechGeneration++;this.stopVoiceWave();
     if(this.pauseButton){this.pauseButton.disabled=true;this.pauseButton.setText('Pause');}
     if (this.audio) { this.audio.onended = null; this.audio.onerror = null; this.audio.onplaying=null; this.audio.pause(); this.audio = null; }
     if (this.audioUrl) { URL.revokeObjectURL(this.audioUrl); this.audioUrl = null; }
@@ -782,7 +899,7 @@ class SuperIAView extends ItemView {
   onClose() {
     this.closed = true; this.generation++;this.lifecycle=(this.lifecycle || 0)+1;this.pendingTurn=null;this.resuming=false;this.readyTask=null;this.stopVoice();
     this.preferences?.close();
-    clearInterval(this.clockTimer);clearInterval(this.activityTimer);this.chatRequest?.destroy(new Error('Panneau fermé.'));
+    clearInterval(this.activityTimer);this.chatRequest?.destroy(new Error('Panneau fermé.'));
     this.synth?.removeEventListener?.('voiceschanged', this.voiceChanged);
     this.plugin.views?.delete(this);this.plugin.connection.release();
   }
@@ -791,7 +908,7 @@ class SuperIAView extends ItemView {
 class SuperIASettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
   display() {
-    this.containerEl.empty(); this.containerEl.createEl('h2', { text: 'MOTHER · MU-TH-UR 6000' });
+    this.containerEl.empty(); this.containerEl.createEl('h2', { text: 'SuperIA Bridge' });
     const feedback = this.containerEl.createEl('p', { attr: { role: 'status' } });
     let endpoint = this.plugin.settings.endpoint;
     new Setting(this.containerEl).setName('Adresse du serveur Super IA').setDesc('Adresse de l’entrée Obsidian suivie de /ia/. Sur le poste serveur, http://127.0.0.1:3210/ fonctionne aussi. Aucun secret dans cette adresse.')
@@ -805,23 +922,115 @@ class SuperIASettingTab extends PluginSettingTab {
   }
 }
 
+const SONIC_VIEW_TYPE='superia-sonic-lab';
+class SonicLabView extends ItemView {
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.busy=false;}
+  getViewType(){return SONIC_VIEW_TYPE;}
+  getDisplayText(){return 'Sonic Lab';}
+  getIcon(){return 'audio-lines';}
+  async onOpen(){
+    this.closed=false;this.plugin.sonicViews.add(this);
+    const root=this.contentEl;root.empty();root.addClass('superia-sonic-lab');
+    root.createEl('h2',{text:'SONIC LAB / 6001'});
+    root.createEl('p',{text:'Composition Strudel · IA locale · mémoire Obsidian'});
+    const meta=root.createDiv({cls:'sonic-meta'});
+    this.title=meta.createEl('input',{attr:{placeholder:'Titre', 'aria-label':'Titre'}});this.title.value='Nostromo Signal';
+    this.bpm=meta.createEl('input',{type:'number',attr:{min:'20',max:'300','aria-label':'Tempo BPM'}});this.bpm.value='110';
+    this.key=meta.createEl('input',{attr:{placeholder:'Tonalité','aria-label':'Tonalité'}});this.key.value='C minor';
+    const grid=root.createDiv({cls:'sonic-grid'});
+    const editor=grid.createDiv({cls:'sonic-panel'});editor.createEl('h3',{text:'LIVE CODE'});
+    this.code=editor.createEl('textarea',{attr:{spellcheck:'false','aria-label':'Code Strudel'}});
+    this.code.value='setcps(110/240)\n\nstack(\n  note("c2 ~ c2 eb2").s("triangle").lpf(500).gain(.35),\n  note("<c4 eb4 g4 bb4>*4").s("sine").gain(.2)\n)';
+    this.revision=0;this.code.oninput=()=>{this.revision++;};
+    const actions=editor.createDiv({cls:'sonic-actions'});
+    actions.createEl('button',{text:'Copier le code Strudel'}).onclick=()=>void this.copyCode();
+    actions.createEl('button',{text:'Enregistrer dans Obsidian'}).onclick=()=>void this.saveNote();
+    this.undo=actions.createEl('button',{text:'Annuler la modification'});this.undo.disabled=true;
+    this.undo.onclick=()=>{if(this.previousCode!==undefined){this.code.value=this.previousCode;this.previousCode=undefined;this.revision++;this.undo.disabled=true;this.status.setText('Version précédente restaurée.');}};
+    const assistant=grid.createDiv({cls:'sonic-panel'});assistant.createEl('h3',{text:'COMPOSER'});
+    this.model=assistant.createEl('select',{attr:{'aria-label':'Modèle local'}});
+    this.prompt=assistant.createEl('textarea',{attr:{placeholder:'Ex. Ajoute une basse syncopée et une variation toutes les 4 mesures.','aria-label':'Instruction musicale'}});
+    this.ask=assistant.createEl('button',{text:'Proposer une variation'});this.ask.onclick=()=>void this.propose();
+    this.proposal=assistant.createEl('textarea',{attr:{readonly:'true','aria-label':'Proposition IA'}});
+    this.apply=assistant.createEl('button',{text:'Appliquer la proposition'});this.apply.disabled=true;
+    this.apply.onclick=()=>{
+      if(this.closed||this.proposalRevision!==this.revision||!this.proposal.value.trim()){this.status.setText('Le code a changé : demande une nouvelle proposition.');return;}
+      this.previousCode=this.code.value;this.code.value=this.proposal.value;this.revision++;this.undo.disabled=false;this.apply.disabled=true;this.status.setText('Proposition appliquée. Code non exécuté.');
+    };
+    this.status=root.createEl('p',{text:'Chargement des modèles…',attr:{role:'status','aria-live':'polite'}});
+    try{
+      const result=await this.plugin.api('api/chat/models');
+      if(this.closed)return;
+      const models=permittedChatModels(result.models);
+      for(const model of models)this.model.createEl('option',{value:model.name,text:model.name});
+      this.model.value=models.find(m=>/abliterat/i.test(m.name))?.name||models[0]?.name||'';
+      this.status.setText(models.length?'Prêt · lecture dans SONIC REPL local après copie.':'Aucun modèle local disponible.');
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async copyCode(){
+    try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}
+    catch(e){if(!this.closed)this.status.setText(e.message);}
+  }
+  async propose(){
+    if(this.busy||this.closed)return;
+    const instruction=this.prompt.value.trim(),code=this.code.value,revision=this.revision;
+    if(!this.model.value||!instruction||instruction.length>1500||code.length>5500){this.status.setText('Modèle, instruction (1500 caractères) et code (5500 caractères) requis.');return;}
+    this.busy=true;this.ask.disabled=true;this.apply.disabled=true;this.proposal.value='';this.status.setText('Composition locale en cours…');
+    try{
+      const result=await this.plugin.api('api/chat',{provider:'ollama',mode:'compose',model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages:[{role:'user',content:JSON.stringify({instruction,code,bpm:Number(this.bpm.value),key:this.key.value})}]},{request:req=>{this.pending=req;}});
+      if(this.closed)return;
+      const proposed=String(result.message||'').trim().replace(/^```(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n```$/,'').trim();
+      if(!proposed||proposed.length>12000||proposed.includes('```'))throw Error('Proposition invalide ou trop longue.');
+      this.proposal.value=proposed;this.proposalRevision=revision;
+      this.apply.disabled=revision!==this.revision;this.status.setText(this.apply.disabled?'Le code a changé pendant la génération.':'Proposition prête · relis avant application.');
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{this.pending=null;this.busy=false;if(!this.closed)this.ask.disabled=false;}
+  }
+  async saveNote(){
+    if(this.closed||this.saving)return;
+    const title=this.title.value.trim(),bpm=Number(this.bpm.value),key=this.key.value.trim(),code=this.code.value;
+    if(!title||title.length>100||/[\r\n]/.test(title)||!Number.isFinite(bpm)||bpm<20||bpm>300||key.length>80||/[\r\n]/.test(key)||!code.trim()||code.length>12000||code.includes('```')){this.status.setText('Vérifie le titre, le tempo, la tonalité et le code.');return;}
+    this.saving=true;
+    try{
+      const content=['Type : composition Strudel','Tempo : '+bpm+' BPM','Tonalité : '+key,'État : brouillon, code non exécuté','','```strudel',code,'```'].join('\n');
+      const result=await this.plugin.api('api/vault/draft',{title:'SONIC LAB - '+title,content,sources:[]});
+      if(!this.closed)this.status.setText('Brouillon créé : '+result.path);
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{this.saving=false;}
+  }
+  onClose(){this.closed=true;this.pending?.destroy(new Error('Sonic Lab fermé.'));this.plugin.sonicViews.delete(this);}
+}
+
 class SuperIABridge extends Plugin {
   async onload() {
-    this.views = new Set();
+    this.views = new Set();this.tradingViews=new Set();this.sonicViews=new Set();
     const data = await this.loadData();
     try { this.settings = { endpoint: normalizeEndpoint(data?.endpoint || DEFAULT_ENDPOINT) }; }
     catch { this.settings = { endpoint: DEFAULT_ENDPOINT }; }
     Object.assign(this.settings, { voiceEnabled: data?.voiceEnabled!==false, autoVoice: data?.autoVoice===true, serverVoice: typeof data?.serverVoice==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(data.serverVoice)?data.serverVoice:'', voiceVolume: Number.isFinite(data?.voiceVolume)?Math.max(0,Math.min(100,data.voiceVolume)):80, voiceTone: data?.voiceTone==='natural'?'natural':'terminal', voiceEngine: data?.voiceEngine === 'device' ? 'device' : 'piper', voiceRate: [0.8,0.9,1,1.15].includes(data?.voiceRate) ? data.voiceRate : 0.9, thinking: data?.thinking===true, useNotes: data?.useNotes !== false, useMemory: data?.useMemory !== false, model: typeof data?.model === 'string' ? data.model.slice(0,180) : '', lastConversationId: typeof data?.lastConversationId==='string' && /^[a-f0-9-]{36}$/.test(data.lastConversationId) ? data.lastConversationId : '' });
-    this.settings.modelColors=Object.fromEntries(Object.entries(data?.modelColors || {}).filter(([name,color])=>name.length<=180 && /^#[0-9a-f]{6}$/i.test(color)));
     this.connection=new BackendConnection(this);
     this.networkOnline=()=>{if(![...this.views].some(view=>view.busy))void this.connection.ensure(true);};
     if(typeof window!=='undefined')window.addEventListener?.('online',this.networkOnline);
     this.app.workspace.onLayoutReady?.(()=>void this.connection.ensure());
     void this.connection.ensure();
     this.registerView(VIEW_TYPE, leaf => { const view = new SuperIAView(leaf, this); this.views.add(view); return view; });
-    this.addRibbonIcon('bot', 'Ouvrir MOTHER / MAMAN', () => this.activateView());
-    this.addCommand({ id: 'open-superia', name: 'Ouvrir MOTHER / MAMAN', callback: () => this.activateView() });
+    this.registerView(TRADING_VIEW_TYPE,leaf=>new TradingView(leaf,this));
+    this.registerView(SONIC_VIEW_TYPE,leaf=>new SonicLabView(leaf,this));
+    this.addRibbonIcon('audio-lines','Ouvrir Sonic Lab',()=>this.activateSonic());
+    this.addCommand({id:'open-sonic-lab',name:'Ouvrir Sonic Lab',callback:()=>this.activateSonic()});
+    this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
+    this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
     this.addSettingTab(new SuperIASettingTab(this.app, this));
+  }
+  async activateSonic(){
+    let leaf=this.app.workspace.getLeavesOfType(SONIC_VIEW_TYPE)[0];
+    if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:SONIC_VIEW_TYPE,active:true});}
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  async activateTrading(){
+    let leaf=this.app.workspace.getLeavesOfType(TRADING_VIEW_TYPE)[0];
+    if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:TRADING_VIEW_TYPE,active:true});}
+    await this.app.workspace.revealLeaf(leaf);
   }
   async applyEndpoint(input) {
     const endpoint=normalizeEndpoint(input);
@@ -873,13 +1082,12 @@ class SuperIABridge extends Plugin {
     return result;
   }
   async streamChat(body, event, onRequest) {
-    let buffer='',sse=false,done=false,error='',message='',sources=[],warnings=[],conversation=null,truncated=false;
+    let buffer='',sse=false,done=false,error='',message='',sources=[],conversation=null,truncated=false;
     const consume=value=>{
       if(value.type==='error')error=String(value.error || 'Erreur du modèle.');
       if(value.type==='reset')message='';
       if(value.type==='delta')message+=String(value.text || '');
       if(value.type==='sources')sources=noteSources(value.sources);
-      if(value.type==='warning')warnings.push(String(value.message || 'Coffre indisponible.'));
       if(value.type==='conversation')conversation=value.conversation;
       if(value.type==='truncated')truncated=true;
       if(value.type==='done')done=true;
@@ -908,7 +1116,7 @@ class SuperIABridge extends Plugin {
     }
     if(error)throw new Error(error);
     if(!done)throw new Error('Flux interrompu avant la fin de la réponse.');
-    return {message:message.trim(),sources,warnings,conversation,truncated};
+    return {message:message.trim(),sources,conversation,truncated};
   }
   async activateView() {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
@@ -916,10 +1124,8 @@ class SuperIABridge extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   onunload() {
-    for (const view of this.views || []) view.onClose(); this.views?.clear();this.connection?.dispose();if(typeof window!=='undefined')window.removeEventListener?.('online',this.networkOnline); }
+    for(const view of this.sonicViews || [])view.onClose();
+    for(const view of this.tradingViews || [])view.onClose(); for (const view of this.views || []) view.onClose(); this.views?.clear();this.connection?.dispose();if(typeof window!=='undefined')window.removeEventListener?.('online',this.networkOnline); }
 }
 
 module.exports = SuperIABridge;
-
-// Export utilitaire sans changer le point d’entrée Obsidian.
-module.exports.getModelColor = getModelColor;

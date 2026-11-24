@@ -16,6 +16,7 @@
 **/runtime/
 !components/super-ia/src/runtime/
 !components/super-ia/src/runtime/**
+!**/src/runtime/
 **/logs/
 **/backups/
 **/user_data/

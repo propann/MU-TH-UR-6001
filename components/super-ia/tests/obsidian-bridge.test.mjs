@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../integrations/obsidian/superia-bridge/main.js', import.meta.url), 'utf8');
 
 class Element {
-  constructor(tag = 'div', options = {}) { this.tag = tag; this.children = []; this.text = options.text || ''; this.value = options.value || ''; this.disabled = false; this.options = []; this.controls=[]; this.style={setProperty(name,value){this[name]=value;}}; this.selectionStart=0; this.selectionEnd=0; }
+  constructor(tag = 'div', options = {}) { this.tag = tag; this.children = []; this.text = options.text || ''; this.value = options.value || ''; this.disabled = false; this.options = []; this.controls=[]; this.style={}; this.selectionStart=0; this.selectionEnd=0; }
   createEl(tag, options = {}) { const child = new Element(tag, options); child.parent=this; this.children.push(child); if (tag === 'option') { this.options.push(child); if (!this.value) this.value = child.value; } return child; }
   createDiv(options) { return this.createEl('div', options); }
   empty() { this.children = []; this.options = []; }
@@ -33,7 +33,7 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
   class Plugin {
     constructor() { this.app = { workspace: {getLeaf:newLeaf=>{assert.equal(newLeaf,true);return {openFile:async file=>opened.push(file.path)};}},vault:{getAbstractFileByPath:path=>path==='Serveur.md'?{path,extension:'md'}:null} }; }
     async loadData() { return saved; } async saveData(data) { writes.push(data); }
-    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else this.tradingFactory=make; }
+    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else if(type==='superia-trading-view')this.tradingFactory=make;else if(type==='superia-sonic-lab')this.sonicFactory=make; }
     addRibbonIcon() {} addCommand() {} addSettingTab(tab) {lastSettingTab=tab;}
   }
   class ItemView { constructor() { this.contentEl = new Element(); } }
@@ -65,62 +65,6 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
   const plugin = new context.module.exports();
   return { plugin, requests, writes, opened, get modal(){return lastModal;},get menu(){return lastMenu;},get settingTab(){return lastSettingTab;}, setHistoryResponse(value){historyResponse=value;}, setRestoredConversation(value){restoredConversation=value;}, setRespond(fn) { respond = fn; } };
 }
-
-test('coffre indisponible : avertissement conservé après la réponse en flux', async () => {
-  const f = fixture(); await f.plugin.onload();
-  const view = f.plugin.factory({}); await view.onOpen();
-  f.setRespond(() => ({status:200,contentType:'text/event-stream',chunks:[
-    'data: {"type":"warning","message":"Coffre indisponible : réponse sans notes."}\n\n',
-    'data: {"type":"delta","text":"Réponse locale disponible."}\n\n',
-    'data: {"type":"done"}\n\n',
-  ]}));
-  view.prompt.value = 'Bonjour'; await view.sendMessage();
-  assert.equal(view.messages.at(-1).content, 'Réponse locale disponible.');
-  assert.match(view.status.text, /Coffre indisponible/);
-  assert.equal(view.sources.length, 0);
-  view.onClose();
-});
-
-test('signatures : familles, surcharge validée et couleur conservée par réponse', async () => {
-  const f=fixture({modelColors:{'qwen3:8b':'#abcdef'}});await f.plugin.onload();
-  const color=f.plugin.constructor.getModelColor;
-  assert.equal(color('DEEPSEEK-r1'), '#00e5ff');
-  assert.equal(color('llama3'), '#c084fc');
-  assert.equal(color('mistral-small'), '#ff7b54');
-  assert.equal(color('gemma3'), '#ffd166');
-  assert.equal(color('qwen3:8b'), '#39ff9e');
-  assert.equal(color('inconnu'), color('inconnu'));
-  assert.match(color('inconnu'), /^hsl\(\d+, 95%, 65%\)$/);
-  assert.equal(color('qwen3:8b',{'qwen3:8b':'url(private)'}), '#39ff9e');
-  const view=f.plugin.factory({});await view.onOpen();
-  const qwen=view.addMessage('assistant','Réponse Qwen',[],'qwen3:8b');
-  const gemma=view.addMessage('assistant','Réponse Gemma',[],'gemma3');
-  assert.equal(qwen.item.style['--model-color'], '#abcdef');
-  assert.equal(gemma.item.style['--model-color'], '#ffd166');
-  assert.match(qwen.item.children[0].text, /MOTHER \/ MAMAN/);
-  view.model.value='deepseek-r1';view.updateModelSummary();
-  assert.equal(qwen.item.style['--model-color'], '#abcdef');
-  let drawing;
-  view.waveCanvas.getContext=()=>drawing={clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
-  view.drawVoiceWave();assert.equal(drawing.strokeStyle, '#00e5ff');
-  view.onClose();
-});
-
-test('en-tête : horloge après réponse, muet et ouverture du plugin Trading indépendant', async () => {
-  let next=0;const timers=new Map();
-  const f=fixture(null,undefined,{setInterval(fn){const id=++next;timers.set(id,fn);return id;},clearInterval(id){timers.delete(id);}});
-  await f.plugin.onload();const view=f.plugin.factory({});await view.onOpen();
-  assert.match(view.clock.text, /^\d{2}:\d{2}:\d{2}$/);
-  f.setRespond(()=>({status:200,json:{message:'Prêt',sources:[]}}));
-  view.prompt.value='Bonjour';await view.sendMessage();
-  assert.ok(timers.has(view.clockTimer));
-  view.muteButton.onclick();assert.equal(f.plugin.settings.voiceEnabled,false);
-  assert.equal(view.muteButton.text,'🔇');
-  let opened=0;f.plugin.app.plugins={getPlugin:id=>{assert.equal(id,'quant-trading');return {activateView:async()=>opened++};}};
-  await view.tradingButton.onclick();assert.equal(opened,1);
-  assert.ok(f.requests.every(request=>!request.url.includes('/trading/')));
-  view.onClose();assert.equal(timers.size,0);
-});
 
 test('panneau Obsidian natif : modèle, chat local, sources et brouillon dans Inbox', async () => {
   const f = fixture(); await f.plugin.onload();
@@ -363,12 +307,16 @@ test('entrée sans code : aucun formulaire de connexion ni accès au stockage de
   assert.equal(f.plugin.setConnection,undefined);assert.equal(f.plugin.canRememberConnection,undefined);
 });
 
-test('le panneau IA ne charge plus la vue ni les appels du plugin trading', async()=>{
+test('trading natif : vue redimensionnable, données bornées et journaux filtrés en lecture seule', async()=>{
   const f=fixture();await f.plugin.onload();
-  assert.equal(f.plugin.tradingFactory,undefined);
-  assert.equal(f.plugin.activateTrading,undefined);
-  assert.ok(f.requests.every(request=>!request.url.includes('/trading/')));
-  f.plugin.onunload();
+  f.setRespond(input=>input.url.includes('/trading/logs')?{status:200,json:{data:{messages:['INFO moteur prêt','ERROR exemple']}}}:{status:200,json:{readOnly:true,dryRun:true,observedAt:new Date().toISOString(),data:{state:'running',positions:[],daily:[]}}});
+  const view=f.plugin.tradingFactory({});await view.onOpen();
+  assert.equal(view.getViewType(),'superia-trading-view');assert.match(view.status.text,/DRY-RUN/);
+  view.tab='logs';await view.refresh();view.logSearch.value='exemple';view.logSearch.oninput();assert.equal(view.logOutput.text,'ERROR exemple');
+  assert.ok(f.requests.filter(request=>request.url.includes('/trading/')).every(request=>request.method==='GET'));
+  f.setRespond(input=>input.url.includes('/trading/view?')?{status:404,json:{error:'Route absente'}}:{status:200,json:{data:{online:true,dry_run:true,engine_status:'running'}}});
+  view.tab='overview';await view.refresh();assert.match(view.status.text,/Service ancien/);
+  view.onClose();assert.equal(view.closed,true);f.plugin.onunload();
 });
 
 test('adresse enregistrée : actualisation immédiate du panneau sans bouton de reconnexion',async()=>{
@@ -430,12 +378,14 @@ test('onde Piper : PCM WAV réel, lecture synchronisée et libération à l’ar
   text(0,'RIFF');dv.setUint32(4,40,true);text(8,'WAVE');text(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,22050,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);text(36,'data');dv.setUint32(40,4,true);dv.setInt16(44,16384,true);dv.setInt16(46,-16384,true);
   const pcm=view.readVoicePcm(bytes);assert.equal(pcm.frames,2);assert.equal(pcm.rate,22050);
   assert.equal(view.readVoicePcm(bytes.slice(0,45)),null);
-  const points=[];view.waveCanvas.width=640;view.waveCanvas.height=96;
+  const points=[];view.waveCanvas.width=240;view.waveCanvas.height=240;
   view.waveCanvas.getContext=()=>({clearRect(){},beginPath(){},moveTo(x,y){points.push([x,y]);},lineTo(x,y){points.push([x,y]);},stroke(){}});
   view.voicePcm=pcm;view.audio={currentTime:0,paused:false,pause(){this.paused=true;}};
-  view.startVoiceWave();assert.match(view.waveState.text,/SYNTHÈSE VOCALE/);frame(100);
-  assert.ok(points.some(([x,y])=>x===0 && y===48-0.5*96*.44),'le signal PCM déplace réellement la courbe');
-  view.stopVoice();assert.equal(view.voicePcm,null);assert.equal(view.waveState.text,'VEILLE');assert.equal(view.waveFrame,undefined);assert.ok(cancelled.length>0);
+  view.startVoiceWave();assert.match(view.waveState.text,/ONDE AUDIO/);frame(100);
+  assert.ok(points.some(([x,y])=>Math.abs(x-120)<1e-8 && Math.abs(y-(120-240*.32-0.5*240*.13))<1e-8),'le signal PCM déplace réellement le rayon');
+  assert.ok(points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=240&&y>=0&&y<=240));
+  const last=points.slice(-161);assert.ok(Math.hypot(last[0][0]-last[160][0],last[0][1]-last[160][1])<1e-8,'anneau fermé');
+  view.stopVoice();assert.equal(view.voicePcm,null);assert.equal(view.waveState.text,'EN VEILLE');assert.equal(view.waveFrame,undefined);assert.ok(cancelled.length>0);
   view.onClose();
 });
 

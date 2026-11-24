@@ -1,0 +1,21 @@
+{
+  "name": "mother-sonic-repl",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@strudel/repl": "1.0.2"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  },
+  "overrides": {
+    "@uiw/codemirror-themes-all": "4.25.12"
+  }
+}

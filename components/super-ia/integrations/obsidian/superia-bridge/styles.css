@@ -1,31 +1,31 @@
-/* Terminal de bord : cadres industriels, phosphore vert, lecture claire sans texture sur le texte. */
+/* Terminal de bord : cadres cyan, phosphore vert, lecture claire sans texture sur le texte. */
 .superia-bridge, .superia-terminal-modal {
-  --terminal-bg: #050805;
-  --terminal-panel: #0d160e;
-  --terminal-line: #48654a;
-  --terminal-green: #b8f5b0;
-  --terminal-cyan: #97e59a;
-  --terminal-dim: #a7b7a1;
-  --terminal-amber: #e6c174;
-  --text-normal: #dcebd3;
-  --text-muted: #a7b7a1;
-  --text-accent: #b8f5b0;
-  --interactive-accent: #b8f5b0;
-  --background-modifier-border: #48654a;
+  --terminal-bg: #080f14;
+  --terminal-panel: #101e25;
+  --terminal-line: #385764;
+  --terminal-green: #b3f5c4;
+  --terminal-cyan: #91ddeb;
+  --terminal-dim: #adc1c9;
+  --terminal-amber: #f0ce92;
+  --text-normal: #e3edf0;
+  --text-muted: #adc1c9;
+  --text-accent: #b3f5c4;
+  --interactive-accent: #b3f5c4;
+  --background-modifier-border: #385764;
   color-scheme: dark;
   color: var(--text-normal);
   background: var(--terminal-bg);
-  font: 14px/1.6 ui-monospace, "Courier New", monospace;
+  font: 14px/1.6 var(--font-interface, system-ui, sans-serif);
 }
 .superia-bridge *, .superia-terminal-modal * { box-sizing: border-box; }
 .superia-bridge [hidden], .superia-terminal-modal [hidden] { display: none !important; }
 .view-content.superia-bridge, .superia-bridge {
   box-sizing: border-box; height: 100%; min-height: 0; display: flex; flex-direction: column;
   gap: 10px; padding: 14px; overflow: auto; container-type: inline-size;
-  scrollbar-width: thin; scrollbar-color: #52734f var(--terminal-bg);
+  scrollbar-width: thin; scrollbar-color: #52727e var(--terminal-bg);
 }
 .superia-bridge > :not(.superia-bridge-messages) { flex: 0 0 auto; }
-.superia-bridge-header { padding: 9px 12px; border: 1px solid var(--terminal-line); border-top: 2px solid var(--terminal-cyan); background: #0a120b; }
+.superia-bridge-header { padding: 9px 12px; border: 1px solid var(--terminal-line); border-top: 2px solid var(--terminal-cyan); background: #0e1a21; }
 .superia-terminal-kicker { display: block; color: var(--terminal-cyan); font: 10px/1.5 ui-monospace, "Courier New", monospace; letter-spacing: .1em; }
 .superia-bridge-header strong { display: block; color: var(--terminal-green); font: 600 22px/1.4 ui-monospace, "Courier New", monospace; letter-spacing: .06em; }
 .superia-terminal-telemetry { margin-top: 4px; color: var(--terminal-green); font: 11px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
@@ -33,32 +33,32 @@
 .superia-bridge-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .superia-main-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .superia-bridge button, .superia-terminal-modal button {
-  appearance: none; border: 1px solid var(--terminal-line); border-radius: 3px; background: #112213;
+  appearance: none; border: 1px solid var(--terminal-line); border-radius: 3px; background: #13252e;
   color: var(--terminal-cyan); font: 600 12px/1.4 var(--font-interface, system-ui, sans-serif);
   padding: 9px 12px; min-height: 36px; height: auto; white-space: normal; box-shadow: none; cursor: pointer;
 }
 .superia-main-actions button { padding: 8px 4px; }
-.superia-bridge button:hover:enabled, .superia-terminal-modal button:hover:enabled { background: #233b23; border-color: var(--terminal-cyan); color: #f0ffe8; }
+.superia-bridge button:hover:enabled, .superia-terminal-modal button:hover:enabled { background: #213d49; border-color: var(--terminal-cyan); color: #f0fcff; }
 .superia-bridge button:disabled, .superia-terminal-modal button:disabled { opacity: .5; cursor: default; }
 .superia-bridge :is(button, select, textarea, input):focus-visible, .superia-terminal-modal :is(button, input, select):focus-visible { outline: 2px solid var(--terminal-amber); outline-offset: 3px; }
 .superia-bridge :is(select, textarea, input[type="url"]), .superia-terminal-modal :is(select, input[type="url"], input[type="text"]) {
   display: block; width: 100%; min-width: 0; max-width: 100%; height: auto; min-height: 40px;
-  border: 1px solid #65845e; border-radius: 3px; background: #091009; color: #e5f1dc;
+  border: 1px solid #607e8b; border-radius: 3px; background: #0a151c; color: #edf6f8;
   font: 14px/1.5 var(--font-interface, system-ui, sans-serif); padding: 9px 10px; box-shadow: none;
 }
 .superia-terminal-modal select { padding-right: 30px; text-overflow: ellipsis; }
-.superia-terminal-modal option { color: #e5f1dc; background: #091009; }
+.superia-terminal-modal option { color: #edf6f8; background: #0a151c; }
 .superia-bridge-status { min-height: 20px; max-height: 64px; overflow-y: auto; font-size: 12px; line-height: 1.55; color: var(--terminal-amber); margin: 0; overflow-wrap: anywhere; }
 .superia-bridge-messages {
   flex: 1 1 0; min-height: 100px; overflow: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column; gap: 14px; padding: 6px 6px 12px 0;
-  scrollbar-width: thin; scrollbar-color: #52734f var(--terminal-bg); scroll-padding: 12px;
+  scrollbar-width: thin; scrollbar-color: #52727e var(--terminal-bg); scroll-padding: 12px;
 }
-.superia-bridge-message { flex: 0 0 auto; border: 1px solid #48654a; border-left: 3px solid var(--terminal-green); padding: 14px 16px; background: #0d160e; border-radius: 3px; overflow-wrap: anywhere; }
-.superia-bridge-message.user { border-left-color: var(--terminal-cyan); background: #112213; margin-left: min(6%, 30px); }
+.superia-bridge-message { flex: 0 0 auto; border: 1px solid #324c57; border-left: 3px solid var(--terminal-green); padding: 14px 16px; background: #101e25; border-radius: 3px; overflow-wrap: anywhere; }
+.superia-bridge-message.user { border-left-color: var(--terminal-cyan); background: #102630; margin-left: min(6%, 30px); }
 .superia-bridge-message strong { display: block; color: var(--terminal-green); font: 600 10px/1.5 ui-monospace, monospace; letter-spacing: .08em; margin-bottom: 8px; }
 .superia-bridge-message.user strong { color: var(--terminal-cyan); }
-.superia-bridge-message > .superia-message-text { white-space: pre-wrap; line-height: 1.75; color: #dcebd3; font-family: var(--font-text, system-ui, sans-serif); font-size: 15px; }
+.superia-bridge-message > .superia-message-text { white-space: pre-wrap; line-height: 1.75; color: #e3edf0; font-family: var(--font-text, system-ui, sans-serif); font-size: 15px; }
 .superia-bridge-composer { display: grid; gap: 8px; border-top: 1px solid var(--terminal-line); padding-top: 10px; }
 .superia-bridge-composer textarea { width: 100%; min-height: 64px; max-height: 150px; resize: vertical; caret-color: var(--terminal-green); font-size: 15px; }
 .superia-bridge-composer textarea::placeholder { color: var(--terminal-dim); }
@@ -70,7 +70,7 @@
 .superia-voice-monitor { border: 1px solid var(--terminal-line); border-radius: 3px; padding: 8px 10px; background: #0b171e; }
 .superia-voice-monitor-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; color: var(--terminal-dim); font: 10px/1.5 ui-monospace, monospace; letter-spacing: .04em; }
 .superia-voice-monitor-title { color: var(--terminal-cyan); }
-.superia-voice-monitor canvas { display: block; width: 100%; height: 32px; margin: 4px 0 8px; }
+.superia-voice-monitor canvas { display: block; width: min(100%, 160px); height: auto; aspect-ratio: 1; margin: 4px auto 8px; }
 .superia-voice-monitor[data-state="active"] { border-color: #8ccba1; }
 .superia-voice-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .superia-voice-controls button { min-height: 30px; padding: 5px 10px; font-size: 11px; }
@@ -78,8 +78,8 @@
 .superia-volume input[type="range"] { flex: 1 1 70px; width: 70px; min-width: 40px; max-width: 180px; margin: 0; accent-color: var(--terminal-cyan); }
 .superia-volume output { min-width: 36px; font-variant-numeric: tabular-nums; color: var(--terminal-green); }
 /* Une fenêtre, trois catégories ; aucun réglage ne comprime la conversation. */
-.modal.superia-preferences-shell { width: min(640px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); padding: 0; background: #050805; border: 1px solid #65845e; border-top: 2px solid #97e59a; }
-.superia-preferences-shell .modal-close-button { color: #a7b7a1; top: 12px; right: 12px; }
+.modal.superia-preferences-shell { width: min(640px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); padding: 0; background: #080f14; border: 1px solid #607e8b; border-top: 2px solid #91ddeb; }
+.superia-preferences-shell .modal-close-button { color: #adc1c9; top: 12px; right: 12px; }
 .superia-terminal-modal { box-sizing: border-box; padding: 22px; max-height: 80vh; overflow-y: auto; scrollbar-width: thin; }
 .superia-terminal-modal h2 { margin: 6px 0 8px; color: var(--terminal-green); font: 600 23px/1.3 ui-monospace, monospace; }
 .superia-terminal-modal h3 { margin: 0 0 6px; color: var(--text-normal); font-size: 18px; }
@@ -110,6 +110,11 @@
 .superia-history-item > button:first-child { text-align: left; overflow-wrap: anywhere; }
 .superia-history-item > small { color: var(--terminal-dim); grid-column: 1; font-size: 12px; }
 .superia-history-item > button:last-child { grid-column: 2; grid-row: 1 / 3; }
+.superia-trading-grid { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(110px, 1fr); gap: 10px 16px; padding: 14px 0; }
+.superia-trading-grid dt { color: var(--terminal-dim); }
+.superia-trading-grid dd { margin: 0; overflow-wrap: anywhere; }
+.superia-trading-logs { max-height: 35vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.superia-trading-warning { color: var(--terminal-amber); border-left: 2px solid var(--terminal-amber); padding: 10px; }
 @container (max-width: 350px) {
   .superia-bridge-header strong { font-size: 19px; }
   .superia-main-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -128,58 +133,32 @@
 }
 .superia-message-text:focus-visible { outline: 1px solid var(--terminal-cyan); outline-offset: 4px; }
 
-/* Relief du cadre uniquement : le texte reste net et sélectionnable. */
-.superia-bridge-header { border-radius: 1px; box-shadow: inset 0 0 20px #97e59a08; }
-.superia-bridge-header strong { text-shadow: 0 0 8px #97e59a26; }
+/* Vue native Trading : l’espace suit le panneau Obsidian. */
+.superia-trading-view { padding: 20px; overflow: auto; color: var(--text-normal); background: var(--background-primary); }
+.superia-trading-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0; }
+.superia-trading-tabs button { height: auto; padding: 8px 12px; white-space: normal; }
+.superia-trading-tabs button:disabled { opacity: 1; color: var(--text-accent); border-color: var(--interactive-accent); }
+.superia-trading-body { min-width: 0; }
+.superia-trading-table-wrap { overflow-x: auto; margin: 12px 0; }
+.superia-trading-view table { width: 100%; border-collapse: collapse; font-size: var(--font-small); }
+.superia-trading-view th, .superia-trading-view td { padding: 9px; text-align: left; border-bottom: 1px solid var(--background-modifier-border); white-space: nowrap; }
+.superia-trading-view th { background: var(--background-secondary); }
+.superia-trading-view canvas { display: block; width: 100%; height: auto; background: #101b17; border-radius: 4px; }
+.superia-trading-view .superia-trading-logs { max-height: 65vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.superia-trading-view .superia-bridge-actions { flex-wrap: wrap; }
+@media (max-width: 650px) { .superia-trading-view { padding: 12px; } .superia-trading-grid { grid-template-columns: 1fr; } }
 
-/* MOTHER — terminal latéral compact, deux lignes de commandes. */
-.superia-bridge {
-  --model-color: #39ff9e;
-  padding: 8px; gap: 6px; overflow: hidden;
-  background: #040805; color: #c7e9ce;
-}
-.superia-bridge-header { position: relative; padding: 5px 7px; border: 1px solid #35523b; border-top: 2px solid var(--model-color); background: #071009; }
-.superia-bridge-header::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, transparent 0 3px, #00000010 3px 4px); }
-.superia-header-top, .superia-header-bottom { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 25px; }
-.superia-header-top { border-bottom: 1px solid #203c29; padding-bottom: 3px; margin-bottom: 3px; }
-.superia-company-mark { font: 700 10px/1 ui-monospace, monospace; color: #dbce98; white-space: nowrap; letter-spacing: -.08em; }
-.superia-model-dot { color: var(--model-color); font-size: 10px; text-shadow: 0 0 6px currentColor; animation: mother-ready 3s ease-in-out infinite; }
-.superia-bridge select.superia-quick-model { flex: 1 1 90px; min-width: 45px; width: auto; min-height: 23px; padding: 1px 3px; border: 0; background: #071009; color: var(--model-color); font: 11px/1.5 ui-monospace, monospace; text-overflow: ellipsis; }
-.superia-vault-state { flex: 0 1 auto; min-width: 0; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #acbda6; font: 9px/1.4 ui-monospace, monospace; }
-.superia-clock { font: 10px/1.4 ui-monospace, monospace; color: #b8c8ae; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.superia-header-top button { min-height: 23px; height: 23px; padding: 0 3px; border: 0; }
-.superia-identity { display: flex; flex: 1 1 auto; gap: 7px; align-items: center; min-width: 0; }
-.superia-bridge-header .superia-identity strong { flex: 0 0 auto; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .02em; color: #b8edbd; white-space: nowrap; }
-.superia-identity .superia-terminal-telemetry { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--model-color); font: 9px/1.4 ui-monospace, monospace; }
-.superia-main-actions { display: flex; flex: 0 0 auto; gap: 3px; flex-wrap: nowrap; }
-.superia-main-actions button { display: inline-flex; gap: 4px; align-items: center; justify-content: center; padding: 2px 5px; min-height: 24px; min-width: 24px; border-radius: 1px; font-size: 11px; }
-.superia-bridge-status { min-height: 14px; max-height: 32px; font: 10px/1.4 ui-monospace, monospace; }
-.superia-voice-monitor { display: flex; align-items: center; flex-wrap: nowrap; gap: 5px; height: 40px; min-height: 40px; padding: 3px 5px; border-radius: 1px; background: #071009; }
-.superia-voice-controls { display: flex; flex: 0 0 auto; gap: 3px; flex-wrap: nowrap; }
-.superia-voice-controls button { padding: 2px 4px; min-height: 25px; font: 10px/1.3 ui-monospace, monospace; }
-.superia-voice-monitor canvas { flex: 1 1 60px; min-width: 25px; width: 60px; height: 29px; margin: 0; }
-.superia-wave-state { flex: 0 1 auto; min-width: 0; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--model-color); font: 8px/1.3 ui-monospace, monospace; }
-.superia-voice-monitor .superia-volume { flex: 0 0 auto; min-width: 0; gap: 3px; font-size: 0; }
-.superia-voice-monitor .superia-volume input[type='range'] { flex: 0 0 40px; min-width: 30px; width: 40px; max-width: 40px; accent-color: var(--model-color); }
-.superia-voice-monitor .superia-volume output { min-width: 29px; font: 9px/1 ui-monospace, monospace; color: var(--model-color); }
-.superia-bridge-messages { min-height: 0; gap: 0; padding: 0 3px 0 0; border: 1px solid #1b3323; background: #040805; }
-.superia-bridge-message { padding: 11px 10px; border: 0; border-bottom: 1px solid #172d1e; border-left: 2px solid var(--model-color); border-radius: 0; background: transparent; }
-.superia-bridge-message.user { margin-left: 0; border-left-color: #667f69; background: #09120b; }
-.superia-bridge-message strong { color: var(--model-color); font-size: 9px; margin-bottom: 4px; }
-.superia-bridge-message > .superia-message-text { font: 13px/1.65 ui-monospace, 'Courier New', monospace; color: var(--model-color); }
-.superia-bridge-message.user > .superia-message-text { color: #bfd0ba; }
-.superia-bridge-composer { gap: 5px; padding-top: 5px; }
-.superia-bridge-composer textarea { min-height: 50px; max-height: 110px; padding: 6px 8px; border-radius: 1px; font: 13px/1.5 ui-monospace, monospace; }
-.superia-bridge-composer button { min-height: 29px; padding: 4px 8px; font-size: 11px; }
-.superia-bridge-composer button[type='submit'] { background: var(--model-color); border-color: var(--model-color); box-shadow: 0 0 9px color-mix(in srgb, var(--model-color) 18%, transparent); }
-@keyframes mother-ready { 0%, 100% { opacity: 1; } 50% { opacity: .65; } }
-@container (max-width: 600px) { .superia-action-label { display: none; } }
-@container (max-width: 350px) {
-  .superia-header-top, .superia-header-bottom { gap: 4px; }
-  .superia-vault-state { max-width: 65px; font-size: 8px; }
-  .superia-identity { gap: 4px; }
-  .superia-bridge-header .superia-identity strong { font-size: 10px; }
-  .superia-wave-state { max-width: 52px; }
-}
-@media (prefers-reduced-motion: reduce) { .superia-bridge * { animation: none !important; transition: none !important; } }
-.superia-bridge[aria-busy='true'] .superia-terminal-telemetry { color: var(--terminal-amber); }
+/* SONIC LAB : atelier documentaire, sans exécution audio dans Electron. */
+.superia-sonic-lab { --sonic-line:#385764; --sonic-accent:#a5f6bb; background:#0b151a; color:#d2e4e5; padding:16px; overflow:auto; }
+.superia-sonic-lab h2,.superia-sonic-lab h3 { color:var(--sonic-accent); font-family:ui-monospace,monospace; letter-spacing:.06em; }
+.superia-sonic-lab .sonic-meta,.superia-sonic-lab .sonic-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.superia-sonic-lab .sonic-meta input { flex:1 1 100px; min-width:0; }
+.superia-sonic-lab .sonic-grid { display:grid; grid-template-columns: minmax(0,3fr) minmax(0,2fr); gap:12px; }
+.superia-sonic-lab .sonic-panel { min-width:0; border:1px solid var(--sonic-line); padding:12px; border-radius:6px; background:#101e26; display:flex; flex-direction:column; gap:10px; }
+.superia-sonic-lab textarea { width:100%; box-sizing:border-box; resize:vertical; min-height:180px; background:#081117; color:#a5f6bb; font:13px/1.6 ui-monospace,monospace; border:1px solid var(--sonic-line); }
+.superia-sonic-lab .sonic-grid>div:first-child textarea { min-height:360px; flex:1; }
+.superia-sonic-lab .sonic-grid>div:nth-child(2) textarea:first-of-type { min-height:95px; }
+.superia-sonic-lab button { white-space:normal; height:auto; min-height:32px; border:1px solid var(--sonic-line); }
+.superia-sonic-lab button:focus-visible,.superia-sonic-lab textarea:focus-visible { outline:2px solid var(--sonic-accent); }
+.superia-sonic-lab { container-type:inline-size; }
+@container (max-width:620px) { .superia-sonic-lab .sonic-grid { grid-template-columns:1fr; } }
