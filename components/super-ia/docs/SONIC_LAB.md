@@ -1,0 +1,9 @@
+# SONIC LAB — mémoire musicale Mother
+Statut : pilote documentaire, lecture Strudel isolée à intégrer et tester.
+Strudel AGPL-3.0 : respecter les obligations de licence avant redistribution ; moteur séparé du plugin Obsidian. Documentation officielle https://strudel.cc/technical-manual/project-start/ et https://strudel.cc/technical-manual/packages/.
+## Architecture
+COMPOSER réutilise un LLM local abliterated qualifié. Produit du Markdown dans Inbox via inbox_save, pas de code exécuté automatiquement. L'utilisateur valide et classe dans Références/Musique (périmètre RAG explicite). Un bloc ```strudel contient un pattern original. La note garde titre, BPM, tonalité, influences génériques, instruments, licence, version moteur, état de validation. Les samples binaires restent hors index texte. Ne pas exécuter le JavaScript de notes dans Obsidian/Electron ni via Node. Préécoute dans un navigateur externe dédié, profil isolé sans secrets, moteur Strudel local versionné, CSP restrictive, aucun CDN ou sample distant en exploitation. Aucun MIDI/OSC automatique : sélectionner périphérique et autoriser manuellement. Limiter volume, durée, charge CPU, bouton stop. Ne pas confondre copie de code et qualification musicale.
+## Déploiement futur
+Utiliser un REPL Strudel local construit depuis une version épinglée ; tester sans réseau dans le navigateur de test seulement, ne pas couper Internet du PC. Engineering-Studio est un candidat de réutilisation à auditer avant duplication. Les morceaux ne doivent pas dépendre de liens de partage distants. Pas de chargement automatique de samples inconnus.
+## Recette
+Créer une note originale via COMPOSER, relire le code, copier dans REPL externe local, jouer et arrêter, vérifier pas de flux externes, enregistrer le résultat de test dans la note. Retrouver le morceau via RAG par tempo, gamme et technique. Vérifier licence de chaque sample avant import. Ne pas déclarer une lecture réussie sans écoute.
