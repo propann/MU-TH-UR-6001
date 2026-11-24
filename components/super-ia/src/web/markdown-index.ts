@@ -97,7 +97,7 @@ export class MarkdownIndex {
       await walk(path,0);
     }
 
-    
+
     let changed=0,removed=0,unchanged=0;
     this.db.exec("BEGIN IMMEDIATE");
     try{
