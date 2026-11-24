@@ -1,0 +1,12 @@
+# SONIC LAB — atelier graphique assisté par IA
+Décision : SuperIA Bridge reste le point d'entrée Obsidian, Engineering-Studio reste le moteur musical. Pas de duplication du rack audio.
+## Réutilisation vérifiée
+Dépôt propann/Engineering-Studio, apps/studio-hub/src/pages/StrudelRack.tsx : transport, mixage, effets, MIDI, bibliothèque locale, oscilloscope. components/EditeurStrudel.tsx : CodeMirror officiel, autocomplétion, surlignage des événements, remplacement conservant undo. core/strudel/projets.ts, tempo.ts, sortieMidi.ts : gestion des projets, tempo, sorties. Licence AGPL-3.0-or-later. Auditer dépendances et banque distante avant mode local.
+## Interface cible
+Onglet Sonic Lab dans Obsidian : titre, BPM, tonalité, code éditable, demande IA, proposition séparée, appliquer explicitement, annuler, enregistrer en Markdown. Lecture dans navigateur externe dédié Engineering-Studio, pas de JS de note évalué dans Electron. Le rack graphique cible comporte piano roll réel issu des haps, grille rythmique, oscilloscope, mixeur, contrôles Play/Stop, MIDI opt-in. Ne pas fabriquer des événements graphiques supposés représenter un code arbitraire.
+## Contrat assistant
+Appel POST api/chat existant, provider ollama, modèle local choisi, vaultContext false, memoryContext false, requête contenant uniquement code musical et instruction explicite. Retour code proposé en texte ; aucune exécution automatique. L'assistant ne doit pas modifier les fichiers. Pour une garantie applicative, prévoir mode compose excluant tous les outils, en particulier web et écriture workspace. Publication via bouton explicite api/vault/draft, pas de chemin arbitraire. Conserver ancien code jusqu'à acceptation ; révision concurrente détectée. Limite code 12000 caractères.
+## Déploiement
+Engineering-Studio sur le poste de lecture, service localhost distinct, version épinglée ; pas de CDN ni samples distants dans le profil local. Les accès réseau de Windows et Pop!_OS restent inchangés. Ne pas passer de secret via URL. Transfert initial du code par presse-papiers avec geste utilisateur. Intégration directe future par canal authentifié et borné ; jamais d'évaluation sur réception.
+## Recette
+Demander une variation, comparer avant/après, rejeter puis accepter, sauvegarder deux versions distinctes, copier vers le rack, jouer/stopper, vérifier absence de flux externes dans le navigateur de test, vérifier l'indexation de la note approuvée. Tester indisponibilité IA, changement de code pendant demande, fermeture de vue. Aucun résultat audio validé à ce stade.
