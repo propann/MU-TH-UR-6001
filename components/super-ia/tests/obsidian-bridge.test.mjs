@@ -33,7 +33,7 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
   class Plugin {
     constructor() { this.app = { workspace: {getLeaf:newLeaf=>{assert.equal(newLeaf,true);return {openFile:async file=>opened.push(file.path)};}},vault:{getAbstractFileByPath:path=>path==='Serveur.md'?{path,extension:'md'}:null} }; }
     async loadData() { return saved; } async saveData(data) { writes.push(data); }
-    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else this.tradingFactory=make; }
+    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else if(type==='superia-trading-view')this.tradingFactory=make;else if(type==='superia-sonic-lab')this.sonicFactory=make; }
     addRibbonIcon() {} addCommand() {} addSettingTab(tab) {lastSettingTab=tab;}
   }
   class ItemView { constructor() { this.contentEl = new Element(); } }
