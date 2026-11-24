@@ -844,32 +844,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
-      if (url.pathname === "/api/chat/models" && request.method === "GET" && url.searchParams.get("provider") === "mistral") {
-        const apiKey = await getDecryptedApiKey("mistral", options.controlHome);
-        if (!apiKey) {
-          sendJson(response, 409, { models: [], error: "Clé Mistral absente. Ouvre Config Mistral et enregistre ta clé API." });
-          return;
-        }
-        try {
-          const payload = await jsonRequest("https://api.mistral.ai/v1/models", {
-            method: "GET",
-            headers: { authorization: `Bearer ${apiKey}` },
-          });
-          const entries = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
-          const models = [...new Map(entries
-            .filter((item: any) => item && item.archived !== true && item.capabilities?.completion_chat === true)
-            .map((item: any) => ({ name: String(item.id || "").trim() }))
-            .filter((item: { name: string }) => item.name && item.name.replace(/:latest$/, "") !== (process.env.SUPERIA_EMBED_MODEL || "embeddinggemma").replace(/:latest$/, ""))
-            .map((item: { name: string }) => [item.name, item])).values()];
-          if (!models.length) {
-            sendJson(response, 502, { models: [], error: "Mistral n’a retourné aucun modèle de conversation disponible pour cette clé." });
-            return;
-          }
-          sendJson(response, 200, { models });
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          sendJson(response, 502, { models: [], error: `Impossible de lire les modèles accessibles sur Mistral : ${detail}` });
-        }
+      if (url.pathname === "/api/chat/models" && request.method === "GET" && ![null, "ollama"].includes(url.searchParams.get("provider"))) {
+        sendJson(response, 403, { models: [], error: "Politique IA locale : fournisseur distant interdit." });
         return;
       }
 
@@ -903,7 +879,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           conversationId?: string;
           conversationRevision?: number;
         };
-        const provider = parsed.provider === "mistral" ? "mistral" : "ollama";
+        if (parsed.provider !== undefined && parsed.provider !== "ollama") {
+          sendJson(response,403,{error:"Politique IA locale : fournisseur distant interdit."}); return;
+        }
+        const provider = "ollama" as "ollama" | "mistral";
         const stream = url.searchParams.get("stream") === "1";
         const model = String(parsed.model || (provider === "mistral" ? "mistral-small-latest" : "qwen3:8b")).slice(0, 180);
         if (!/^[a-zA-Z0-9._:/-]+$/.test(model)) throw new Error("Nom de modèle invalide.");
@@ -964,82 +943,6 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           : normalizeChatTemperature(parsed.temperature);
         const requestedTokens = Number(parsed.maxTokens ?? 2_048);
         const maxTokens = Number.isFinite(requestedTokens) ? Math.max(128, Math.min(8_192, Math.floor(requestedTokens))) : 2_048;
-        if (provider === "mistral") {
-          const apiKey = await getDecryptedApiKey("mistral", options.controlHome);
-          if (!apiKey) {
-            sendJson(response, 409, { error: "Clé Mistral absente. Utilisez Configurer Mistral." });
-            return;
-          }
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 120_000);
-          let upstream: Response;
-          try {
-            upstream = await fetch("https://api.mistral.ai/v1/chat/completions", {
-              method: "POST",
-              headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}`, accept: stream ? "text/event-stream" : "application/json" },
-              body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}) }),
-              signal: controller.signal,
-            });
-          } catch (error) {
-            clearTimeout(timer);
-            throw error;
-          }
-          if (!upstream.ok) {
-            clearTimeout(timer);
-            const payload = await upstream.json().catch(() => ({}));
-            throw new Error(payload?.message || payload?.error?.message || payload?.error || `Mistral HTTP ${upstream.status}`);
-          }
-          if (stream) {
-            if (!upstream.body) { clearTimeout(timer); throw new Error("Flux Mistral vide."); }
-            beginChatStream(response);
-            writeChatEvent(response, { type: "sources", sources: sources.map(item => item.path) });
-            const reader = upstream.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
-            let usage: any = null;
-            const dispatch = (block: string) => {
-              for (const line of block.split(/\r?\n/)) {
-                if (!line.startsWith("data:")) continue;
-                const data = line.slice(5).trim();
-                if (!data || data === "[DONE]") continue;
-                let event: any;
-                try { event = JSON.parse(data); } catch { continue; }
-                const delta = mistralDeltaText(event?.choices?.[0]?.delta?.content);
-                if (delta) writeChatEvent(response, { type: "delta", text: delta });
-                if (event?.usage && typeof event.usage === "object") usage = event.usage;
-              }
-            };
-            try {
-              while (true) {
-                const part = await reader.read();
-                buffer += decoder.decode(part.value ?? new Uint8Array(), { stream: !part.done });
-                let boundary = buffer.search(/\r?\n\r?\n/);
-                while (boundary >= 0) {
-                  const match = /\r?\n\r?\n/.exec(buffer.slice(boundary));
-                  const delimiterLength = match?.[0].length ?? 2;
-                  dispatch(buffer.slice(0, boundary));
-                  buffer = buffer.slice(boundary + delimiterLength);
-                  boundary = buffer.search(/\r?\n\r?\n/);
-                }
-                if (part.done) break;
-              }
-              if (buffer.trim()) dispatch(buffer);
-              writeChatEvent(response, { type: "done", model, usage: usage ? { promptTokens: Number(usage.prompt_tokens || 0), completionTokens: Number(usage.completion_tokens || 0), totalTokens: Number(usage.total_tokens || 0) } : null });
-            } catch (error) {
-              writeChatEvent(response, { type: "error", error: error instanceof Error ? error.message : String(error) });
-            } finally {
-              clearTimeout(timer);
-              response.end();
-            }
-            return;
-          }
-          const payload = await upstream.json().catch(() => ({}));
-          clearTimeout(timer);
-          const message = String(payload?.choices?.[0]?.message?.content ?? "").trim();
-          if (!message) throw new Error("Mistral n'a renvoyé aucun texte.");
-          sendJson(response, 200, { provider, model, message, sources: sources.map(item => item.path), usage: payload?.usage ? { promptTokens: Number(payload.usage.prompt_tokens || 0), completionTokens: Number(payload.usage.completion_tokens || 0), totalTokens: Number(payload.usage.total_tokens || 0) } : null });
-          return;
-        }
         let payload: any = null;
         let toolTurns = 0;
         const toolEvents: Array<{ type: string; name: string; status: string; result: string }> = [];
@@ -1061,7 +964,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           if (clientAbort.signal.aborted) throw new Error("La requête a été annulée par le client.");
           if (remainingMs <= 0) throw new Error("Délai maximal de 3 minutes dépassé pendant la réponse du modèle local.");
           const upstream = await fetch("http://127.0.0.1:11434/api/chat", {
-            method: "POST",
+            method: "POST", redirect: "error",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ model, messages, stream, think: thinking, ...(toolTurns < 5 ? {tools: availableTools} : {}), options: ollamaOptions }),
             signal: AbortSignal.any([clientAbort.signal,AbortSignal.timeout(remainingMs)]),
