@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "preferAbliterated": true,
+    "allowAutomaticCloud": false,
+    "autoDownload": false,
+    "requireVerifiedDigest": true,
+    "requireHumanQualification": true
+  },
+  "models": [
+    {
+      "profile": "mother",
+      "standard": "Qwen3-8B",
+      "preferred": "mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
+      "format": "GGUF",
+      "quant": "Q4_K_M",
+      "node": "pop-os",
+      "source": "https://huggingface.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
+      "status": "candidate",
+      "installed": null,
+      "digest": null,
+      "licenseVerified": false,
+      "benchmark": null
+    },
+    {
+      "profile": "engineer",
+      "standard": "Qwen2.5-Coder-7B-Instruct",
+      "preferred": "bartowski/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF",
+      "format": "GGUF",
+      "quant": "Q4_K_M",
+      "node": "windows",
+      "source": "https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-abliterated-GGUF",
+      "status": "candidate",
+      "installed": null,
+      "digest": null,
+      "licenseVerified": false,
+      "benchmark": null
+    },
+    {
+      "profile": "eye",
+      "standard": "Qwen2.5-VL-7B-Instruct",
+      "preferred": "huihui-ai/Qwen2.5-VL-7B-Instruct-abliterated",
+      "format": "vision à qualifier",
+      "quant": null,
+      "node": "pop-os",
+      "source": "https://huggingface.co/huihui-ai/Qwen2.5-VL-7B-Instruct-abliterated",
+      "status": "candidate",
+      "installed": null,
+      "digest": null,
+      "licenseVerified": false,
+      "benchmark": null
+    },
+    {
+      "profile": "archivist",
+      "standard": "Qwen3-8B",
+      "preferred": "mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
+      "format": "GGUF",
+      "quant": "Q4_K_M",
+      "node": "pop-os",
+      "source": "https://huggingface.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF",
+      "status": "candidate",
+      "installed": null,
+      "digest": null,
+      "licenseVerified": false,
+      "benchmark": null
+    },
+    {
+      "profile": "light",
+      "standard": "Qwen3-4B",
+      "preferred": "tensorblock/huihui-ai_Huihui-Qwen3-4B-abliterated-v2-GGUF",
+      "format": "GGUF",
+      "quant": "Q4_K_M",
+      "node": "windows",
+      "source": "https://huggingface.co/tensorblock/huihui-ai_Huihui-Qwen3-4B-abliterated-v2-GGUF",
+      "status": "candidate",
+      "installed": null,
+      "digest": null,
+      "licenseVerified": false,
+      "benchmark": null
+    }
+  ],
+  "other": [
+    {
+      "profile": "artist",
+      "runtime": "ComfyUI",
+      "standard": "SDXL",
+      "abliteration": "not-applicable"
+    },
+    {
+      "profile": "memory",
+      "runtime": "Ollama",
+      "standard": "embeddinggemma",
+      "abliteration": "not-applicable"
+    },
+    {
+      "profile": "voice",
+      "runtime": "Piper",
+      "abliteration": "not-applicable"
+    }
+  ]
+}
