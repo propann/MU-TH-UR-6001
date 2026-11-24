@@ -41,7 +41,7 @@ export class MarkdownIndex {
   static async open(vault: string, database: string, scopes: string[]): Promise<MarkdownIndex> {
     const root=await realpath(vault);
     if (!(await lstat(root)).isDirectory() || !scopes.length) throw new Error("Coffre ou périmètre absent.");
-    if (scopes.some(p=>isAbsolute(p)||p.includes("\\")||p.split("/").some(x=>!x||x===".."||blocked(x)))) throw new Error("Périmètre invalide.");
+    if (scopes.some(p=>isAbsolute(p)||p.includes("\\")||p.includes(":")||p.split("/").some(x=>!x||x===".."||blocked(x)))) throw new Error("Périmètre invalide.");
     const target=resolve(database);
     if (target===root||inside(root,target)) throw new Error("Index hors coffre obligatoire.");
     await mkdir(dirname(target),{recursive:true,mode:0o700});
@@ -57,12 +57,14 @@ export class MarkdownIndex {
       const previous=db.prepare("SELECT value FROM rag_meta WHERE key='identity'").get() as {value:string}|undefined;
       if(previous && previous.value!==identity) throw new Error("Index lié à un autre périmètre ou schéma.");
       db.prepare("INSERT OR IGNORE INTO rag_meta VALUES ('identity',?)").run(identity);
-      return new MarkdownIndex(db,root,scopes);
+      return new MarkdownIndex(db,root,[...new Set(scopes)]);
     } catch(e){db.close();throw e;}
   }
   close(){this.db.close();}
   async refresh(){
     const files=new Map<string,{sha:string;chunks:Chunk[]}>();
+    const known = new Map((this.db.prepare("SELECT path,sha256 FROM rag_docs").all() as {path:string;sha256:string}[]).map(x=>[x.path,x.sha256]));
+    let totalBytes=0;
     let visited=0;
     const walk=async(path:string,depth:number):Promise<void>=>{
       if(depth>20||++visited>20000) throw new Error("Parcours incomplet : limite atteinte.");
@@ -82,7 +84,10 @@ export class MarkdownIndex {
         const bytes=await file.readFile();
         if(bytes.length>MAX_BYTES)throw new Error("Note trop volumineuse.");
         const source=relative(this.root,path).split(sep).join("/");
-        files.set(source,{sha:hash(bytes),chunks:splitMarkdown(bytes.toString("utf8"))});
+        totalBytes+=bytes.length;
+        if(totalBytes>64*1024*1024)throw new Error("Corpus trop volumineux pour ce pilote.");
+        const sha=hash(bytes);
+        files.set(source,{sha,chunks:known.get(source)===sha?[]:splitMarkdown(bytes.toString("utf8"))});
       }finally{await file.close();}
     };
     for(const scope of this.scopes){
@@ -92,7 +97,7 @@ export class MarkdownIndex {
       await walk(path,0);
     }
     const old=this.db.prepare("SELECT path,sha256 FROM rag_docs").all() as {path:string;sha256:string}[];
-    const known=new Map(old.map(x=>[x.path,x.sha256]));
+    
     let changed=0,removed=0,unchanged=0;
     this.db.exec("BEGIN IMMEDIATE");
     try{
