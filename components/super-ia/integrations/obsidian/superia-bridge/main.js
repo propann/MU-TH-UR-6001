@@ -42,6 +42,7 @@ function permittedChatModels(input) {
   return input.filter(model=>{
     if(!model || typeof model.name!=='string' || !/^[a-zA-Z0-9._:/-]{1,180}$/.test(model.name) || seen.has(model.name))return false;
     if(model.allowed===false || model.chatAllowed===false || model.forbidden===true)return false;
+    if(/(?:^|[-_:/])cloud(?:$|[-_:/])/i.test(model.name))return false;
     if(/(?:^|\/)(?:embeddinggemma|nomic-embed[^:]*|mxbai-embed[^:]*|snowflake-arctic-embed[^:]*|all-minilm|bge-m3)(?::|$)/i.test(model.name))return false;
     if(Array.isArray(model.capabilities) && model.capabilities.includes('embedding') && !model.capabilities.includes('completion'))return false;
     seen.add(model.name);return true;
@@ -73,7 +74,7 @@ class BackendConnection {
         const models=permittedChatModels(data.models);
         if(!models.length)throw new Error('Aucun modèle de conversation autorisé disponible.');
         const previous=this.plugin.settings.model;
-        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
+        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>/abliterat/i.test(model.name))?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
         this.models=models;this.notice=previous && previous!==chosen?'Modèle précédent indisponible · '+chosen+' sélectionné.':'';
         if(chosen!==previous){this.plugin.settings.model=chosen;try{await this.plugin.savePreferences();}catch{this.notice+=' Le modèle sélectionné ne sera pas mémorisé.';}}
         if(this.disposed || revision!==this.revision)return false;
