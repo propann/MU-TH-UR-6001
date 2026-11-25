@@ -1,5 +1,7 @@
 import '@strudel/repl';
 import './style.css';
+// Mode embed : ?embed=1 dans l'iframe du plugin Obsidian (layout compact via body.embed).
+if (new URLSearchParams(location.search).has('embed')) document.body.classList.add('embed');
 const DEFAULT='setcps(110/240)\n\nstack(\n  note("c2 ~ c2 eb2").s("triangle").gain(.25),\n  note("<c4 eb4 g4 bb4>*4").s("sine").gain(.15)\n)._punchcard({cycles:4,labels:1})';
 const root=document.querySelector('#editor'),status=document.querySelector('#status');
 const repl=document.createElement('strudel-editor');

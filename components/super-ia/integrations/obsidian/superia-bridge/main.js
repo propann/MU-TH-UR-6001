@@ -984,9 +984,15 @@ class SonicLabView extends ItemView {
     const open=transport.createEl('button',{text:'Ouvrir dans un onglet externe'});
     open.onclick=()=>{const url=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';this.contentEl.ownerDocument?.defaultView?.open?.(url,'_blank','noopener');this.status.setText('REPL local aussi ouvert dans un onglet externe.');};
     const playerWrap=root.createDiv({cls:'sonic-player'});
-    playerWrap.createEl('h3',{text:'LECTEUR STRUDEL (local, sandbox)'});
+    const playerHead=playerWrap.createDiv({cls:'sonic-player-head'});
+    playerHead.createEl('h3',{text:'LECTEUR STRUDEL (local, sandbox)'});
+    this.playerToggle=playerHead.createEl('button',{text:'Masquer le lecteur'});
+    this.playerToggle.onclick=()=>{
+      const collapsed=playerWrap.classList.toggle('collapsed');
+      this.playerToggle.text=collapsed?'Afficher le lecteur':'Masquer le lecteur';
+    };
     this.player=playerWrap.createEl('iframe',{cls:'sonic-repl-frame',attr:{title:'Lecteur Strudel local',sandbox:'allow-scripts',referrerpolicy:'no-referrer'}});
-    this.player.src=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';
+    this.player.src=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/?embed=1';
     this.status=root.createEl('p',{text:'Chargement des modèles…',attr:{role:'status','aria-live':'polite'}});
     try{
       const result=await this.plugin.api('api/chat/models');
@@ -1025,10 +1031,15 @@ class SonicLabView extends ItemView {
   }
   sendToPlayer(){
     if(this.closed)return;
-    const code=this.code.value;
+    let code=this.code.value;
     if(!code.trim()||code.length>12000){this.status.setText('Code vide ou trop long (12000 caractères max).');return;}
+    // Appliquer le BPM du panneau si le code ne définit pas déjà setcps.
+    const bpm=Number(this.bpm.value);
+    if(Number.isFinite(bpm)&&bpm>=20&&bpm<=300&&!/\bsetcps\s*\(/.test(code)){
+      code=`setcps(${bpm}/240)\n\n`+code;
+    }
     this.postToPlayer({type:'sonic:code',code});
-    this.status.setText('Code envoyé au lecteur · lecture manuelle uniquement (▶ Lecture).');
+    this.status.setText('Code envoyé au lecteur ('+(Number.isFinite(bpm)?bpm+' BPM':'')+') · lecture manuelle uniquement (▶ PLAY dans le lecteur).');
   }
   async copyCode(){
     try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}

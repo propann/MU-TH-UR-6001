@@ -166,5 +166,8 @@
 .superia-sonic-lab .sonic-snippets-label { font-size:12px; opacity:.8; }
 .superia-sonic-lab .sonic-transport { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
 .superia-sonic-lab .sonic-player { margin-top:10px; }
+.superia-sonic-lab .sonic-player-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .superia-sonic-lab .sonic-player h3 { margin:6px 0; font-size:13px; }
-.superia-sonic-lab .sonic-repl-frame { width:100%; height:420px; border:1px solid var(--sonic-accent); border-radius:6px; background:#0b0f0d; }
+.superia-sonic-lab .sonic-player-head button { min-height:26px; font-size:11px; padding:2px 10px; }
+.superia-sonic-lab .sonic-player.collapsed .sonic-repl-frame { display:none; }
+.superia-sonic-lab .sonic-repl-frame { width:100%; height:480px; border:1px solid var(--sonic-accent); border-radius:6px; background:#0b0f0d; }

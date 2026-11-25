@@ -1,1 +1,11 @@
 :root{color-scheme:dark;--bg:#090d0b;--panel:#101912;--green:#a7e88b;--dim:#718d69;--amber:#e2b56e;--line:#304b35}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--green);font:14px/1.5 ui-monospace,Consolas,monospace}header{display:flex;align-items:center;gap:16px;padding:18px;border-bottom:1px solid var(--line);background:var(--panel)}header strong{display:block;font-size:20px;letter-spacing:.12em}header small{display:block;color:var(--dim);font-size:10px;letter-spacing:.08em}.indicator{margin-left:auto;color:var(--green);font-size:11px}main{max-width:1500px;margin:auto;padding:16px}.toolbar,.visuals{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.visuals{padding:10px;border:1px solid var(--line);background:var(--panel)}.visuals span{color:var(--amber);font-size:11px}button{background:#142219;border:1px solid var(--line);color:var(--green);padding:9px 12px;border-radius:2px;cursor:pointer;font:inherit;font-size:12px}button:hover{background:#22382a}button:focus-visible{outline:2px solid var(--amber)}#stop,#reset{color:var(--amber)}#status{color:var(--dim);font-size:12px;overflow-wrap:anywhere}#editor{min-height:55vh;border:1px solid var(--line);overflow:hidden;background:var(--panel)}aside{color:var(--dim);padding:15px 0;font-size:11px}strudel-editor{display:block;min-height:55vh}@media(max-width:600px){header{flex-wrap:wrap}.indicator{margin-left:0}main{padding:8px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Mode embed (iframe dans Obsidian) : layout compact, sans aside, header réduit */
+body.embed header{padding:6px 10px;gap:10px}
+body.embed header strong{font-size:14px}
+body.embed header small{font-size:9px}
+body.embed .indicator{font-size:10px}
+body.embed main{padding:8px;max-width:none}
+body.embed .toolbar,.embed .visuals{margin-bottom:6px}
+body.embed #editor,body.embed strudel-editor{min-height:300px;height:300px}
+body.embed aside{display:none}
+body.embed .visuals{padding:6px}
