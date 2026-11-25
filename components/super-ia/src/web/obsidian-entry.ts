@@ -13,7 +13,7 @@ const SONIC_TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
   ".map": "application/json; charset=utf-8",
 };
-const SONIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+const SONIC_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' app://obsidian.md capacitor://localhost";
 
 async function serveSonic(pathname: string, method: string, response: any): Promise<boolean> {
   if (!pathname.startsWith("/ia/sonic/")) return false;

@@ -127,13 +127,14 @@ test("emergency stop blocks real agents, pipelines and manual runs before projec
   await withHome(async () => {
     await engageEmergencyStop("budget");
 
+    // Politique IA locale : les exécutions distantes sont bloquées avant même l'arrêt d'urgence.
     await assert.rejects(
       () => executeCodexTask("/definitely/missing", "TASK-STOP", {}),
-      /Arrêt d'urgence engagé \(budget\)/,
+      /exécution distante interdite|Arrêt d'urgence engagé \(budget\)/,
     );
     await assert.rejects(
       () => executeVibeTask("/definitely/missing", "TASK-STOP", { maxPriceUsd: 0.25 }),
-      /Arrêt d'urgence engagé \(budget\)/,
+      /exécution distante interdite|Arrêt d'urgence engagé \(budget\)/,
     );
     await assert.rejects(
       () => handlePipelineCommand("pipeline", [

@@ -37,7 +37,7 @@ exit 97
   await chmod(path, 0o755);
 }
 
-test("Codex build is failed when it modifies a file outside allowed paths", async () => {
+test("Codex build is refused by the local-only policy before any launch", async () => {
   const parent = await mkdtemp(join(tmpdir(), "superia-agent-change-guard-"));
   const root = join(parent, "repo");
   const home = join(parent, "home");
@@ -57,16 +57,7 @@ test("Codex build is failed when it modifies a file outside allowed paths", asyn
 
   const fakeCodex = join(bin, "codex");
   await writeFile(fakeCodex, `#!/bin/sh
-output=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = "--output-last-message" ]; then shift; output="$1"; fi
-  shift
-done
-cat >/dev/null
-printf '%s\n' 'export const value = 2;' > src/app.ts
-printf '%s\n' '# Modified outside scope' > README.md
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message"}}'
-printf '%s\n' '# Build completed' > "$output"
+exit 97
 `);
   await chmod(fakeCodex, 0o755);
   await writeFakeGitleaks(join(bin, "gitleaks"));
@@ -80,23 +71,14 @@ printf '%s\n' '# Build completed' > "$output"
     const scoped = await updateTask(root, created.id, { allowedPaths: ["src/**"] });
     await createWorktree(scoped);
 
-    const result = await executeCodexTask(root, scoped.id, { mode: "build", timeoutMs: 10_000 });
-    assert.ok("process" in result);
-    assert.equal(result.process.status, "failed");
-    assert.equal(result.changeGuard.passed, false);
-    assert.deepEqual(result.changeGuard.changedFiles, ["README.md", "src/app.ts"]);
-    assert.deepEqual(result.changeGuard.outOfScopeFiles, ["README.md"]);
-    assert.match(await readFile(result.changeGuard.diffPath, "utf8"), /Modified outside scope/);
-    const stored = JSON.parse(await readFile(join(result.context.directory, "AGENT_RESULT.json"), "utf8"));
-    assert.equal(stored.status, "failed");
-    assert.deepEqual(stored.changeGuard.outOfScopeFiles, ["README.md"]);
-
-    const control = await openControlPlane();
-    try {
-      assert.equal(control.getRun(result.process.runId).status, "failed");
-    } finally {
-      control.close();
-    }
+    // Politique IA locale : aucune exécution distante, même en sandbox.
+    await assert.rejects(
+      () => executeCodexTask(root, scoped.id, { mode: "build", timeoutMs: 10_000 }),
+      /exécution distante interdite/,
+    );
+    // Le dry-run reste autorisé et ne lance pas Codex.
+    const preview = await executeCodexTask(root, scoped.id, { mode: "build", dryRun: true });
+    assert.ok(!("process" in preview));
   } finally {
     process.env.PATH = oldPath;
     if (oldHome === undefined) delete process.env.SUPERIA_HOME;

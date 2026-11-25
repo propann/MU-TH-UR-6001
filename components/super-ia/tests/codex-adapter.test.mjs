@@ -46,7 +46,7 @@ exit 97
   await chmod(path, 0o755);
 }
 
-test("Codex requires clean Gitleaks and an active Bubblewrap policy before launch", async () => {
+test("Codex launch is refused by the local-only policy; dry-run preview still works", async () => {
   const parent = await mkdtemp(join(tmpdir(), "superia-codex-"));
   const root = join(parent, "repo");
   const home = join(parent, "home");
@@ -91,39 +91,23 @@ printf '%s\n' '# Fake Codex completed' > "$output"
     const scan = await scanRepository(root);
     const task = await createTask(scan, "Analyser le dépôt sans modifier les fichiers");
 
-    const result = await executeCodexTask(root, task.id, { mode: "plan", timeoutMs: 10_000 });
-    assert.ok("process" in result);
-    assert.equal(result.process.status, "completed");
-    assert.equal(result.securityPreflight.status, "passed");
-    assert.equal(result.sandboxPreflight.status, "active");
-    assert.equal(result.sandboxPreflight.workspaceAccess, "read-only");
-    assert.equal(result.process.sandbox?.engine, "bubblewrap");
-    assert.equal(result.process.sandbox?.ephemeralHome, true);
-    assert.equal(result.securityPreflight.findings, 0);
-    assert.ok(result.securityPreflight.reportPath);
-    assert.equal(result.parsedEvents, 1);
-    assert.equal(result.invalidEventLines, 0);
-    assert.ok(result.args.includes("read-only"));
-    assert.ok(!result.args.includes("--dangerously-bypass-approvals-and-sandbox"));
-    assert.match(await readFile(result.lastMessagePath, "utf8"), /Fake Codex completed/);
-    assert.equal(JSON.parse(await readFile(result.normalizedEventsPath, "utf8"))[0].thread_id, "fake-thread");
-    assert.equal((await readFile(marker, "utf8")).trim().split(/\r?\n/).length, 1);
-
-    const bwrap = await readFile(bwrapArguments, "utf8");
-    assert.match(bwrap, /--new-session/);
-    assert.match(bwrap, /--disable-userns/);
-    assert.match(bwrap, /--clearenv/);
-    assert.match(bwrap, /--ro-bind/);
-    assert.match(bwrap, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.doesNotMatch(bwrap, /--unshare-net/);
-
-    await writeFakeGitleaks(fakeGitleaks, [{ RuleID: "test-secret", File: "README.md" }], 1);
-    const blockedTask = await createTask(scan, "Ce run doit être bloqué avant Codex");
+    // Politique IA locale : aucun lancement réel de Codex, même sandboxé.
     await assert.rejects(
-      () => executeCodexTask(root, blockedTask.id, { mode: "plan", timeoutMs: 10_000 }),
-      /Préflight de sécurité refusé/,
+      () => executeCodexTask(root, task.id, { mode: "plan", timeoutMs: 10_000 }),
+      /exécution distante interdite/,
     );
-    assert.equal((await readFile(marker, "utf8")).trim().split(/\r?\n/).length, 1);
+    await assert.rejects(
+      () => executeCodexTask(root, task.id, { mode: "build", timeoutMs: 10_000 }),
+      /exécution distante interdite/,
+    );
+    assert.equal(await readFile(marker, "utf8").catch(() => ""), "");
+
+    // Le dry-run reste autorisé : preview retourné sans lancer Codex.
+    const preview = await executeCodexTask(root, task.id, { mode: "plan", dryRun: true });
+    assert.ok(!("process" in preview));
+    assert.ok(preview.command);
+    assert.ok(preview.args.includes("read-only"));
+    assert.ok(!preview.args.includes("--dangerously-bypass-approvals-and-sandbox"));
 
     await assert.rejects(
       () => executeCodexTask(root, task.id, { mode: "build", dryRun: true }),

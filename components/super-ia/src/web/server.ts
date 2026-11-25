@@ -979,19 +979,28 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         };
         const inferenceDeadline = Date.now() + LOCAL_CHAT_TIMEOUT_MS;
         let streamedRound = false;
+        let toolsUnsupported = false;
         while (true) {
           const remainingMs = inferenceDeadline - Date.now();
           if (clientAbort.signal.aborted) throw new Error("La requête a été annulée par le client.");
           if (remainingMs <= 0) throw new Error("Délai maximal de 3 minutes dépassé pendant la réponse du modèle local.");
+          const sendTools = toolTurns < 5 && availableTools.length > 0 && !toolsUnsupported;
           const upstream = await fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat", {
             method: "POST", redirect: "error",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ model, messages, stream, think: thinking, ...(toolTurns < 5 && availableTools.length ? {tools: availableTools} : {}), options: ollamaOptions }),
+            body: JSON.stringify({ model, messages, stream, think: thinking, ...(sendTools ? {tools: availableTools} : {}), options: ollamaOptions }),
             signal: AbortSignal.any([clientAbort.signal,AbortSignal.timeout(remainingMs)]),
           });
           if (!upstream.ok) {
             payload = await upstream.json().catch(() => ({}));
             const error = payload?.error || `Ollama HTTP ${upstream.status}`;
+            // Certains modèles locaux (abliterated, petits quantisés) ne supportent pas les tools :
+            // on relance la même requête sans le champ tools au lieu d'échouer.
+            if (sendTools && /does not support tools/i.test(String(error))) {
+              toolsUnsupported = true;
+              if (stream) writeChatEvent(response, { type: "warning", message: "Ce modèle local ne supporte pas les outils : réponse sans outils." });
+              continue;
+            }
             if (stream) {
               writeChatEvent(response, { type: "error", error });
               writeChatEvent(response, { type: "done", model, usage: null });

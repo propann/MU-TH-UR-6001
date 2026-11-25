@@ -968,8 +968,18 @@ class SonicLabView extends ItemView {
       if(dir&&this.app.vault?.adapter?.read){const raw=await this.app.vault.adapter.read(dir+'/sonic-snippets.json');const custom=JSON.parse(raw);if(Array.isArray(custom)&&custom.every(s=>s&&typeof s.label==='string'&&typeof s.code==='string'))this.snippets(custom);}
     }catch{/* garder les bases embarquées */}
     const transport=root.createDiv({cls:'sonic-transport'});
-    const open=transport.createEl('button',{text:'Ouvrir le REPL local (Lecture/Stop manuels)'});
-    open.onclick=()=>{const url=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';this.contentEl.ownerDocument?.defaultView?.open?.(url,'_blank','noopener');this.status.setText('REPL local ouvert : colle le code puis ▶ Lecture, ■ Stop. Aucune lecture automatique.');};
+    const send=transport.createEl('button',{text:'Envoyer le code au lecteur'});
+    send.onclick=()=>this.sendToPlayer();
+    const play=transport.createEl('button',{text:'▶ Lecture'});
+    play.onclick=()=>{this.postToPlayer({type:'sonic:play'});this.status.setText('Lecture lancée manuellement.');};
+    const stop=transport.createEl('button',{text:'■ Stop'});
+    stop.onclick=()=>{this.postToPlayer({type:'sonic:stop'});this.status.setText('Lecture arrêtée.');};
+    const open=transport.createEl('button',{text:'Ouvrir dans un onglet externe'});
+    open.onclick=()=>{const url=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';this.contentEl.ownerDocument?.defaultView?.open?.(url,'_blank','noopener');this.status.setText('REPL local aussi ouvert dans un onglet externe.');};
+    const playerWrap=root.createDiv({cls:'sonic-player'});
+    playerWrap.createEl('h3',{text:'LECTEUR STRUDEL (local, sandbox)'});
+    this.player=playerWrap.createEl('iframe',{cls:'sonic-repl-frame',attr:{title:'Lecteur Strudel local',sandbox:'allow-scripts',referrerpolicy:'no-referrer'}});
+    this.player.src=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';
     this.status=root.createEl('p',{text:'Chargement des modèles…',attr:{role:'status','aria-live':'polite'}});
     try{
       const result=await this.plugin.api('api/chat/models');
@@ -997,6 +1007,19 @@ class SonicLabView extends ItemView {
     area.value=area.value.slice(0,start)+code+area.value.slice(end);
     area.selectionStart=area.selectionEnd=start+code.length;
     this.revision++;area.dispatchEvent(new Event('input'));this.status.setText('Base insérée au curseur · non jouée.');
+  }
+  postToPlayer(data){
+    if(this.closed)return;
+    const win=this.player?.contentWindow;
+    if(!win){this.status.setText('Lecteur non disponible.');return;}
+    win.postMessage(data,'*');
+  }
+  sendToPlayer(){
+    if(this.closed)return;
+    const code=this.code.value;
+    if(!code.trim()||code.length>12000){this.status.setText('Code vide ou trop long (12000 caractères max).');return;}
+    this.postToPlayer({type:'sonic:code',code});
+    this.status.setText('Code envoyé au lecteur · lecture manuelle uniquement (▶ Lecture).');
   }
   async copyCode(){
     try{await accessClipboard('write',this.code.value,this.contentEl.ownerDocument?.defaultView);if(!this.closed)this.status.setText('Code copié. Colle-le dans SONIC REPL local et relis-le avant lecture.');}
@@ -1053,7 +1076,7 @@ class SonicLabView extends ItemView {
     }catch(e){if(!this.closed)this.status.setText(e.message);}
     finally{this.saving=false;}
   }
-  onClose(){this.closed=true;this.pending?.destroy(new Error('Sonic Lab fermé.'));this.plugin.sonicViews.delete(this);}
+  onClose(){this.closed=true;this.pending?.destroy(new Error('Sonic Lab fermé.'));if(this.player){this.postToPlayer({type:'sonic:stop'});this.player.src='about:blank';}this.plugin.sonicViews.delete(this);}
 }
 
 class SuperIABridge extends Plugin {

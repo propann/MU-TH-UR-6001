@@ -205,7 +205,7 @@ test("remote listening is refused unless explicitly enabled",async()=>{
   await assert.rejects(()=>startWebServer({host:'0.0.0.0',port:0}),/refuse toute écoute hors boucle locale/);
 });
 
-test("Mistral never receives requested Obsidian vault context", async () => {
+test("Mistral (fournisseur distant) is refused and never receives Obsidian vault context", async () => {
   const env = await fixture();
   const inbox = join(env.vault, "Inbox");
   await saveEncryptedApiKey("mistral", "test-key-never-sent", { root: env.home });
@@ -217,11 +217,10 @@ test("Mistral never receives requested Obsidian vault context", async () => {
     readiness: async (root) => readiness(root),
   });
   const originalFetch = globalThis.fetch;
-  let upstreamBody;
+  let upstreamCalled = false;
   try {
-    globalThis.fetch = async (input, init) => {
-      assert.equal(String(input), "https://api.mistral.ai/v1/chat/completions");
-      upstreamBody = JSON.parse(String(init?.body));
+    globalThis.fetch = async () => {
+      upstreamCalled = true;
       return new Response(JSON.stringify({
         choices: [{ message: { content: "Réponse distante." } }],
         usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
@@ -237,10 +236,10 @@ test("Mistral never receives requested Obsidian vault context", async () => {
         messages: [{ role: "user", content: "Ollama Obsidian" }],
       }),
     });
-    assert.equal(response.status, 200);
-    assert.ok(upstreamBody);
-    assert.doesNotMatch(JSON.stringify(upstreamBody.messages), /Référence locale|Obsidian travaillent ensemble/);
-    assert.equal(upstreamBody.messages.some((message) => message.role === "system"), false);
+    assert.equal(response.status, 403);
+    const body = await response.json();
+    assert.match(body.error, /fournisseur distant interdit/);
+    assert.equal(upstreamCalled, false);
   } finally {
     globalThis.fetch = originalFetch;
     await server.close();

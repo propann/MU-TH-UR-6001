@@ -87,7 +87,15 @@ test('panneau Obsidian natif : modèle, chat local, sources et brouillon dans In
   assert.deepEqual(JSON.parse(draftRequest.body).sources, ['Serveur.md']);
   assert.equal(JSON.parse(draftRequest.body).title,'Résumé du serveur');
   assert.match(view.status.text, /Inbox\/Note.md/);
-  assert.doesNotMatch(source, /createEl\(['"]iframe/);
+  // Règle de sécurité : une iframe n'est autorisée que pour le lecteur Strudel local,
+  // sandbox strict (allow-scripts uniquement, jamais allow-same-origin ni allow-popups).
+  const iframeCalls = source.matchAll(/createEl\(['"]iframe['"][^)]*\)/gs);
+  for (const match of iframeCalls) {
+    const snippet = match[0];
+    assert.match(snippet, /sandbox\s*:\s*['"][^'"]*allow-scripts/, 'iframe sandbox avec allow-scripts requis');
+    assert.doesNotMatch(snippet, /allow-same-origin|allow-popups|allow-forms/, 'iframe sandbox interdit : allow-same-origin, allow-popups, allow-forms');
+    assert.match(snippet, /sonic-repl-frame/, 'seule l’iframe du lecteur Sonic Lab est autorisée');
+  }
 });
 
 test('migration du port obsolète et message visible en cas de refus HTTP', async () => {
