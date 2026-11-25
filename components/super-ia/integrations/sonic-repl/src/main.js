@@ -9,12 +9,13 @@ const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0')
 const read=()=>{const c=repl.editor?.code;if(typeof c!=='string')throw Error('Éditeur indisponible');return c;};
 const stop=()=>repl.editor?.stop();
 const history=[];
-function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');stop();repl.editor.setCode(code);history.push(before);if(history.length>30)history.shift();}
+function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');repl.editor.setCode(code);history.push({before,after:code});if(history.length>30)history.shift();}
 function status(s){$('status').textContent=s;}
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 $('play').onclick=action(async()=>{await repl.editor.evaluate();status('Évaluation demandée');});
+$('update').onclick=$('play').onclick;
 $('stop').onclick=action(()=>{stop();status('Arrêt demandé');});
-$('undo').onclick=action(()=>{if(history.length){stop();repl.editor.setCode(history.pop());status('Insertion annulée');}});
+$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');repl.editor.setCode(last.before);history.pop();status('Insertion annulée · Update pour jouer');}});
 let category='Boucles';
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
@@ -36,10 +37,15 @@ function render(){
  }
 }
 search.oninput=render;render();
-const send=(type,fields={})=>parent.postMessage({channel:'sonic-v1',type,...fields},'*');
-window.addEventListener('message',e=>{if(e.source!==parent||!e.data||e.data.channel!=='sonic-v1')return;const m=e.data;try{
- if(m.type==='snapshot'&&['compose','save'].includes(m.purpose))send('snapshot',{purpose:m.purpose,code:read()});
- if(m.type==='replace'){replace(m.code,m.expected);send('result',{ok:true,message:'Proposition appliquée · lecture manuelle'});}
-}catch(error){send('result',{ok:false,message:error.message});}});
+const send=(type,fields={})=>parent.postMessage({channel:'sonic-v2',type,...fields},'*');
+window.addEventListener('message',e=>{
+ if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
+ const m=e.data;if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
+ try{
+  if(m.type==='snapshot'&&['compose','save'].includes(m.purpose))send('result',{id:m.id,ok:true,code:read()});
+  else if(m.type==='replace'&&typeof m.expected==='string'){replace(m.code,m.expected);send('result',{id:m.id,ok:true});}
+  else throw Error('Commande inconnue');
+ }catch(error){send('result',{id:m.id,ok:false,message:String(error.message).slice(0,300)});}
+});
 let attempts=0;const timer=setInterval(()=>{if(repl.editor&&typeof repl.editor.evaluate==='function'&&typeof repl.editor.setCode==='function'){clearInterval(timer);status('Moteur prêt');send('ready');}else if(++attempts>=100){clearInterval(timer);status('Échec initialisation Strudel');}},100);
 window.addEventListener('pagehide',()=>{clearInterval(timer);try{stop();}catch{}});

@@ -1002,7 +1002,7 @@ class SonicLabView extends ItemView {
 }
 
 class IntegratedSonicView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.requests=new Map();this.serial=0;this.ready=false;}
   getViewType(){return SONIC_VIEW_TYPE;}
   getDisplayText(){return 'Sonic Lab';}
   getIcon(){return 'audio-lines';}
@@ -1023,12 +1023,13 @@ class IntegratedSonicView extends ItemView {
     this.ask.onclick=()=>void this.propose();
     this.proposal=side.createEl('textarea',{attr:{readonly:'true','aria-label':'Code proposé'}});
     this.apply=side.createEl('button',{text:'Appliquer au morceau'});this.apply.disabled=true;
-    this.apply.onclick=()=>this.send('replace',{code:this.proposal.value,expected:this.proposalBase});
+    this.apply.onclick=()=>this.perform('replace',{code:this.proposal.value,expected:this.proposalBase},()=>{this.proposalBase=undefined;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
     this.save=side.createEl('button',{text:'Sauvegarder le morceau'});this.save.disabled=true;
-    this.save.onclick=()=>{this.savingRequested=true;this.send('snapshot',{purpose:'save'});};
+    this.save.onclick=()=>this.perform('snapshot',{purpose:'save'},m=>this.saveCode(m.code));
     this.win=root.ownerDocument.defaultView;
-    this.listener=e=>{if(e.source!==this.frame.contentWindow||e.origin!=='null'||!e.data||e.data.channel!=='sonic-v1')return;void this.receive(e.data);};
+    this.listener=e=>{if(e.source!==this.frame.contentWindow||e.origin!=='null'||!e.data||e.data.channel!=='sonic-v2')return;void this.receive(e.data);};
     this.win.addEventListener('message',this.listener);
+    this.readyTimer=setTimeout(()=>{if(!this.closed&&!this.ready)this.status.setText('Moteur non initialisé : vérifier le bundle et rouvrir la vue.');},15000);
     try{
       const file=this.app.vault.configDir+'/plugins/superia-bridge/sonic-engine.html';
       const html=await this.app.vault.adapter.read(file);
@@ -1039,27 +1040,45 @@ class IntegratedSonicView extends ItemView {
       const result=await this.plugin.api('api/chat/models');
       if(this.closed)return;
       for(const m of permittedChatModels(result.models))this.model.createEl('option',{value:m.name,text:m.name});
-      this.ask.disabled=!this.model.value||!this.ready;
+      this.refreshControls();
     }catch(e){if(!this.closed)this.status.setText('IA locale indisponible : '+e.message);}
   }
-  send(type,fields={}){if(!this.closed&&this.ready)this.frame.contentWindow.postMessage({channel:'sonic-v1',type,...fields},'*');}
+  refreshControls(){
+    this.ask.disabled=!this.ready||!this.model.value||!!this.busy||this.requests.size>0;
+    this.save.disabled=!this.ready||!!this.saving||this.requests.size>0;
+    this.apply.disabled=!this.ready||!this.proposalBase||!this.proposal.value.trim()||this.requests.size>0;
+  }
+  perform(type,fields,done){
+    if(this.closed||!this.ready||this.requests.size)return;
+    const id=String(++this.serial);
+    const timer=setTimeout(()=>{this.requests.delete(id);if(!this.closed){this.status.setText('Délai moteur dépassé. Réessayer ou rouvrir Sonic Lab.');this.refreshControls();}},5000);
+    this.requests.set(id,{type,done,timer});this.refreshControls();
+    try{this.frame.contentWindow.postMessage({channel:'sonic-v2',type,id,...fields},'*');}
+    catch(e){clearTimeout(timer);this.requests.delete(id);this.status.setText(e.message);this.refreshControls();}
+  }
   async receive(m){
     if(this.closed)return;
-    if(m.type==='ready'){this.ready=true;this.save.disabled=false;this.ask.disabled=!this.model.value;this.status.setText('Strudel chargé · lecture manuelle');return;}
-    if(m.type==='result'){this.status.setText(String(m.message||'').slice(0,300));if(m.ok)this.apply.disabled=true;return;}
-    if(m.type!=='snapshot'||typeof m.code!=='string'||m.code.length>12000||m.code.includes('\0'))return;
-    if(m.purpose==='compose'&&this.awaiting){this.awaiting=false;await this.compose(m.code);}
-    if(m.purpose==='save'&&this.savingRequested){this.savingRequested=false;await this.saveCode(m.code);}
+    if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();return;}
+    if(typeof m.id!=='string')return;
+    const request=this.requests.get(m.id);if(!request)return;
+    if(m.type!=='result'||typeof m.ok!=='boolean')return;
+    clearTimeout(request.timer);this.requests.delete(m.id);
+    try{
+      if(!m.ok)throw Error(typeof m.message==='string'?m.message.slice(0,300):'Erreur moteur');
+      if(request.type==='snapshot'&&(typeof m.code!=='string'||m.code.length>12000||m.code.includes('\0')))throw Error('Snapshot invalide');
+      await request.done(m);
+    }catch(e){if(!this.closed)this.status.setText(e.message);}
+    finally{if(!this.closed)this.refreshControls();}
   }
   async propose(){
-    if(this.busy||this.awaiting||!this.ready||!this.model.value)return;
+    if(this.busy||!this.ready||!this.model.value)return;
     const instruction=this.prompt.value.trim();if(!instruction||instruction.length>1500)return;
-    this.instruction=instruction;this.awaiting=true;this.send('snapshot',{purpose:'compose'});
+    this.instruction=instruction;this.perform('snapshot',{purpose:'compose'},m=>this.compose(m.code));
   }
   async compose(code){
     if(this.busy||this.closed)return;
     if(code.length>5500){this.status.setText('Morceau trop long pour le Composer actuel (5500 caractères).');return;}
-    this.busy=true;this.ask.disabled=true;this.apply.disabled=true;this.proposal.value='';
+    this.busy=true;this.ask.disabled=true;this.apply.disabled=true;this.proposal.value='';this.proposalBase=undefined;
     const instruction=this.instruction;
     this.log.createEl('p',{text:'TOI : '+instruction});
     try{
@@ -1069,9 +1088,9 @@ class IntegratedSonicView extends ItemView {
       const proposed=String(result.message||'').trim().replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
       if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60'))throw Error('Proposition invalide.');
       this.proposal.value=proposed;this.proposalBase=code;this.apply.disabled=false;
-      this.history.push({instruction});this.log.createEl('p',{text:'MOTHER : proposition prête. Relire avant application.'});
+      this.history.push({instruction});if(this.history.length>20)this.history.shift();this.log.createEl('p',{text:'MOTHER : proposition prête. Relire avant application.'});
     }catch(e){if(!this.closed)this.status.setText(e.message);}
-    finally{this.pending=null;this.busy=false;if(!this.closed)this.ask.disabled=false;}
+    finally{this.pending=null;this.busy=false;if(!this.closed)this.refreshControls();}
   }
   async saveCode(code){
     if(this.closed||this.saving||!code.trim()||code.includes('\x60\x60\x60'))return;
@@ -1082,7 +1101,7 @@ class IntegratedSonicView extends ItemView {
     }catch(e){if(!this.closed)this.status.setText(e.message);}
     finally{this.saving=false;}
   }
-  onClose(){this.closed=true;this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
+  onClose(){this.closed=true;this.ready=false;clearTimeout(this.readyTimer);for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
 }
 
 class SuperIABridge extends Plugin {
