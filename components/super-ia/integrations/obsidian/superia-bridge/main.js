@@ -1002,7 +1002,7 @@ class SonicLabView extends ItemView {
 }
 
 class IntegratedSonicView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.requests=new Map();this.serial=0;this.ready=false;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.chatHistory=[];this.lastSnapshot=null;this.generation=0;this.requests=new Map();this.serial=0;this.ready=false;}
   getViewType(){return SONIC_VIEW_TYPE;}
   getDisplayText(){return 'Sonic Lab';}
   getIcon(){return 'audio-lines';}
@@ -1016,16 +1016,32 @@ class IntegratedSonicView extends ItemView {
     this.frame=grid.createEl('iframe',{attr:{title:'Strudel isolé',sandbox:'allow-scripts',allow:'autoplay',referrerpolicy:'no-referrer'}});
     const side=grid.createDiv({cls:'sonic-integrated-chat'});
     side.createEl('h3',{text:'MOTHER / COMPOSER'});
+    this.title=side.createEl('input',{attr:{placeholder:'Titre du morceau','aria-label':'Titre'}});this.title.value='Nostromo Signal';
+    this.key=side.createEl('input',{attr:{placeholder:'Tonalité (facultatif)','aria-label':'Tonalité'}});
+    this.mode=side.createEl('select',{attr:{'aria-label':'Mode musical'}});
+    this.mode.createEl('option',{value:'music-chat',text:'Discussion musicale'});
+    this.mode.createEl('option',{value:'compose',text:'Modifier le morceau'});
+    this.mode.value='music-chat';
     this.model=side.createEl('select',{attr:{'aria-label':'Modèle local'}});
     this.log=side.createDiv({cls:'sonic-chat-log'});
     this.prompt=side.createEl('textarea',{attr:{placeholder:'Une idée musicale…', 'aria-label':'Message musical'}});
-    this.ask=side.createEl('button',{text:'Proposer une modification'});this.ask.disabled=true;
+    this.ask=side.createEl('button',{text:'Envoyer à Mother'});this.ask.disabled=true;
     this.ask.onclick=()=>void this.propose();
+    this.cancel=side.createEl('button',{text:'Annuler la réponse'});this.cancel.disabled=true;
+    this.cancel.onclick=()=>{this.generation++;this.pending?.destroy(new Error('Demande annulée'));this.pending=null;this.busy=false;this.status.setText('Demande annulée');this.refreshControls();};
+    this.diff=side.createEl('pre',{cls:'sonic-diff',attr:{'aria-label':'Aperçu des modifications'}});
     this.proposal=side.createEl('textarea',{attr:{readonly:'true','aria-label':'Code proposé'}});
     this.apply=side.createEl('button',{text:'Appliquer au morceau'});this.apply.disabled=true;
     this.apply.onclick=()=>this.perform('replace',{code:this.proposal.value,expected:this.proposalBase},()=>{this.proposalBase=undefined;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
     this.save=side.createEl('button',{text:'Sauvegarder le morceau'});this.save.disabled=true;
     this.save.onclick=()=>this.perform('snapshot',{purpose:'save'},m=>this.saveCode(m.code));
+    this.export=side.createEl('button',{text:'Exporter le code (copier)'});this.export.disabled=true;
+    this.export.onclick=()=>this.perform('snapshot',{purpose:'export'},async m=>{await accessClipboard('write',m.code,this.win);this.status.setText('Code copié');});
+    this.importBox=side.createEl('textarea',{attr:{placeholder:'Coller un code Strudel ou une note avec bloc strudel','aria-label':'Importer une composition'}});
+    this.importButton=side.createEl('button',{text:'Importer le morceau'});this.importButton.disabled=true;
+    this.importButton.onclick=()=>{try{const code=this.parseImport(this.importBox.value);this.perform('snapshot',{purpose:'import'},m=>{if(!this.win.confirm('Remplacer le morceau actuel ?'))return;this.lastSnapshot=m.code;this.perform('replace',{code,expected:m.code},()=>this.status.setText('Composition importée · Update pour jouer'));});}catch(e){this.status.setText(e.message);}};
+    this.reset=header.createEl('button',{text:'Redémarrer le moteur'});
+    this.reset.onclick=()=>{if(this.win.confirm('Arrêter et redémarrer ? Les éditions depuis le dernier snapshot peuvent être perdues.'))void this.restart();};
     this.win=root.ownerDocument.defaultView;
     this.listener=e=>{if(e.source!==this.frame.contentWindow||e.origin!=='null'||!e.data||e.data.channel!=='sonic-v2')return;void this.receive(e.data);};
     this.win.addEventListener('message',this.listener);
@@ -1034,7 +1050,7 @@ class IntegratedSonicView extends ItemView {
       const file=this.app.vault.configDir+'/plugins/superia-bridge/sonic-engine.html';
       const html=await this.app.vault.adapter.read(file);
       if(this.closed)return;
-      this.frame.srcdoc=html;
+      this.engineHTML=html;this.frame.srcdoc=html;
     }catch(e){this.status.setText('Moteur absent : construire et installer sonic-engine.html.');}
     try{
       const result=await this.plugin.api('api/chat/models');
@@ -1046,7 +1062,10 @@ class IntegratedSonicView extends ItemView {
   refreshControls(){
     this.ask.disabled=!this.ready||!this.model.value||!!this.busy||this.requests.size>0;
     this.save.disabled=!this.ready||!!this.saving||this.requests.size>0;
-    this.apply.disabled=!this.ready||!this.proposalBase||!this.proposal.value.trim()||this.requests.size>0;
+    this.apply.disabled=!this.ready||!this.proposalBase||!this.proposal.value.trim()||this.requests.size>0||!!this.busy;
+    if(this.cancel)this.cancel.disabled=!this.busy;
+    if(this.export)this.export.disabled=!this.ready||this.requests.size>0;
+    if(this.importButton)this.importButton.disabled=!this.ready||this.requests.size>0||!!this.busy;
   }
   perform(type,fields,done){
     if(this.closed||!this.ready||this.requests.size)return;
@@ -1058,7 +1077,9 @@ class IntegratedSonicView extends ItemView {
   }
   async receive(m){
     if(this.closed)return;
-    if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();return;}
+    if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();
+      if(this.recoverCode){const code=this.recoverCode;this.recoverCode=null;this.perform('snapshot',{purpose:'import'},snapshot=>this.perform('replace',{code,expected:snapshot.code},()=>this.status.setText('Dernier snapshot restauré · lecture manuelle')));}
+      return;}
     if(typeof m.id!=='string')return;
     const request=this.requests.get(m.id);if(!request)return;
     if(m.type!=='result'||typeof m.ok!=='boolean')return;
@@ -1066,6 +1087,7 @@ class IntegratedSonicView extends ItemView {
     try{
       if(!m.ok)throw Error(typeof m.message==='string'?m.message.slice(0,300):'Erreur moteur');
       if(request.type==='snapshot'&&(typeof m.code!=='string'||m.code.length>12000||m.code.includes('\0')))throw Error('Snapshot invalide');
+      if(request.type==='snapshot')this.lastSnapshot=m.code;
       await request.done(m);
     }catch(e){if(!this.closed)this.status.setText(e.message);}
     finally{if(!this.closed)this.refreshControls();}
@@ -1073,35 +1095,77 @@ class IntegratedSonicView extends ItemView {
   async propose(){
     if(this.busy||!this.ready||!this.model.value)return;
     const instruction=this.prompt.value.trim();if(!instruction||instruction.length>1500)return;
-    this.instruction=instruction;this.perform('snapshot',{purpose:'compose'},m=>this.compose(m.code));
+    this.instruction=instruction;const mode=this.mode?.value==='music-chat'?'music-chat':'compose';this.perform('snapshot',{purpose:'compose'},m=>this.compose(m.code,mode));
   }
-  async compose(code){
+  parseImport(input){
+    if(typeof input!=='string'||input.length>50000)throw Error('Import trop volumineux');
+    const match=input.match(/^\x60\x60\x60strudel[ \t]*\r?\n([\s\S]*?)^\x60\x60\x60[ \t]*$/m);
+    const code=(match?match[1]:input).trim();
+    if(!code||code.length>12000||code.includes('\0')||code.includes('\x60\x60\x60'))throw Error('Code Strudel invalide');
+    return code;
+  }
+  tempo(code){
+    const lines=code.split('\n').filter(l=>/^\s*setcp[ms]\(/.test(l));
+    if(lines.length!==1)return null;
+    const m=lines[0].match(/^\s*setcp([ms])\(\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?\s*\)\s*;?\s*$/);
+    if(!m)return null;
+    const bpm=Number(m[2])/(m[3]?Number(m[3]):1)*(m[1]==='m'?4:240);
+    return Number.isFinite(bpm)&&bpm>=20&&bpm<=300?Math.round(bpm*100)/100:null;
+  }
+  async restart(){
+    if(this.closed||!this.engineHTML)return;
+    this.generation++;this.pending?.destroy(new Error('Moteur redémarré'));this.pending=null;this.busy=false;this.ready=false;this.proposalBase=undefined;
+    for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();clearTimeout(this.readyTimer);
+    this.recoverCode=this.lastSnapshot;
+    const old=this.frame;const parent=old.parentElement;
+    this.frame=parent.createEl('iframe',{attr:{title:'Strudel isolé',sandbox:'allow-scripts',allow:'autoplay',referrerpolicy:'no-referrer'}});
+    parent.insertBefore(this.frame,old);old.remove();this.refreshControls();
+    this.status.setText('Redémarrage du moteur…');
+    this.readyTimer=setTimeout(()=>{if(!this.closed&&!this.ready)this.status.setText('Moteur non initialisé : vérifier le bundle.');},15000);
+    this.frame.srcdoc=this.engineHTML;
+  }
+  async compose(code,mode='compose'){
     if(this.busy||this.closed)return;
     if(code.length>5500){this.status.setText('Morceau trop long pour le Composer actuel (5500 caractères).');return;}
-    this.busy=true;this.ask.disabled=true;this.apply.disabled=true;this.proposal.value='';this.proposalBase=undefined;
+    const generation=++this.generation;
+    this.busy=true;this.proposal.value='';this.proposalBase=undefined;this.diff?.setText('');this.refreshControls();
     const instruction=this.instruction;
     this.log.createEl('p',{text:'TOI : '+instruction});
     try{
-      const context=this.history.slice(-3).map(x=>x.instruction).join(' / ').slice(0,600);
-      const result=await this.plugin.api('api/chat',{provider:'ollama',mode:'compose',model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages:[{role:'user',content:JSON.stringify({instruction:(context?'Contexte des demandes précédentes : '+context+'\n':'')+instruction,code,bpm:110,key:'non définie'})}]},{request:r=>{this.pending=r;}});
-      if(this.closed)return;
-      const proposed=String(result.message||'').trim().replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
-      if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60'))throw Error('Proposition invalide.');
-      this.proposal.value=proposed;this.proposalBase=code;this.apply.disabled=false;
-      this.history.push({instruction});if(this.history.length>20)this.history.shift();this.log.createEl('p',{text:'MOTHER : proposition prête. Relire avant application.'});
-    }catch(e){if(!this.closed)this.status.setText(e.message);}
-    finally{this.pending=null;this.busy=false;if(!this.closed)this.refreshControls();}
+      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie'});
+      if(payload.length>8000)throw Error('Contexte trop long pour le serveur');
+      const messages=mode==='music-chat'?[...this.chatHistory.slice(-6),{role:'user',content:payload}]:[{role:'user',content:payload}];
+      const result=await this.plugin.api('api/chat',{provider:'ollama',mode,model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages},{request:r=>{this.pending=r;}});
+      if(this.closed||generation!==this.generation)return;
+      const answer=String(result.message||'').trim();
+      if(!answer)throw Error('Réponse vide');
+      if(mode==='music-chat'){
+        this.chatHistory.push({role:'user',content:instruction},{role:'assistant',content:answer.slice(0,4000)});
+        this.chatHistory=this.chatHistory.slice(-12);
+        this.log.createEl('p',{text:'MOTHER : '+answer.slice(0,12000)});
+      }else{
+        const proposed=answer.replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
+        if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60')||proposed.includes('\0'))throw Error('Proposition invalide.');
+        this.proposal.value=proposed;this.proposalBase=code;
+        const before=code.split('\n'),after=proposed.split('\n');let head=0,tail=0;
+        while(head<before.length&&head<after.length&&before[head]===after[head])head++;
+        while(tail<before.length-head&&tail<after.length-head&&before[before.length-1-tail]===after[after.length-1-tail])tail++;
+        this.diff?.setText([...before.slice(head,before.length-tail).map(l=>'- '+l),...after.slice(head,after.length-tail).map(l=>'+ '+l)].join('\n').slice(0,24000));
+        this.log.createEl('p',{text:'MOTHER : proposition prête. Relire les différences avant application.'});
+      }
+    }catch(e){if(!this.closed&&generation===this.generation)this.status.setText(e.message);}
+    finally{if(generation===this.generation){this.pending=null;this.busy=false;if(!this.closed)this.refreshControls();}}
   }
   async saveCode(code){
     if(this.closed||this.saving||!code.trim()||code.includes('\x60\x60\x60'))return;
-    this.saving=true;
+    this.saving=true;this.refreshControls();
     try{
-      const result=await this.plugin.api('api/vault/draft',{title:'SONIC LAB - '+new Date().toISOString().replace(/[:.]/g,'-'),content:'État : brouillon musical\n\n\x60\x60\x60strudel\n'+code+'\n\x60\x60\x60',sources:[]});
+      const result=await this.plugin.api('api/vault/draft',{title:'SONIC LAB - '+(this.title?.value||'Composition').replace(/[\r\n]/g,' ').slice(0,80),content:'Type : composition Strudel\nMoteur : 1.0.2 (qualification locale requise)\nTempo (4 temps/cycle) : '+(this.tempo(code)??'non déterminé')+'\nTonalité : '+(this.key?.value||'non définie').replace(/[\r\n]/g,' ').slice(0,80)+'\nÉtat : brouillon musical\n\n\x60\x60\x60strudel\n'+code+'\n\x60\x60\x60',sources:[]});
       if(!this.closed)this.status.setText('Sauvegardé : '+result.path);
     }catch(e){if(!this.closed)this.status.setText(e.message);}
-    finally{this.saving=false;}
+    finally{this.saving=false;if(!this.closed)this.refreshControls();}
   }
-  onClose(){this.closed=true;this.ready=false;clearTimeout(this.readyTimer);for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
+  onClose(){this.closed=true;this.generation++;this.ready=false;clearTimeout(this.readyTimer);for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
 }
 
 class SuperIABridge extends Plugin {

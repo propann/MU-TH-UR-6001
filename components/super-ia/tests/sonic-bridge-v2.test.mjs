@@ -39,3 +39,12 @@ test('snapshot invalide ne déclenche pas de sauvegarde',async()=>{
  await v.receive({type:'result',id:sent[0].id,ok:true,code:'x'.repeat(12001)});
  assert.equal(count,0);assert.match(status.at(-1),/invalide/);
 });
+
+test('tempo statique et import markdown, sans exécution',()=>{
+ const {v}=fixture();
+ assert.equal(v.tempo('setcpm(120/4)\n$: s("bd")'),120);
+ assert.equal(v.tempo('setcps(110/240)'),110);
+ assert.equal(v.tempo('setcps(x)'),null);
+ assert.equal(v.parseImport('Titre\n\x60\x60\x60strudel\n$: s("bd")\n\x60\x60\x60'), '$: s("bd")');
+ assert.throws(()=>v.parseImport('x'.repeat(12001)));
+});

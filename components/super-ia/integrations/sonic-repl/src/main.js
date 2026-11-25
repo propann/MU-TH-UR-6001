@@ -42,7 +42,7 @@ window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
  const m=e.data;if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
  try{
-  if(m.type==='snapshot'&&['compose','save'].includes(m.purpose))send('result',{id:m.id,ok:true,code:read()});
+  if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose))send('result',{id:m.id,ok:true,code:read()});
   else if(m.type==='replace'&&typeof m.expected==='string'){replace(m.code,m.expected);send('result',{id:m.id,ok:true});}
   else throw Error('Commande inconnue');
  }catch(error){send('result',{id:m.id,ok:false,message:String(error.message).slice(0,300)});}

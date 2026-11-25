@@ -28,3 +28,8 @@ jobs:
       - run: node --check ../obsidian/superia-bridge/main.js
       - run: node build-embedded.mjs
       - run: test -s dist/sonic-engine.html
+
+      - run: npm ci
+        working-directory: components/super-ia
+      - run: npm run build
+        working-directory: components/super-ia
