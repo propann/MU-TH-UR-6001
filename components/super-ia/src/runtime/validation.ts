@@ -15,6 +15,8 @@ function parseCommand(command: string): { executable: string; args: string[] } {
   });
   const [executable, ...args] = normalized;
   if (!executable) throw new Error(`Commande de validation invalide : ${command}`);
+  // Pas de chemin relatif/absolu ni de séparateurs : un nom d'exécutable simple uniquement.
+  if (!/^[a-zA-Z0-9._-]+$/.test(executable)) throw new Error(`Exécutable de validation refusé : ${executable}`);
   return { executable, args };
 }
 

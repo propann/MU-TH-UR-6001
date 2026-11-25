@@ -43,7 +43,7 @@ export async function prepareAgentSandbox(input: {
   allowWithoutBubblewrap?: boolean;
 }): Promise<AgentSandboxPreparation> {
   const access = workspaceAccess(input.mode);
-  const network = "host" as const;
+  const network = "isolated" as const; // Politique 100% local : aucun accès réseau depuis le sandbox agent.
 
   if (input.dryRun) {
     return {

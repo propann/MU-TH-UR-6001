@@ -9,7 +9,6 @@ import { syncRepositoryToGlobalControl } from "../control/repository-sync.js";
 import { buildGitContext } from "../context/builder.js";
 import { captureGitWorkspace, enforceGitChangeScope, type ChangeGuardReport } from "../quality/change-guard.js";
 import { runManagedProcess } from "../runtime/process-runner.js";
-import { assertExecutionAllowed } from "../safety/store.js";
 import { findExecutable } from "../utils/command.js";
 import { assertSafeCodexInvocation, buildCodexInvocation } from "./codex-adapter.js";
 import { prepareAgentSandbox } from "./sandbox-preflight.js";
