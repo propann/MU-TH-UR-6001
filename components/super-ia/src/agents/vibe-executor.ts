@@ -34,6 +34,8 @@ function positiveInteger(value: number | undefined, fallback: number, maximum: n
 function resolveMode(value?: AgentMode): AgentMode { return value ?? "plan"; }
 
 export async function executeVibeTask(repositoryDirectory: string, taskId: string, options: AgentExecutionOptions = {}): Promise<AgentExecutionPreview | AgentExecutionResult> {
+  // Gate explicite : l'exécution réelle d'agents distants est interdite (politique IA 100% locale).
+  // Seul le preview (dryRun) est autorisé. Ne jamais réactiver sans audit de sécurité.
   if (!options.dryRun) throw new Error("Politique IA locale : exécution distante interdite. Utiliser un moteur local validé.");
   const repository = await scanRepository(repositoryDirectory);
   const task = await getTask(repository.root, taskId);
@@ -79,7 +81,7 @@ export async function executeVibeTask(repositoryDirectory: string, taskId: strin
 
   const control = await openControlPlane();
   try {
-    const processResult = await runManagedProcess({ projectId: synchronized.project.id, taskId: task.id, provider: invocation.provider, command: invocation.command, args: invocation.args, cwd: invocation.cwd, stdin: invocation.stdin, timeoutMs, metadata: invocation.metadata, env: { ...sandbox.env, ...(options.model ? { VIBE_ACTIVE_MODEL: options.model } : {}) }, allowedEnvKeys: ["MISTRAL_API_KEY", "VIBE_HOME", "VIBE_ACTIVE_MODEL", ...sandbox.allowedEnvKeys], sandbox: sandbox.sandbox }, control);
+    const processResult = await runManagedProcess({ projectId: synchronized.project.id, taskId: task.id, provider: invocation.provider, command: invocation.command, args: invocation.args, cwd: invocation.cwd, stdin: invocation.stdin, timeoutMs, metadata: invocation.metadata, env: { ...sandbox.env, ...(options.model ? { VIBE_ACTIVE_MODEL: options.model } : {}) }, allowedEnvKeys: ["VIBE_HOME", "VIBE_ACTIVE_MODEL", ...sandbox.allowedEnvKeys], sandbox: sandbox.sandbox }, control);
     let changeGuard: ChangeGuardReport;
     try {
       changeGuard = await enforceGitChangeScope({ before, afterRoot: cwd, allowedPaths: mode === "build" ? task.allowedPaths : [], artifactDirectory: context.directory });

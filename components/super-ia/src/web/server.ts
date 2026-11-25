@@ -21,7 +21,7 @@ import { renderChatPage } from "./chat-page.js";
 import { KnowledgeStore, sourcePaths, type Embedding } from "./knowledge-store.js";
 import { resolveSuperIaHome } from "../control/home.js";
 import { PiperSpeech, type SpeechEngine } from "./speech.js";
-import { createObsidianEntry } from "./obsidian-entry.js";
+import { createObsidianEntry, loadOrCreateObsidianToken } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { optionalVaultContext } from "./optional-vault-context.js";
@@ -43,7 +43,7 @@ const WEB_SEARCH_MAX_RESULTS = 8;
 const SEARCH_MAX_RESULTS = 100;
 const SEARCH_MAX_PATTERN = 200;
 const SENSITIVE_FILE_RE = /^(\.env|.*\.(pem|key|p12)|.*credentials.*|.*secret.*)$/i;
-const SKIP_DIR_RE = /^(node_modules|dist|backups|\.git)$/i;
+const SKIP_DIR_RE = /^(node_modules|dist|backups|\.git|credentials?|secrets?|journal)$/i;
 const vaultDir = () => process.env.SUPERIA_VAULT_DIR || join(os.homedir(), "GoogleDrive", "SuperIA-Vault");
 const inboxDir = () => process.env.SUPERIA_INBOX_DIR || join(os.homedir(), "Inbox");
 
@@ -327,6 +327,8 @@ export function getDatetime(): string {
 export async function searchFiles(rootDir: string, pattern: string, maxResults = SEARCH_MAX_RESULTS): Promise<string> {
   const p = String(pattern ?? "");
   if (p.length > SEARCH_MAX_PATTERN) throw new Error("Motif trop long.");
+  // Anti-ReDoS : rejeter les quantificateurs imbriqués (backtracking catastrophique).
+  if (/\([^()]*[+*{][^()]*\)[+*{]/.test(p)) throw new Error("Motif regex dangereux refusé (quantificateurs imbriqués).");
   let re: RegExp;
   try {
     re = new RegExp(p, "i");
@@ -485,6 +487,13 @@ export async function runChatTool(name: string, args: any): Promise<string> {
   if (name === "write_file") {
     const content = String(args.content || "");
     if (Buffer.byteLength(content, "utf8") > 100000) throw new Error("Écriture limitée à 100 Ko.");
+    // Jamais d'écriture à travers un lien symbolique (sinon escape du workspace).
+    try {
+      const existing = await lstat(path);
+      if (existing.isSymbolicLink()) throw new Error("Lien symbolique refusé en écriture.");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, content, { encoding: "utf8", flag: "w", mode: 0o600 });
     return "Écriture effectuée : " + rel;
@@ -909,6 +918,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const payload = await jsonRequest("http://127.0.0.1:11434/api/tags", { method: "GET",redirect:"error" });
           const models = Array.isArray(payload.models)
             ? [...new Map(payload.models
+              // Politique 100% local : exclure tout modèle déclaré "remote" par Ollama (proxy cloud).
+              .filter((item: any) => !item?.remote_model && !item?.remote_host && !item?.details?.remote_model && !item?.details?.remote_host)
               .map((item: any) => ({ name: String(item.name || item.model || "").trim() }))
               .filter((item: { name: string }) => isLocalChatModelName(item.name) && item.name.replace(/:latest$/, "") !== (process.env.SUPERIA_EMBED_MODEL || "embeddinggemma").replace(/:latest$/, ""))
               .map((item: { name: string }) => [item.name, item])).values()]
@@ -1207,15 +1218,22 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      if (url.pathname === "/api/obsidian/token" && request.method === "GET" && isLoopbackHost(host)) {
+        const token = await loadOrCreateObsidianToken(options.controlHome ?? resolveSuperIaHome());
+        sendJson(response, 200, { token });
+        return;
+      }
+
       if (url.pathname === "/api/vault/status" && request.method === "GET") {
         const vaultPath = options.vaultPath ?? process.env.AZOTH_VAULT_PATH ?? "";
         const inboxPath = options.inboxPath ?? process.env.AZOTH_INBOX_PATH ?? join(vaultPath, "Inbox");
+        // Ne jamais divulguer les chemins absolus (fuite du home/nom d'utilisateur).
         try {
           const info = await lstat(vaultPath);
           const index = (await knowledge()).status();
-          sendJson(response, 200, { available: info.isDirectory(), path: vaultPath, notes: index.updatedAt ? index.notes : null, indexState: index.updatedAt ? "ready" : "on-demand", mode: "inbox-write", inbox: inboxPath });
+          sendJson(response, 200, { available: info.isDirectory(), notes: index.updatedAt ? index.notes : null, indexState: index.updatedAt ? "ready" : "on-demand", mode: "inbox-write" });
         } catch {
-          sendJson(response, 200, { available: false, path: vaultPath, notes: null, indexState: "unavailable", mode: "read-only" });
+          sendJson(response, 200, { available: false, notes: null, indexState: "unavailable", mode: "read-only" });
         }
         return;
       }
@@ -1499,7 +1517,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
   if (options.obsidianPort !== undefined) {
     try {
-      obsidian = createServer(createObsidianEntry(handler));
+      obsidian = createServer(createObsidianEntry(handler, await loadOrCreateObsidianToken(options.controlHome ?? resolveSuperIaHome())));
       await new Promise<void>((resolve, reject) => {
         const onError = (error: unknown) => reject(error);
         obsidian.once("error", onError);

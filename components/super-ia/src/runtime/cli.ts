@@ -1,4 +1,5 @@
 import { runRepositoryValidations } from "./validation.js";
+import { assertExecutionAllowed } from "../safety/store.js";
 
 function flagValue(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -17,6 +18,7 @@ export async function handleRuntimeCommand(
   if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0 || timeoutMinutes > 120) {
     throw new Error("--timeout-minutes doit être compris entre 0 et 120.");
   }
+  await assertExecutionAllowed();
   const report = await runRepositoryValidations(cwd, { timeoutMs: timeoutMinutes * 60_000 });
   if (asJson) console.log(JSON.stringify(report, null, 2));
   else {

@@ -128,14 +128,16 @@ test("web dashboard stays local, direct and read-only", async () => {
 
     const vaultStatus = await fetch(`${base}/api/vault/status`, { headers: {} });
     assert.equal(vaultStatus.status, 200);
-    assert.deepEqual(await vaultStatus.json(), {
+    const vaultStatusBody = await vaultStatus.json();
+    assert.deepEqual(vaultStatusBody, {
       available: true,
-      path: env.vault,
       notes: null,
       indexState: "on-demand",
       mode: "inbox-write",
-      inbox: join(env.vault, "Inbox"),
     });
+    // Aucun chemin absolu divulgué (anti fuite du home).
+    assert.equal("path" in vaultStatusBody, false);
+    assert.equal("inbox" in vaultStatusBody, false);
 
     const vaultSearch = await fetch(`${base}/api/vault/search`, {
       method: "POST",

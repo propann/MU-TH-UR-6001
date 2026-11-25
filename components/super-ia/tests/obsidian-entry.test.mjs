@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,rm,stat} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {memoryHttp} from './http-memory.mjs';
@@ -17,18 +17,21 @@ test('entrée Obsidian native : mêmes ports, aucune authentification ni ancienn
       return Response.json({models:[{name:'qwen3:8b'}]});
     };
     server=await startWebServer({port:0,obsidianPort:8765,controlHome:home,embedding:null,vaultPath:join(home,'vault')});
+    const token=(await readFile(join(home,'obsidian-token'),'utf8')).trim();
+    const auth={authorization:'Bearer '+token};
     const publicBase='http://pop-os.local:8765';
     const health=await transport.request(publicBase+'/healthz');assert.equal((await health.json()).mode,'obsidian');
-    const models=await transport.request(publicBase+'/ia/api/chat/models');assert.equal(models.status,200);
+    const models=await transport.request(publicBase+'/ia/api/chat/models',{headers:auth});assert.equal(models.status,200);
     assert.deepEqual((await models.json()).models,[{name:'qwen3:8b'}]);assert.equal(models.headers.get('set-cookie'),null);
     await assert.rejects(stat(join(home,'web','access.token')),error=>error.code==='ENOENT');
     for(const [path,method] of [['/login','GET'],['/ia/login','GET'],['/ia/logout','POST'],['/ia/session','POST'],['/api/rack/internal/call','POST'],['/api/feeds','GET'],['/ia/api/watch/articles?query=linux','GET'],['/ia/api/overview','GET'],['/ia/api/credentials/set','POST'],['/ia/api/trading/status','POST'],['/ia/api/trading/view','POST'],['/ia/api/trading/view','DELETE'],['/quant','GET']]){
-      assert.equal((await transport.request(publicBase+path,{method})).status,404,path);
+      assert.equal((await transport.request(publicBase+path,{method,headers:auth})).status,404,path);
     }
-    const denied=await transport.request(publicBase+'/ia/api/memory',{method:'POST',headers:{origin:'https://autre.example'},body:JSON.stringify({content:'Injection'})});
+    const denied=await transport.request(publicBase+'/ia/api/memory',{method:'POST',headers:{origin:'https://autre.example',...auth},body:JSON.stringify({content:'Injection'})});
     assert.equal(denied.status,403);
-    const memory=await transport.request(publicBase+'/ia/api/memory');assert.equal(memory.status,200);assert.deepEqual((await memory.json()).memories,[]);
-    const valid=await transport.request(publicBase+'/ia/api/memory',{method:'POST',headers:{origin:publicBase},body:JSON.stringify({content:'Souvenir local'})});assert.equal(valid.status,201);
+    const memory=await transport.request(publicBase+'/ia/api/memory',{headers:auth});assert.equal(memory.status,200);assert.deepEqual((await memory.json()).memories,[]);
+    const valid=await transport.request(publicBase+'/ia/api/memory',{method:'POST',headers:{origin:publicBase,...auth},body:JSON.stringify({content:'Souvenir local'})});assert.equal(valid.status,201);
+    const noAuth=await transport.request(publicBase+'/ia/api/memory');assert.equal(noAuth.status,401);
     await server.close();server=undefined;
     await assert.rejects(()=>startWebServer({port:3210,obsidianPort:3210}),/distinct/);
     await assert.rejects(()=>startWebServer({port:3210,obsidianPort:0}),/port Obsidian/);

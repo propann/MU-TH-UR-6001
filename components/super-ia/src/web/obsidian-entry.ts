@@ -1,5 +1,6 @@
 /** Surface LAN limitée au panneau Obsidian, sans ancien cockpit ni collecteur RSS. */
-import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,7 +46,19 @@ const routes = new Set([
   'GET /api/trading/status', 'GET /api/trading/logs', 'GET /api/trading/view',
 ]);
 
-export function createObsidianEntry(handler: (request: any, response: any) => void) {
+/** Charge ou crée le token d'accès au port LAN (fichier 0600 dans controlHome). */
+export async function loadOrCreateObsidianToken(controlHome: string): Promise<string> {
+  const path = join(controlHome, "obsidian-token");
+  try {
+    const existing = (await readFile(path, "utf8")).trim();
+    if (/^[a-f0-9]{64}$/.test(existing)) return existing;
+  } catch { /* absent : on le crée */ }
+  const token = (randomUUID() + randomUUID()).replaceAll("-", "");
+  await writeFile(path, token + "\n", { encoding: "utf8", mode: 0o600 });
+  return token;
+}
+
+export function createObsidianEntry(handler: (request: any, response: any) => void, obsidianToken?: string) {
   return async (request: any, response: any): Promise<void> => {
     let url: URL;
     try {
@@ -60,6 +73,15 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
       return;
     }
     if ((await serveSonic(url.pathname, request.method, response))) return;
+    // Toute route API du port LAN exige le token Bearer (anti accès LAN non authentifié).
+    if (url.pathname.startsWith('/ia/api/') || url.pathname.startsWith('/api/')) {
+      const auth = String(request.headers.authorization || '');
+      if (!obsidianToken || auth !== `Bearer ${obsidianToken}`) {
+        response.statusCode = 401;
+        response.end(JSON.stringify({error: 'Token Bearer requis (politique IA locale : port LAN authentifié).'}));
+        return;
+      }
+    }
     const path = url.pathname.startsWith('/ia/') ? url.pathname.slice(3) : '';
     if (!routes.has(request.method + ' ' + path)) {
       response.statusCode = 404;

@@ -1,3 +1,4 @@
+import { assertExecutionAllowed } from "../safety/store.js";
 import { runGitleaksScan } from "./gitleaks.js";
 import { persistSandboxCheckReport, runBubblewrapSelfTest } from "./sandbox-check.js";
 
@@ -38,6 +39,7 @@ export async function handleSecurityCommand(command: string, args: string[], asJ
   if (!Number.isFinite(timeoutMinutes) || timeoutMinutes <= 0 || timeoutMinutes > 60) {
     throw new Error("--timeout-minutes doit être compris entre 0 et 60.");
   }
+  await assertExecutionAllowed();
   const report = await runGitleaksScan(cwd, {
     required: args.includes("--required"),
     mode,

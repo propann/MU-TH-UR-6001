@@ -28,6 +28,8 @@ function parseJsonLines(content: string): { events: unknown[]; invalid: number }
 function resolveMode(value?: AgentMode): AgentMode { return value ?? "plan"; }
 
 export async function executeCodexTask(repositoryDirectory: string, taskId: string, options: AgentExecutionOptions = {}): Promise<AgentExecutionPreview | AgentExecutionResult> {
+  // Gate explicite : l'exécution réelle d'agents distants est interdite (politique IA 100% locale).
+  // Seul le preview (dryRun) est autorisé. Ne jamais réactiver sans audit de sécurité.
   if (!options.dryRun) throw new Error("Politique IA locale : exécution distante interdite. Utiliser un moteur local validé.");
   const repository = await scanRepository(repositoryDirectory);
   const task = await getTask(repository.root, taskId);
