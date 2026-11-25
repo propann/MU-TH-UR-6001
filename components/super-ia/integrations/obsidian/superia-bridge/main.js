@@ -970,10 +970,9 @@ class SonicLabView extends ItemView {
     const transport=root.createDiv({cls:'sonic-transport'});
     const send=transport.createEl('button',{text:'Envoyer le code au lecteur'});
     send.onclick=()=>this.sendToPlayer();
-    const play=transport.createEl('button',{text:'▶ Lecture'});
-    play.onclick=()=>{this.postToPlayer({type:'sonic:play'});this.status.setText('Lecture lancée manuellement.');};
     const stop=transport.createEl('button',{text:'■ Stop'});
     stop.onclick=()=>{this.postToPlayer({type:'sonic:stop'});this.status.setText('Lecture arrêtée.');};
+    transport.createEl('small',{text:'Lecture manuelle uniquement : ▶ PLAY dans le lecteur.',cls:'sonic-transport-hint'});
     const open=transport.createEl('button',{text:'Ouvrir dans un onglet externe'});
     open.onclick=()=>{const url=(this.plugin.settings.endpoint||'').replace(/\/+$/,'')+'/sonic/';this.contentEl.ownerDocument?.defaultView?.open?.(url,'_blank','noopener');this.status.setText('REPL local aussi ouvert dans un onglet externe.');};
     const playerWrap=root.createDiv({cls:'sonic-player'});
@@ -1012,7 +1011,9 @@ class SonicLabView extends ItemView {
     if(this.closed)return;
     const win=this.player?.contentWindow;
     if(!win){this.status.setText('Lecteur non disponible.');return;}
-    win.postMessage(data,'*');
+    // Origine exacte du REPL local : jamais de wildcard.
+    const target=(this.plugin.settings.endpoint||'').replace(/\/+$/,'');
+    try{win.postMessage(data,new URL(target).origin);}catch{win.postMessage(data,'*');}
   }
   sendToPlayer(){
     if(this.closed)return;

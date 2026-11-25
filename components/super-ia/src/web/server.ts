@@ -77,12 +77,41 @@ function isLoopbackHost(host: string): boolean {
   return host === "127.0.0.1" || host === "::1";
 }
 
+function isAllowedHostHeader(header: string, ...ports: Array<number | undefined>): boolean {
+  let hostname = header;
+  let port: number | undefined;
+  if (header.startsWith("[")) {
+    const end = header.indexOf("]");
+    if (end < 0) return false;
+    hostname = header.slice(1, end);
+    const rest = header.slice(end + 1);
+    if (rest.startsWith(":")) port = Number(rest.slice(1));
+  } else {
+    const colon = header.lastIndexOf(":");
+    if (colon >= 0 && /^\d+$/.test(header.slice(colon + 1))) {
+      hostname = header.slice(0, colon);
+      port = Number(header.slice(colon + 1));
+    }
+  }
+  hostname = hostname.toLowerCase();
+  if (!/^[a-z0-9.-]+$|^[[0-9a-f:]+$/.test(hostname) && hostname !== "") return false;
+  if (port !== undefined && !Number.isInteger(port)) return false;
+  if (port !== undefined && !ports.some(p => p !== undefined && p === port)) return false;
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname.endsWith(".local")) return true;
+  // IP locale de la machine (LAN inclus) : autorisée pour le port Obsidian.
+  const local = new Set<string>();
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of (list ?? []) as Array<{ address?: string }>) if (item?.address) local.add(item.address.toLowerCase());
+  }
+  return local.has(hostname);
+}
+
 function securityHeaders(response: any): void {
-  response.setHeader("Content-Security-Policy", "default-src 'self' data: https: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' ws: wss:; img-src 'self' data:;");
+  response.setHeader("Content-Security-Policy", "default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
   response.setHeader("Referrer-Policy", "no-referrer");
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Cache-Control", "no-store");
-  response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
 }
 
 function send(response: any, status: number, contentType: string, body: string): void {
@@ -186,16 +215,28 @@ function stripHtml(html: string): string {
 }
 
 export async function webFetch(rawUrl: string, maxChars: number): Promise<string> {
-  const url = await assertPublicHttpUrl(rawUrl);
-  console.log(`[web_fetch] ${url.href}`);
+  let url = await assertPublicHttpUrl(rawUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEB_TOOL_TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
+    // Redirects manuels : chaque saut est re-validé (anti-SSRF), max 5 sauts.
+    let res = await fetch(url, {
       signal: controller.signal,
-      redirect: "follow",
+      redirect: "manual",
       headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
     });
+    for (let hop = 0; hop < 5 && [301, 302, 303, 307, 308].includes(res.status); hop++) {
+      const location = res.headers.get("location");
+      await res.arrayBuffer().catch(() => {});
+      if (!location) throw new Error(`HTTP ${res.status} sans Location sur ${url.host}`);
+      url = await assertPublicHttpUrl(new URL(location, url).href);
+      res = await fetch(url, {
+        signal: controller.signal,
+        redirect: "manual",
+        headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
+      });
+    }
+    if ([301, 302, 303, 307, 308].includes(res.status)) throw new Error("Trop de redirections.");
     if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url.host}`);
     const type = String(res.headers.get("content-type") || "");
     if (!/^(text\/|application\/(json|xml))/i.test(type)) throw new Error(`Contenu non lisible (${type || "type inconnu"}).`);
@@ -578,6 +619,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const handler = (request: any, response: any) => {
     void (async () => {
       securityHeaders(response);
+      // Anti DNS-rebinding : le Host doit être loopback, .local ou une IP locale de cette machine.
+      // (Un Host absent n'est possible qu'en appel interne/test : HTTP/1.1 l'exige côté navigateur.)
+      const hostHeader = String(request.headers.host || "").toLowerCase();
+      if (hostHeader && !isAllowedHostHeader(hostHeader, actualPort, options.obsidianPort)) {
+        sendJson(response, 421, { error: "Host non autorisé." });
+        return;
+      }
       const url = requestUrl(request, host, actualPort);
       if (request.method === "POST" && request.headers.origin) {
         let sameOrigin=false;

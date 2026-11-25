@@ -124,7 +124,7 @@ export class MarkdownIndex {
     const terms=[...new Set(query.slice(0,2000).match(/[\p{L}\p{N}]+/gu)||[])].filter(x=>x.length>=2).slice(0,40);
     if(!terms.length)return [];
     if(!Number.isInteger(limit)||limit<1||limit>50)throw new Error("Limite invalide.");
-    const expression=terms.map(x=>'"'+x+'"').join(" OR ");
+    const expression=terms.map(x=>'"'+x.replace(/"/g,'""')+'"').join(" OR ");
     return this.db.prepare("SELECT path,section,body AS excerpt,CAST(start_line AS INTEGER) AS startLine,CAST(end_line AS INTEGER) AS endLine,sha256,bm25(rag_fts,2,3,1) AS score FROM rag_fts WHERE rag_fts MATCH ? ORDER BY score,path,startLine LIMIT ?").all(expression,limit) as Citation[];
   }
 }

@@ -73,7 +73,7 @@ function parseStatus(output: string): Array<{ path: string; status: string }> {
     }
     if (entry.startsWith("2 ")) {
       const fields = entry.split(" ");
-      const path = fields.slice(9).join(" ");
+      const path = fields.slice(8).join(" ");
       index += 1;
       if (path && !path.startsWith(".superia/")) result.push({ path, status: fields[1] ?? "R." });
     }

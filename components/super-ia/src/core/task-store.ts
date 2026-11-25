@@ -8,6 +8,7 @@ function taskDirectory(root: string): string {
 }
 
 function taskPath(root: string, id: string): string {
+  if (!/^TASK-\d{4}$/.test(id)) throw new Error("ID de mission invalide.");
   return join(taskDirectory(root), `${id}.json`);
 }
 
