@@ -1,6 +1,6 @@
 import '@strudel/repl';
 import './style.css';
-import {categories,searchCatalog,appendTrack} from './library.js';
+import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const repl=document.createElement('strudel-editor');
 repl.setAttribute('code','setcps(110/240)\n\n$: note("c2 ~ eb2 g2").s("triangle").gain(.2)\n$: note("c4 eb4 g4 bb4").s("sine").gain(.1)');
@@ -29,9 +29,9 @@ function render(){
  for(const entry of entries){
   const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
   title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
-  add.textContent=entry.kind==='modifier'?'Sélectionner le fragment':'Ajouter au morceau';
+  add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter au morceau';
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
-  add.onclick=action(()=>{if(entry.kind==='modifier'){input.focus();input.select();status('Fragment sélectionné : copier puis coller à la fin du pattern choisi.');return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
+  add.onclick=action(()=>{if(entry.kind==='modifier'){const before=read(),targets=simpleTracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.line);option.textContent=(target.line+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.line)===select.value);replace(insertModifier(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
  }
 }
