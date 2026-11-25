@@ -1,5 +1,6 @@
 import '@strudel/repl';
 import './style.css';
+import {categories,searchCatalog,appendTrack} from './library.js';
 const $=id=>document.getElementById(id);
 const repl=document.createElement('strudel-editor');
 repl.setAttribute('code','setcps(110/240)\n\n$: note("c2 ~ eb2 g2").s("triangle").gain(.2)\n$: note("c4 eb4 g4 bb4").s("sine").gain(.1)');
@@ -14,20 +15,27 @@ function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);
 $('play').onclick=action(async()=>{await repl.editor.evaluate();status('Évaluation demandée');});
 $('stop').onclick=action(()=>{stop();status('Arrêt demandé');});
 $('undo').onclick=action(()=>{if(history.length){stop();repl.editor.setCode(history.pop());status('Insertion annulée');}});
-const groups={
-  Sons:[['Basse','$: note("c2 ~ eb2 g2").s("triangle").gain(.2)'],['Mélodie',' $: note("c4 eb4 g4 bb4").s("sine").gain(.15)'],['Kick (sample local requis)','$: s("bd*4").gain(.3)']],
-  Rythmes:[['Euclidien','$: note("c2(3,8)").s("sine").gain(.2)'],['Alternance','$: note("<c3 eb3 g3>").s("triangle").gain(.2)']],
-  Effets:[['Filtre','.lpf(800)'],['Écho','.delay(.25)'],['Réverbération','.room(.3)']],
-  Visuels:[['Grille','._punchcard({cycles:4})'],['Scope','._scope()'],['Spectre','._spectrum()'],['Piano roll','._pianoroll()']]
-};
-for(const [name,entries] of Object.entries(groups)){
-  const button=document.createElement('button');button.textContent=name;$('categories').append(button);
-  button.onclick=()=>{const drawer=$('drawer');drawer.replaceChildren();for(const [label,code] of entries){
-    const row=document.createElement('div'),title=document.createElement('strong'),input=document.createElement('textarea'),add=document.createElement('button');
-    title.textContent=label;input.value=code;add.textContent=name==='Effets'||name==='Visuels'?'Copier le fragment':'Ajouter une piste';
-    add.onclick=action(async()=>{if(name==='Effets'||name==='Visuels'){input.focus();input.select();status('Fragment sélectionné : Ctrl+C puis coller sur un pattern.');return;}const before=read();replace(before+'\n'+input.value.trim(),before);status('Piste ajoutée · Update pour jouer');});row.append(title,input,add);drawer.append(row);
-  }};
+let category='Boucles';
+const nav=$('categories'),drawer=$('drawer');
+const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
+const buttons=[];
+for(const name of ['Tout',...categories]){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=name;render();};nav.append(b);buttons.push([name,b]);
 }
+const count=document.createElement('span');nav.append(count);
+function render(){
+ for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(category===name));
+ drawer.replaceChildren();const entries=searchCatalog(category,search.value);count.textContent=entries.length+' fragments';
+ for(const entry of entries){
+  const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
+  title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
+  add.textContent=entry.kind==='modifier'?'Sélectionner le fragment':'Ajouter au morceau';
+  if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
+  add.onclick=action(()=>{if(entry.kind==='modifier'){input.focus();input.select();status('Fragment sélectionné : copier puis coller à la fin du pattern choisi.');return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
+  row.append(title,desc,input,add);drawer.append(row);
+ }
+}
+search.oninput=render;render();
 const send=(type,fields={})=>parent.postMessage({channel:'sonic-v1',type,...fields},'*');
 window.addEventListener('message',e=>{if(e.source!==parent||!e.data||e.data.channel!=='sonic-v1')return;const m=e.data;try{
  if(m.type==='snapshot'&&['compose','save'].includes(m.purpose))send('snapshot',{purpose:m.purpose,code:read()});
