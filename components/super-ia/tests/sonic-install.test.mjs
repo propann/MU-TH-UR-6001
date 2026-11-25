@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {installSonic} from '../../scripts/installer-sonic-lab.mjs';
+import {installSonic} from '../scripts/installer-sonic-lab.mjs';
 test('installation explicite, plan, conflit et sauvegarde',async()=>{
  const root=await mkdtemp(join(tmpdir(),'sonic-install-'));
  try{

@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - run: node --test tests/*.test.mjs ../../tests/sonic-install.test.mjs
+      - run: node --test tests/*.test.mjs ../../tests/sonic-install.test.mjs ../../tests/sonic-bridge-v2.test.mjs
       - run: node --check src/main.js
       - run: node --check ../obsidian/superia-bridge/main.js
       - run: node build-embedded.mjs
