@@ -8,7 +8,7 @@ import {history,historyKeymap} from '@codemirror/commands';
 import {tracks,parameters,changeEffect,addEffect} from './track-editor.js';
 
 const choices=['gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5)','fast(2)','slow(2)','rev()','decay(.1)','sustain(0)'];
-const colors=HighlightStyle.define([{tag:tags.comment,color:'#849585'},{tag:tags.string,color:'#e2b56e'},{tag:tags.number,color:'#8bd8e2'},{tag:[tags.variableName,tags.propertyName,tags.function(tags.variableName)],color:'#b6f49b'},{tag:tags.keyword,color:'#e2b56e'}]);
+const colors=HighlightStyle.define([{tag:tags.comment,color:'#9bb3a5',fontStyle:'italic'},{tag:tags.string,color:'#ffd166'},{tag:tags.number,color:'#43e6ff',fontWeight:'bold'},{tag:tags.variableName,color:'#e3f9d8'},{tag:tags.propertyName,color:'#7dff8a',fontWeight:'bold'},{tag:tags.function(tags.variableName),color:'#ff8cde',fontWeight:'bold'},{tag:tags.keyword,color:'#ff9f68',fontWeight:'bold'},{tag:[tags.operator,tags.punctuation],color:'#c6cfff'}]);
 
 class SliderWidget extends WidgetType{
  constructor(target,e,replace,status,live){super();this.target=target;this.effect=e;this.replace=replace;this.status=status;this.live=live;}
