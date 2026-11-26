@@ -1,0 +1,23 @@
+# Standalone local project. No production env file or volumes.
+name: quant-hyperliquid-local
+services:
+  lab:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    image: quant-core/hyperliquid-lab:local
+    entrypoint: ["python", "/opt/quant/scripts/hyperliquid_research.py"]
+    environment:
+      TZ: UTC
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    cpus: 2
+    mem_limit: 2g
+    pids_limit: 256
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - research:/freqtrade/user_data
+volumes:
+  research:
