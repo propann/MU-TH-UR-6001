@@ -48,3 +48,29 @@ test('tempo statique et import markdown, sans exécution',()=>{
  assert.equal(v.parseImport('Titre\n\x60\x60\x60strudel\n$: s("bd")\n\x60\x60\x60'), '$: s("bd")');
  assert.throws(()=>v.parseImport('x'.repeat(12001)));
 });
+
+test('mémoire : catégories historiques et dossiers multiples',()=>{
+ const {v}=fixture();
+ assert.equal(v.musicCategory('Strudel/✨ Mélodie.md'),'Mélodie');
+ assert.equal(v.musicCategory('Strudel/Melodies/lead.md'),'Mélodie');
+ assert.equal(v.musicCategory('Strudel/morceaux/song.md'),'Morceaux');
+ assert.equal(v.musicCategory('Inbox/Melodies/lead.md'),null);
+ assert.equal(v.musicCategory('Strudel/README.md'),null);
+});
+test('mémoire : extraction stricte et état de validation',()=>{
+ const {v}=fixture();
+ const note='---\ntitle: Lead\nvalide: false\n---\n\n\x60\x60\x60strudel\nn("0 2")\n\x60\x60\x60\n';
+ assert.equal(v.parseMusicNote(note).code,'n("0 2")');
+ assert.equal(v.parseMusicNote(note).title,'Lead');
+ assert.equal(v.parseMusicNote(note).validated,false);
+ assert.throws(()=>v.parseMusicNote(note+note));
+ assert.throws(()=>v.parseMusicNote('aucun bloc'));
+});
+test('mémoire : création sans remplacement',async()=>{
+ const {v}=fixture(),files=new Map(),folders=new Set(['Strudel']);
+ v.app={vault:{getAbstractFileByPath:p=>folders.has(p),createFolder:async p=>folders.add(p),create:async(p,c)=>{assert.ok(!files.has(p));files.set(p,c);}}};
+ v.musicCategorySelect={value:'Mélodie'};v.musicTitle={value:'Essai 1'};v.refreshMusic=async()=>{};
+ await v.saveMusic('n("0 2")');await v.saveMusic('n("0 2")');
+ assert.equal(files.size,2);
+ for(const [p,c] of files){assert.match(p,/^Strudel\/Melodies\/essai-1-/);assert.match(c,/valide: false/);}
+});
