@@ -10,7 +10,7 @@ const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
-window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -65,6 +65,12 @@ try{
  assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
  assert.deepEqual(await evaluate('window.errors'),[]);
  console.log('Mute, volume zéro, reprise et STOP : silence mesuré');
+ await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:'note("c2 eb2 g2 c3")\n.s("sawtooth")\n.gain(.15)\n.lpf(800)\n.room(.3)\n.delay(.25)\n.fast(2)'})+',"*");window.samples=[];true');
+ await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('slider',0);await quiet();
+ await command('slider',.15);await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('stop');await quiet();
+ console.log('Slider inline : modification réelle du signal sans UPDATE');
  const failures=[];
  for(const entry of catalog.filter(e=>!e.requires.length)){
   const code=entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:entry.code;
