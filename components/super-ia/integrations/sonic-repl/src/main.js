@@ -15,6 +15,8 @@ $('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
 const read=()=>editor.value;
 let engine=null,evalError=null,diagnosticContext=null,meter=null;
+const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
+let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 const stop=()=>engine?.stop();
 let ready=false, pending=false, generation=0;
@@ -33,12 +35,12 @@ async function play(){
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();if(!valid(code))throw Error('Code vide ou invalide');
-  evalError=null;
+  evalError=null;visualWarnings.clear();
   const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
-  status('Audio '+ctx.state+' · code évalué');
+  status('Audio '+ctx.state+' · code évalué'+(visualWarnings.size?' · visuels anciens non rendus : '+[...visualWarnings].join(', '):''));
  }catch(e){if(ticket===generation)status('Audio : '+(e.message||e));}
  finally{pending=false;controls();}
 }
@@ -62,6 +64,11 @@ function render(){
   const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
   title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
   add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter au morceau';
+  if(entry.category==='Visuels'){
+   input.remove();add.textContent='Non disponible';add.disabled=true;
+   if(['scope','spectrum'].includes(entry.id)){add.textContent='Afficher le moniteur';add.disabled=!meter;add.onclick=()=>document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});desc.textContent='Analyse du signal réel, sans modifier le code.';row.append(title,desc,add);drawer.append(row);continue;}
+   desc.textContent='Visualisation historique non réintégrée ; aucun effet sur le son.';row.append(title,desc,add);drawer.append(row);continue;
+  }
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
   add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');if(entry.kind==='modifier'){const before=read(),targets=simpleTracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.line);option.textContent=(target.line+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.line)===select.value);replace(insertModifier(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
@@ -100,6 +107,8 @@ async function init(){
   if(typeof globalThis.note!=='function'||typeof globalThis.stack!=='function')throw Error('API musicale absente : note/stack');
   try{meter?.attach(audio.getAudioContext());}catch(e){console.warn('Analyse indisponible',e);}
   await audio.registerSynthSounds();
+  // Les anciens widgets REPL ne sont pas nécessaires au son. Ne pas prétendre les afficher.
+  for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){visualWarnings.add(name);return this;}});}
   engine=core.repl({defaultOutput:audio.webaudioOutput,getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
   ready=true;controls();status('Prêt · PLAY');send('ready');
