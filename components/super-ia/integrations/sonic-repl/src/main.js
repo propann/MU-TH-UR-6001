@@ -34,14 +34,15 @@ function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pen
 
 let textTools=null,mixer=null,projectUI=null;
 function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;textTools?.refresh();mixer?.refresh();}
-function status(s){$('status').textContent=s;}
+let explicitlyStopped=false;
+function status(s){$('status').textContent=explicitlyStopped&&/^(Projet modifié|Audition|Transaction annulée|Piste ajoutée|Effet ajouté)/.test(s)?'STOP':s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
-projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:()=>{if(playing&&!pending)void play(true);},onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:()=>{if(playing&&!pending&&!explicitlyStopped)void play(true);},onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
- if(!ready||pending)return;
- if(live!==true)cancelLive();
+ if(!ready||pending||(live===true&&explicitlyStopped))return;
+ if(live!==true){explicitlyStopped=false;cancelLive();}
  const ticket=++generation;pending=true;controls();
  try{
   const ctx=audio.getAudioContext();
@@ -64,7 +65,7 @@ async function play(live=false){
 }
 $('play').onclick=play;
 $('update').onclick=play;
-$('stop').onclick=action(async()=>{generation++;await stop();status('STOP');});
+$('stop').onclick=action(async()=>{explicitlyStopped=true;generation++;await stop();status('STOP');});
 controls();
 $('undo').onclick=action(()=>{cancelLive();if(textTools?.undo())status('Modification annulée · UPDATE pour jouer');else status('Aucune modification à annuler');});
 let category='Boucles';

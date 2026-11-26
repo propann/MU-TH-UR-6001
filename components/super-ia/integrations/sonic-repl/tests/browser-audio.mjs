@@ -81,6 +81,7 @@ try{
  assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
  await command('wheel',-100);await quiet();
  assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
+ assert.ok(await evaluate('window.samples.at(-1).code.includes("gain(")'));
  assert.deepEqual(await evaluate('window.errors'),[]);
  console.log('Molette, gestes rapprochés et STOP : aucune relance automatique');
  const source='stack(note("c2").s("sine").gain(.1),note("c4").s("triangle").gain(.08))';
