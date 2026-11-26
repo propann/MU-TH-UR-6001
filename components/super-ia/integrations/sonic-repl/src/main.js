@@ -8,7 +8,7 @@ import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
-import {playbackCode,assembleTracks} from './compat.js';
+import {playbackCode,assembleTracks,formatGeneratedCode} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
@@ -124,6 +124,7 @@ window.addEventListener('message',e=>{
  try{
   if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose))send('result',{id:m.id,ok:true,code:read()});
   else if(m.type==='append'&&typeof m.expected==='string'&&typeof m.fragment==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(assembleTracks(read(),m.fragment),m.expected);send('result',{id:m.id,ok:true});}
+  else if(m.type==='generated'&&typeof m.expected==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(formatGeneratedCode(m.code),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='replace'&&typeof m.expected==='string'){replace(m.code,m.expected);send('result',{id:m.id,ok:true});}
   else throw Error('Commande inconnue');
  }catch(error){send('result',{id:m.id,ok:false,message:String(error.message).slice(0,300)});}

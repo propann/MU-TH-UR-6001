@@ -4,13 +4,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {catalog} from '../src/library.js';
+import {catalog,appendTrack} from '../src/library.js';
 const dir=await mkdtemp(join(tmpdir(),'sonic-browser-'));
 const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
-window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='effect-target'){const category=[...document.querySelectorAll('#categories button')].find(b=>b.textContent==='Effets');category.click();const row=[...document.querySelectorAll('#drawer article')].find(a=>a.querySelector('textarea')?.value==='.lpf(800)');if(!row)throw Error('Carte LPF absente');row.querySelector('button').click();const buttons=row.querySelectorAll('.effect-target');if(buttons.length!==2)throw Error('Deux pistes attendues');buttons[1].click();if(!row.querySelectorAll('.effect-target')[1].disabled)throw Error('Doublon non bloqué');return;}if(e.data.action==='wheel'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.dispatchEvent(new WheelEvent('wheel',{deltaY:e.data.value,bubbles:true,cancelable:true}));return;}if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='play'){document.getElementById('play').click();return;}if(e.data.action==='effect-target'){const category=[...document.querySelectorAll('#categories button')].find(b=>b.textContent==='Effets');category.click();const row=[...document.querySelectorAll('#drawer article')].find(a=>a.querySelector('textarea')?.value==='.lpf(800)');if(!row)throw Error('Carte LPF absente');row.querySelector('button').click();const buttons=row.querySelectorAll('.effect-target');if(buttons.length!==2)throw Error('Deux pistes attendues');buttons[1].click();if(!row.querySelectorAll('.effect-target')[1].disabled)throw Error('Doublon non bloqué');return;}if(e.data.action==='wheel'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.dispatchEvent(new WheelEvent('wheel',{deltaY:e.data.value,bubbles:true,cancelable:true}));return;}if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -44,9 +44,7 @@ try{
  async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
  async function until(expr,timeout=15000){const end=Date.now()+timeout;while(Date.now()<end){if(await evaluate(expr))return;await wait(150);}throw Error('Timeout '+expr+' '+JSON.stringify(await evaluate('({errors:window.errors,last:window.samples?.at(-1)})')));}
  await until('window.ready===true');
- // Le premier bouton est PLAY ; coordonnées dans la barre compacte.
- await call('Input.dispatchMouseEvent',{type:'mousePressed',x:152,y:25,button:'left',clickCount:1});
- await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:152,y:25,button:'left',clickCount:1});
+ await evaluate('document.querySelector("iframe").contentWindow.postMessage({probe:"recipe",action:"play"},"*");true');
  await until('window.samples.some(s=>s.peak>0.001)',12000);
  assert.ok(await evaluate('window.samples.some(s=>s.peak>0.001)'));
  console.log('Signal Strudel non nul mesuré dans iframe isolée');
@@ -92,6 +90,11 @@ try{
  await command('stop');await quiet();
  assert.deepEqual(await evaluate('window.errors'),[]);
  console.log('Grille effets : insertion sur la deuxième piste et doublon bloqué');
+ const merged=appendTrack('setcps(120/240)\nstack(\n note("c4").s("sine").gain(.08),\n note("g4").s("triangle").gain(.08)\n)', '$: note("c2").s("sine").gain(.08)');
+ await evaluate('window.samples=[];document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:merged})+',"*");true');
+ await until('window.samples.some(s=>s.code==='+JSON.stringify(merged)+'&&s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('stop');await quiet();
+ console.log('Assemblage moderne et historique : signal mesuré');
  const failures=[];
  for(const entry of catalog.filter(e=>!e.requires.length)){
   const code=entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:entry.code;

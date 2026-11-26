@@ -16,3 +16,18 @@ test('assemblage natif multiligne, tempo et commentaire terminal',()=>{
  assert.throws(()=>appendTrack(old,'note("c2"); note("g2")'),/complexe/);
  assert.throws(()=>appendTrack(old,'note("c2"'),/incomplète/);
 });
+
+import {validateGeneratedCode,formatGeneratedCode} from '../src/compat.js';
+test('Mother : grammaire restreinte, sans exécution',()=>{
+ const code='setcps(120/240)\nstack(note("c4 e4").s("sine").gain(.1),note("c2").lpf(800))';
+ assert.equal(validateGeneratedCode(code),code);
+ for(const invalid of ['note(fetch("x"))','note("c4").unknown(1)','note("c4");note("e4")','note("c4").gain(x)','note("c4").gain(1,2)','note("c4").gain(1+2)','note("c4").gain(\x601\x60)','$: note("c4")','stack()','note("c4"'])assert.throws(()=>validateGeneratedCode(invalid));
+});
+test('Mother : formatage sans changement des notes ou effets',()=>{
+ const source='stack(note("c4  e4").gain(.1),note("c2").s("sine"))';
+ const expected='stack(\n  note("c4  e4").gain(.1),\n\n  note("c2").s("sine")\n)';
+ assert.equal(formatGeneratedCode(source),expected);
+ assert.equal(formatGeneratedCode(expected),expected);
+ const comment='stack(note("c4"), // basse\nnote("c2"))';
+ assert.equal(formatGeneratedCode(comment),comment);
+});

@@ -89,7 +89,7 @@ test('Mother sépare conversation et partition et conserve le snapshot attendu',
  const {v,sent}=fixture();const log=[];
  Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:'Ajoute une basse'},log:{createEl:(tag,o)=>log.push(o.text)},diff:{setText(){}},proposalPanel:{},plugin:{api:async()=>({message:'<think>diagnostic interne</think>\n'+JSON.stringify({message:'Basse ajoutée',code:'stack(note("c4"),note("c2").gain(.1))'})})}});
  await v.compose('note("c4")','music-chat');
- assert.equal(sent.length,1);assert.equal(sent[0].type,'replace');assert.equal(sent[0].expected,'note("c4")');assert.equal(sent[0].code,'stack(note("c4"),note("c2").gain(.1))');assert.ok(log.includes('MOTHER : Basse ajoutée'));
+ assert.equal(sent.length,1);assert.equal(sent[0].type,'generated');assert.equal(sent[0].expected,'note("c4")');assert.equal(sent[0].code,'stack(note("c4"),note("c2").gain(.1))');assert.ok(log.includes('MOTHER : Basse ajoutée'));
  await v.receive({type:'result',id:sent[0].id,ok:true});
  v.plugin.api=async()=>({message:JSON.stringify({message:'Un filtre modifie le timbre.',code:null})});
  await v.compose('note("c4")','music-chat');assert.equal(sent.length,1);
@@ -124,4 +124,13 @@ test('coffre : append délègue au moteur avec snapshot attendu',async()=>{
  v.loadMusic(true);
  await v.receive({type:'result',id:sent[0].id,ok:true,code:'stack(note("c4"),note("e4"))'});
  assert.equal(sent[1].type,'append');assert.equal(sent[1].fragment,'$: note("c2")');assert.equal(sent[1].expected,'stack(note("c4"),note("e4"))');
+});
+
+test('Mother : rejet moteur conserve la proposition et affiche erreur',async()=>{
+ const {v,sent,status}=fixture();
+ Object.assign(v,{instruction:'Compose une mélodie',prompt:{value:'Compose'},log:{createEl(){}},diff:{setText(){}},proposalPanel:{},plugin:{api:async()=>({message:JSON.stringify({message:'Proposition',code:'note("c4").unknown(1)'})})}});
+ await v.compose('note("c4")','music-chat');
+ assert.equal(sent[0].type,'generated');
+ await v.receive({type:'result',id:sent[0].id,ok:false,message:'Mother : effet non autorisé'});
+ assert.equal(v.proposalBase,'note("c4")');assert.match(status.at(-1),/non autorisé/);
 });

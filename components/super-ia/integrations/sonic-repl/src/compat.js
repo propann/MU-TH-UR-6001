@@ -58,3 +58,53 @@ export function assembleTracks(before,fragment){
  if(result.length>12000)throw Error('Limite du morceau');
  return result;
 }
+
+
+// Grammar restricted to the documented Mother profile; no evaluation.
+export function validateGeneratedCode(source){
+ const {body}=assemblyParts(source);
+ if(/^\s*\$:/m.test(source))throw Error('Mother : utiliser stack, pas les labels historiques');
+ const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
+ const roots=new Set(['note','n','s','sound','stack']);
+ const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release']);
+ let i=0;
+ function take(s){if(ts[i]?.text!==s)throw Error('Mother : attendu '+s);i++;}
+ function literal(){
+  const t=ts[i++];
+  if(t?.type==='string'&&/^["']/.test(t.text)&&!t.text.includes('\n')&&!t.text.includes('\r'))return;
+  if(t?.type==='number'&&Number.isFinite(Number(t.text)))return;
+  throw Error('Mother : argument littéral requis');
+ }
+ function pattern(depth=0){
+  if(depth>24)throw Error('Mother : profondeur excessive');
+  const root=ts[i++]?.text;if(!roots.has(root))throw Error('Mother : pattern inconnu');
+  take('(');
+  if(root==='stack'){pattern(depth+1);while(ts[i]?.text===','){i++;pattern(depth+1);}}
+  else literal();
+  take(')');
+  while(ts[i]?.text==='.'){
+   i++;const method=ts[i++]?.text;if(!methods.has(method))throw Error('Mother : effet non autorisé');
+   take('(');if(method!=='rev')literal();take(')');
+  }
+ }
+ pattern();if(i!==ts.length)throw Error('Mother : expression supplémentaire');
+ return source;
+}
+
+// Reflow only top-level stack arguments. Keep every original literal and comment.
+export function formatGeneratedCode(source){
+ validateGeneratedCode(source);
+ const {tempo,body}=assemblyParts(source);
+ const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
+ if(ts[0]?.text!=='stack')return source;
+ let depth=0, start=ts[1].end, end=-1;const args=[];
+ for(let i=1;i<ts.length;i++){
+  const t=ts[i];if(t.type!=='punct')continue;
+  if(t.text==='(')depth++;
+  else if(t.text===')'){depth--;if(depth===0){end=t.start;args.push(body.slice(start,end).trim());break;}}
+  else if(t.text===','&&depth===1){args.push(body.slice(start,t.start).trim());start=t.end;}
+ }
+ if(end<0||args.length<2||body.slice(0,ts[0].start).trim()||body.includes('//'))return source;
+ const result=(tempo?tempo+'\n\n':'')+'stack(\n'+args.map(a=>'  '+a).join(',\n\n')+'\n'+body.slice(end);
+ validateGeneratedCode(result);return result.length<=12000?result:source;
+}
