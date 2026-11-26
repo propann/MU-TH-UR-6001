@@ -1,3 +1,4 @@
+import {assembleTracks} from './compat.js';
 export const catalog = [
   {
     "id": "bass-sub",
@@ -485,7 +486,7 @@ export const catalog = [
 ];
 export const categories=[...new Set(catalog.map(x=>x.category))];
 export function searchCatalog(category,query=''){const q=query.trim().toLowerCase();return catalog.filter(x=>(category==='Tout'||x.category===category)&&[x.title,x.description,x.code,x.id].join(' ').toLowerCase().includes(q));}
-export function appendTrack(before,fragment){if(typeof before!=='string'||typeof fragment!=='string'||!fragment.trim().startsWith('$:'))throw Error('Une piste $: est attendue');const next=before.trimEnd()+'\n\n'+fragment.trim();if(next.length>12000||next.includes('\0'))throw Error('Limite du morceau');return next;}
+export function appendTrack(before,fragment){return assembleTracks(before,fragment);}
 
  // Cible volontairement limitée aux pistes monolignes autonomes du catalogue.
  // Les expressions complexes/multilignes restent à éditer à la main.
