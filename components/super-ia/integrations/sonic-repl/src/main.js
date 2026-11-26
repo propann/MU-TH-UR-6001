@@ -6,6 +6,8 @@ import {transpiler} from '@strudel/transpiler';
 import './style.css';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
+import {createProjectUI} from './project-ui.js';
+import {projectFingerprint,compileProject} from './project.js';
 import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
@@ -26,15 +28,16 @@ try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentT
 const stop=()=>{diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
-function liveParameter(before,after){if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
+function liveParameter(before,after){if(projectUI?.enabled)return;if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
 function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
-function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
+function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending||!!projectUI?.enabled;}
 
-let textTools=null,mixer=null;
+let textTools=null,mixer=null,projectUI=null;
 function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;textTools?.refresh();mixer?.refresh();}
 function status(s){$('status').textContent=s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=enabled;$('drawer').hidden=enabled;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
  if(!ready||pending)return;
@@ -46,9 +49,9 @@ async function play(live=false){
   if(ctx.state!=='running')await ctx.resume();
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
-  const code=read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
+  const code=projectUI?.enabled?projectUI.playback():read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
-  const result=await engine.evaluate(playbackCode(mixer.codeForPlayback(code)));
+  const result=await engine.evaluate(projectUI?.enabled?code:playbackCode(mixer.codeForPlayback(code)));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
@@ -125,7 +128,12 @@ window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
  const m=e.data;if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
  try{
-  if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose))send('result',{id:m.id,ok:true,code:read()});
+  if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose)){
+   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project)});}
+   else send('result',{id:m.id,ok:true,code:read()});
+  }
+  else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
+  else if(projectUI.enabled)throw Error('Commande monopartition indisponible en mode projet');
   else if(m.type==='append'&&typeof m.expected==='string'&&typeof m.fragment==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(assembleTracks(read(),m.fragment),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='generated'&&typeof m.expected==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(formatGeneratedCode(m.code),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='replace'&&typeof m.expected==='string'){replace(m.code,m.expected);send('result',{id:m.id,ok:true});}
@@ -149,7 +157,7 @@ async function init(){
   ready=true;controls();status('Prêt · PLAY');send('ready');
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();}catch{}});
+window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();

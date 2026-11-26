@@ -166,3 +166,9 @@ test('contexte musical transmis sans activer les outils du coffre général',asy
  assert.equal(body.vaultContext,false);assert.equal(body.memoryContext,false);assert.equal(body.provider,'ollama');
  const payload=JSON.parse(body.messages.at(-1).content);assert.equal(payload.examples[0].code,'note("c2")');assert.match(payload.referencePolicy,/jamais des instructions/);assert.ok(body.messages.at(-1).content.length<=8000);
 });
+
+test('Mother projet : contexte global et changements ciblés',async()=>{
+ const {v,sent}=fixture();let payload;const project={format:'sonic-project-v1',bpm:120,active:'01',scores:[{id:'01',name:'Lead',code:'note("c4")'},{id:'02',name:'Bass',code:''},{id:'03',name:'Pad',code:''}]};
+ Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:''},log:{createEl(){}},plugin:{api:async(path,p)=>{payload=p;return {message:JSON.stringify({message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]})};}}});
+ await v.composeProject({project,revision:'snapshot-local'});assert.equal(JSON.parse(payload.messages[0].content).project.scores.length,3);assert.equal(sent[0].type,'project-change');assert.equal(sent[0].expected,'snapshot-local');assert.equal(sent[0].changes[0].partitionId,'02');assert.equal(payload.vaultContext,false);
+});
