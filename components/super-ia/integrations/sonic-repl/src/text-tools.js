@@ -18,8 +18,10 @@ class SliderWidget extends WidgetType{
   const e=this.effect,range=parameters[e.name],wrap=document.createElement('span'),slider=document.createElement('input'),label=document.createElement('span');
   wrap.className='inline-parameter';wrap.dataset.effect=e.name;wrap.dataset.start=this.target.start;wrap._target=this.target;slider.type='range';slider.min=range[0];slider.max=range[1];slider.step=range[2];slider.value=e.param.text;slider.setAttribute('aria-label',e.name+' '+this.target.text.slice(0,30));label.textContent=e.name+' '+Number(e.param.text);
   
-  slider.oninput=()=>{label.textContent=e.name+' '+slider.value;try{const before=view.state.doc.toString();const after=changeEffect(before,wrap._target,e.name,Number(slider.value));if(after===before)return;this.replace(after,before);wrap._target=tracks(after).find(t=>t.start===wrap._target.start);this.live(before,after);}catch(err){this.status(err.message);}};
+  slider.oninput=()=>{label.textContent=e.name+' '+slider.value;try{const before=view.state.doc.toString();const after=changeEffect(before,wrap._target,e.name,Number(slider.value));if(after===before)return;const from=wrap._target.effects.find(f=>f.name===e.name)?.param?.start;const to=wrap._target.effects.find(f=>f.name===e.name)?.param?.end;if(from===undefined||to===undefined)throw Error('Paramètre non numérique');const newValue=after.slice(from,after.length-(before.length-to));view.dispatch({changes:{from,to,insert:newValue}});wrap._target=tracks(after).find(t=>t.start===wrap._target.start);this.live(before,after);}catch(err){this.status(err.message);}};
   slider.onchange=()=>{};
+  slider.title='Molette : ajuster · Maj : 5 pas';
+  slider.addEventListener('wheel',event=>{if(!event.deltaY||event.ctrlKey||event.metaKey)return;event.preventDefault();event.stopPropagation();const value=Math.max(range[0],Math.min(range[1],Number(slider.value)-Math.sign(event.deltaY)*range[2]*(event.shiftKey?5:1)));slider.value=String(Number(value.toFixed(6)));slider.dispatchEvent(new Event('input',{bubbles:true}));},{passive:false});
   wrap.append(slider,label);return wrap;
  }
  ignoreEvent(){return true;}
