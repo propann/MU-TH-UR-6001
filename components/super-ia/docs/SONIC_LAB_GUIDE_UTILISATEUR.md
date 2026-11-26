@@ -56,6 +56,11 @@ Le catalogue embarqué propose des fragments d'origine locale. Une boucle multic
 
 La bibliothèque du coffre lit les catégories Strudel. Sélectionner une entrée puis Insérer ou Remplacer. Un fragment historique simple est adapté au profil natif. Un morceau complet se recharge par Remplacer et confirmation ; il ne s'insère pas en bloc dans une partition.
 
+
+### Naviguer dans Azothwave (V1.1)
+
+Ouvrir SAMPLES dans la barre du studio. Le mode Dossiers montre la sélection Essential de la banque locale. Cliquer sur un sous-dossier pour afficher ses fichiers ; cliquer sur un segment du chemin pour remonter. Les filtres famille et recherche restent disponibles. Le bouton Dossiers/Tous les sons alterne navigation et liste globale. Cliquer sur le nom d'un WAV ou ▶ pour l'écouter ; le surlignage indique la sélection. Cliquer sur + pour l'insérer dans la partition active, puis UPDATE pour jouer le morceau. Fermer par × ou Échap pour arrêter la préécoute. Les flèches permettent de parcourir les pages de 40 sons. Le chemin sous le nom est relatif à la banque. Si aucun résultat, vider la recherche, choisir ALL et revenir à la racine. Cette vue ne contient que les entrées actives du catalogue, pas tous les fichiers du disque. Voir [Azothwave](SONIC_LAB_AZOTHWAVE.md).
+
 ## 5. Sauvegarder et retrouver
 
 Donner un titre et enregistrer le morceau. Le fichier est créé sous Strudel/morceaux/, sans écraser une sauvegarde précédente. Une composition à deux voix apparaît comme « titre · 2/3 partitions · BPM ». Les partitions non vides apparaissent aussi comme entrées individuelles avec le titre commun. Les entrées virtuelles ne créent pas de fichiers supplémentaires.

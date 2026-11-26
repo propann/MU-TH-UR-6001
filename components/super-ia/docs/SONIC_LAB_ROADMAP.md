@@ -90,3 +90,19 @@ Correction de traçabilité : la checklist interactive de sauvegarde 7/7 n'a pas
 
 ## Multipartition V1 — extension SL-11
 Voir [architecture et contrat](SONIC_LAB_MULTIPARTITION_V1.md). Noyau project.js et tests ajoutés ; interface, bridge, sauvegarde et qualification restent à intégrer. Aucun changement de réseau ni migration automatique.
+
+## Suivi V1.1 — navigation Azothwave (26 novembre 2026)
+
+Référence fonctionnelle : afa2947fbadc97dde76a93d327899d8e9b0192d6. [CI 45885058374](https://github.com/propann/MU-TH-UR-6001/actions/runs/45885058374) terminée avec succès, y compris recette navigateur audio. Cette section complète les cases historiques sans réécrire leurs preuves.
+
+- [x] Catalogue local essentiel : inventaire et tri non destructif documentés dans SONIC_LAB_AZOTHWAVE.md ; qualification locale antérieure consignée.
+- [x] Lecture WAV, préécoute, insertion et restauration par identité de contenu : recette navigateur isolé réussie (fixture WAV synthétique, pas toute la banque).
+- [x] Overlay par dossiers : requête catalogue, sous-dossiers cliquables, accès aux fichiers du dossier, chemin parent et mode tous les sons implémentés. La recette navigateur couvre le parcours racine → dossier KICKS → préécoute et insertion avec catalogue simulé.
+- [x] Build du bundle, syntaxe JS, tests unitaires bibliothèque/projet/bridge/installateur et compilation backend : CI réussie sur ce SHA.
+- [x] Installation précédente 4f86185 rapportée par utilisateur : changed:true, sauvegarde créée et quatre empreintes before/after identiques après installation.
+- [ ] Installation du commit afa2947 et recette Obsidian sur Pop!_OS : non confirmées.
+- [ ] Vérifier navigation profonde, retour parent, recherche/famille, clic sur nom, mode tous les sons et grands dossiers sur le catalogue réel. La CI ne couvre pas exhaustivement ces gestes ni le vrai pont disque dans Electron.
+- [ ] Vérifier restauration de plusieurs WAV réels après redémarrage, limites cache, comportement des références après déplacement et arrêt audio réel.
+- [ ] Favoris/presets, qualification de chaque entrée historique sample, licences, redistribution, MIDI et export audio : non clôturés par ce lot.
+
+Aucune promotion main, aucune modification des fichiers WAV ou du coffre par ce lot documentaire.

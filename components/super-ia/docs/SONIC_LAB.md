@@ -26,6 +26,10 @@ Sonic Lab est un instrument de composition par code, intégré à SuperIA Bridge
 - Le moteur embarqué ne contacte pas de CDN ni de samples distants. Le serveur local Ollama est distinct ; pas de coupure Internet du poste.
 - Pas de migration destructrice du coffre, pas de déploiement automatique, pas de fusion main sans décision explicite.
 
+## Suivi de la V1.1
+
+La navigation Azothwave et la recette WAV navigateur sont validées en CI au commit `afa2947` ; voir [état des lieux Azothwave](SONIC_LAB_AZOTHWAVE.md) et [cases de suivi actuelles](SONIC_LAB_ROADMAP.md#suivi-v11--navigation-azothwave-26-novembre-2026). La référence V1 ci-dessus reste historique ; installation de cette mise à jour dans Obsidian à confirmer.
+
 ## Limites
 
-38 entrées disponibles ; cinq samples non installés. Les gains de voix sont des overrides de patterns, non des faders post-effets. Le profil de rédaction est volontairement restreint. Le master et les auditions ne sont pas persistés. Pas d'export WAV/stems, MIDI ou sampler qualifié dans V1. La mesure de signal ne constitue pas une certification de qualité musicale ou d'isolation analogique. Respecter les licences du moteur et des contenus avant redistribution.
+Dans le catalogue embarqué historique, 38 entrées sans banque et cinq entrées samples désactivées ; la banque Azothwave V1.1 possède un navigateur WAV distinct, qualifié en CI avec fixture. Les gains de voix sont des overrides de patterns, non des faders post-effets. Le profil de rédaction est volontairement restreint. Le master et les auditions ne sont pas persistés. Pas d'export WAV/stems, MIDI ou sampler qualifié dans V1. La mesure de signal ne constitue pas une certification de qualité musicale ou d'isolation analogique. Respecter les licences du moteur et des contenus avant redistribution.
