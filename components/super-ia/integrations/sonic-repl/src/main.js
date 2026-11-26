@@ -1,33 +1,41 @@
-import '@strudel/repl';
-import { getAudioContext } from '@strudel/webaudio';
+import * as core from '@strudel/core';
+import * as mini from '@strudel/mini';
+import * as tonal from '@strudel/tonal';
+import * as audio from '@strudel/webaudio';
+import {transpiler} from '@strudel/transpiler';
 import './style.css';
+import {playbackCode} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
-const repl=document.createElement('strudel-editor');
-repl.setAttribute('code','setcps(110/240)\n\n$: note("c2 ~ eb2 g2").s("triangle").gain(.2)\n$: note("c4 eb4 g4 bb4").s("sine").gain(.1)');
-$('editor').append(repl);
+const editor=document.createElement('textarea');
+editor.id='live-code';editor.spellcheck=false;editor.setAttribute('aria-label','Code Strudel');
+editor.value='note("c3 e3 g3 c4").s("sine").gain(.15)';
+$('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
-const read=()=>{const c=repl.editor?.code;if(typeof c!=='string')throw Error('Éditeur indisponible');return c;};
-const stop=()=>repl.editor?.stop();
+const read=()=>editor.value;
+let engine=null,evalError=null,diagnosticContext=null;
+const stop=()=>engine?.stop();
 let ready=false, pending=false, generation=0;
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
-function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');repl.editor.setCode(code);history.push({before,after:code});if(history.length>30)history.shift();}
+function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;history.push({before,after:code});if(history.length>30)history.shift();}
 function status(s){$('status').textContent=s;}
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(){
  if(!ready||pending)return;
  const ticket=++generation;pending=true;controls();
  try{
-  const ctx=getAudioContext();
+  const ctx=audio.getAudioContext();
   // Reprendre le contexte dans le geste utilisateur, avant toute autre attente.
   if(ctx.state!=='running')await ctx.resume();
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();if(!valid(code))throw Error('Code vide ou invalide');
-  const result=await repl.editor.evaluate();
+  evalError=null;
+  const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
-  if(result===false)throw Error('Évaluation refusée');
+  if(evalError)throw Error(evalError.message||String(evalError));
+  if(!result)throw Error('Aucun pattern produit');
   status('Audio '+ctx.state+' · code évalué');
  }catch(e){if(ticket===generation)status('Audio : '+(e.message||e));}
  finally{pending=false;controls();}
@@ -36,7 +44,7 @@ $('play').onclick=play;
 $('update').onclick=play;
 $('stop').onclick=action(async()=>{generation++;await stop();status('STOP');});
 controls();
-$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');repl.editor.setCode(last.before);history.pop();status('Insertion annulée · Update pour jouer');}});
+$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');editor.value=last.before;history.pop();status('Insertion annulée · Update pour jouer');}});
 let category='Boucles';
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
@@ -58,6 +66,19 @@ function render(){
  }
 }
 search.oninput=render;render();
+const diagnostic=document.createElement('button');diagnostic.textContent='TEST AUDIO';$('stop').after(diagnostic);
+diagnostic.onclick=action(async()=>{
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)throw Error('Web Audio indisponible');
+ diagnosticContext ||= new AudioContextClass();
+ await diagnosticContext.resume();
+ if(diagnosticContext.state!=='running')throw Error('Test audio : contexte '+diagnosticContext.state);
+ const oscillator=diagnosticContext.createOscillator(),gain=diagnosticContext.createGain(),now=diagnosticContext.currentTime;
+ oscillator.frequency.value=440;gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.035,now+.02);gain.gain.linearRampToValueAtTime(0,now+.35);
+ oscillator.connect(gain).connect(diagnosticContext.destination);oscillator.start(now);oscillator.stop(now+.36);
+ oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+ status('TEST AUDIO : 440 Hz · '+diagnosticContext.state);
+});
 const send=(type,fields={})=>parent.postMessage({channel:'sonic-v2',type,...fields},'*');
 window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
@@ -68,6 +89,20 @@ window.addEventListener('message',e=>{
   else throw Error('Commande inconnue');
  }catch(error){send('result',{id:m.id,ok:false,message:String(error.message).slice(0,300)});}
 });
-let attempts=0;const timer=setInterval(()=>{if(repl.editor&&typeof repl.editor.evaluate==='function'&&typeof repl.editor.setCode==='function'&&typeof repl.editor.stop==='function'&&typeof repl.editor.code==='string'){clearInterval(timer);ready=true;controls();status('Prêt · PLAY');send('ready');}else if(++attempts>=100){clearInterval(timer);status('Échec initialisation Strudel');}},100);
-window.addEventListener('pagehide',()=>{generation++;clearInterval(timer);try{stop();}catch{}});
+async function init(){
+ try{
+  await core.evalScope(core,mini,tonal,audio);
+  // Les contrôles de cette version sont également exposés dans core.controls.
+  for(const [name,value] of Object.entries(core.controls||{}))if(typeof value==='function')globalThis[name]=value;
+  if(typeof globalThis.note!=='function'&&typeof core.Pattern.prototype.note==='function')globalThis.note=value=>core.pure(value).note();
+  if(typeof globalThis.note!=='function'||typeof globalThis.stack!=='function')throw Error('API musicale absente : note/stack');
+  await audio.registerSynthSounds();
+  engine=core.repl({defaultOutput:audio.webaudioOutput,getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
+  if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
+  ready=true;controls();status('Prêt · PLAY');send('ready');
+ }catch(e){status('Initialisation : '+(e.message||e));}
+}
+window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
+editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
+void init();
