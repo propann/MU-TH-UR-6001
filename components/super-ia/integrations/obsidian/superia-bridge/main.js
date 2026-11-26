@@ -1110,8 +1110,14 @@ class IntegratedSonicView extends ItemView {
       let code=entry.code;
       if(append){
         if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux'||/^\s*setcp[ms]\(/m.test(code))throw Error('Fragment à intégrer manuellement ou remplacer');
-        if(!/^\s*\$:/.test(code))code='$: '+code;
-        code=m.code.trimEnd()+'\n\n'+code;
+        if(/^\s*\$:/m.test(code)||/^\s*\$:/m.test(m.code)){
+          if(!/^\s*\$:/.test(code))code='$: '+code;
+          code=m.code.trimEnd()+'\n\n'+code;
+        }else{
+          const current=m.code.trim().replace(/;$/,'');
+          if(/^\s*setcp[ms]\(/m.test(current))throw Error('Tempo global : intégrer le fragment dans stack() manuellement');
+          code='stack(\n'+current+',\n'+code.trim().replace(/;$/,'')+'\n)';
+        }
       }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
       this.perform('replace',{code,expected:m.code},()=>this.status.setText('Fragment chargé · lecture manuelle'));
@@ -1128,7 +1134,7 @@ class IntegratedSonicView extends ItemView {
       if(!vault.getAbstractFileByPath(dir)){try{await vault.createFolder(dir);}catch(e){if(!vault.getAbstractFileByPath(dir))throw e;}}
     }
     const path='Strudel/'+folder+'/'+slug+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.md';
-    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: manuel','date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.2','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
+    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: manuel','date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: strudel-v1','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
     await vault.create(path,note);
     if(!this.closed){await this.refreshMusic();this.status.setText('Création enregistrée : '+path);}
   }
@@ -1210,7 +1216,7 @@ class IntegratedSonicView extends ItemView {
     const instruction=this.instruction;
     this.log.createEl('p',{text:'TOI : '+instruction});
     try{
-      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie'});
+      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie',convention:'Strudel Core 1.0.1 : une expression note/n/s ou stack(...), sans $:, sans CDN ni samples distants. setcps optionnel avant le pattern.'});
       if(payload.length>8000)throw Error('Contexte trop long pour le serveur');
       const messages=mode==='music-chat'?[...this.chatHistory.slice(-6),{role:'user',content:payload}]:[{role:'user',content:payload}];
       const result=await this.plugin.api('api/chat',{provider:'ollama',mode,model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages},{request:r=>{this.pending=r;}});
