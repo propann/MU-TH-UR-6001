@@ -166,3 +166,26 @@
 .superia-sonic-integrated{height:100%;display:flex;flex-direction:column;background:#0b100d;color:#a7e88b;min-height:0}.sonic-integrated-header{display:flex;justify-content:space-between;gap:10px;padding:10px;border-bottom:1px solid #304b35}.sonic-integrated-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(210px,1fr);flex:1;min-height:0}.sonic-integrated-grid iframe{width:100%;height:100%;border:0;min-height:400px}.sonic-integrated-chat{padding:12px;overflow:auto;border-left:1px solid #304b35;display:flex;flex-direction:column;gap:8px}.sonic-integrated-chat textarea{width:100%;min-height:90px}.sonic-chat-log{max-height:220px;overflow:auto}.sonic-integrated-chat button{color:#a7e88b}@media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr;overflow:auto}.sonic-integrated-grid iframe{height:65vh}}
 
 .sonic-integrated-chat .sonic-diff{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#e2b56e;font-size:11px}.sonic-integrated-chat input,.sonic-integrated-chat select{width:100%;min-width:0}
+
+/* Sonic Lab : panneau Mother minimal, sauvegarde toujours visible. */
+.sonic-integrated-header{align-items:center;justify-content:flex-start;gap:6px;padding:5px 8px;min-height:32px;flex-wrap:nowrap}
+.sonic-integrated-header strong{font-size:11px;white-space:nowrap}
+.sonic-integrated-header span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.sonic-integrated-header button{font-size:11px;white-space:nowrap;padding:3px 8px;height:26px}
+.sonic-integrated-header .sonic-save-primary{background:#a7e88b;color:#0b100d;font-weight:700}
+.sonic-integrated-grid{grid-template-columns:minmax(0,1fr) minmax(210px,25%)}
+.sonic-integrated-chat{padding:7px;gap:6px;font-size:12px;min-width:0}
+.sonic-side-top,.sonic-chat-actions{display:flex;align-items:center;gap:5px}
+.sonic-side-top strong{font-size:11px;white-space:nowrap}
+.sonic-side-top select{flex:1;font-size:11px}
+.sonic-fold{border:1px solid #304b35;padding:5px;min-width:0}
+.sonic-fold[hidden],.sonic-integrated-chat button[hidden]{display:none}
+.sonic-fold summary{cursor:pointer;font-size:11px;color:#a7e88b}
+.sonic-fold[open]>summary{margin-bottom:6px}
+.sonic-fold input,.sonic-fold select,.sonic-fold textarea{margin:3px 0}
+.sonic-fold button{margin:3px 2px 0 0;font-size:11px}
+.sonic-chat-log{flex:1 1 auto;min-height:50px;max-height:none;overflow:auto;overflow-wrap:anywhere;user-select:text}
+.sonic-chat-log p{margin:5px 0;white-space:pre-wrap}
+.sonic-integrated-chat>textarea{min-height:64px;max-height:120px;resize:vertical}
+.sonic-chat-actions button:first-child{flex:1}
+@media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}.sonic-integrated-chat{min-height:200px}.sonic-integrated-header strong{display:none}}
