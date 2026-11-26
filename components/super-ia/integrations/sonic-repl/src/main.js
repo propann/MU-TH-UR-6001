@@ -22,17 +22,21 @@ const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
-const stop=()=>{meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
-let ready=false, pending=false, generation=0;
+const stop=()=>{playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
+let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null;
+function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
+function liveParameter(before,after){if(!playing||before!==(liveCode??evaluatedCode))return;liveCode=after;clearTimeout(liveTimer);liveTimer=setTimeout(flushLive,70);}
+function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
 let textTools=null;
 function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;history.push({before,after:code});if(history.length>30)history.shift();textTools?.refresh();}
 function status(s){$('status').textContent=s;}
-try{textTools=setupTextTools(editor,replace,status);}catch(e){console.warn('Outils texte indisponibles',e);}
+try{textTools=setupTextTools(editor,replace,status,liveParameter);}catch(e){console.warn('Outils texte indisponibles',e);}
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
-async function play(){
+async function play(live=false){
  if(!ready||pending)return;
+ if(live!==true)cancelLive();
  const ticket=++generation;pending=true;controls();
  try{
   const ctx=audio.getAudioContext();
@@ -41,14 +45,14 @@ async function play(){
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();if(!valid(code))throw Error('Code vide ou invalide');
-  evalError=null;visualWarnings.clear();eventsView?.clear();
+  evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
   const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
-  meter?.setPlaying(true);
+  meter?.setPlaying(true);playing=true;evaluatedCode=code;
   status('Audio '+ctx.state+' · code évalué'+(visualWarnings.size?' · visuels anciens non rendus : '+[...visualWarnings].join(', '):''));
- }catch(e){if(ticket===generation)status('Audio : '+(e.message||e));}
+ }catch(e){if(ticket===generation){cancelLive();status('Audio : '+(e.message||e));}}
  finally{pending=false;controls();}
 }
 $('play').onclick=play;
