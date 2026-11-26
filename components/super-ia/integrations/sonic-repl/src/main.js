@@ -6,6 +6,7 @@ import {transpiler} from '@strudel/transpiler';
 import './style.css';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
+import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
 import {playbackCode,assembleTracks,formatGeneratedCode} from './compat.js';
@@ -29,10 +30,11 @@ function liveParameter(before,after){if(!playing||before!==(liveCode??inFlightCo
 function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 
-let textTools=null;
-function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;textTools?.refresh();}
+let textTools=null,mixer=null;
+function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;textTools?.refresh();mixer?.refresh();}
 function status(s){$('status').textContent=s;}
-try{textTools=setupTextTools(editor,replace,status,liveParameter);}catch(e){console.warn('Outils texte indisponibles',e);}
+try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
+mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
  if(!ready||pending)return;
@@ -46,7 +48,7 @@ async function play(live=false){
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
-  const result=await engine.evaluate(playbackCode(code));
+  const result=await engine.evaluate(playbackCode(mixer.codeForPlayback(code)));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');

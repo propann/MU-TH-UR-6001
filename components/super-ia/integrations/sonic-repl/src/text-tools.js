@@ -32,7 +32,7 @@ class SliderWidget extends WidgetType{
  }
  ignoreEvent(){return true;}
 }
-export function setupTextTools(editor,replace,status,live){
+export function setupTextTools(editor,replace,status,live,onChange=()=>{}){
  const root=editor.parentElement,host=document.createElement('div');host.className='hybrid-editor';root.insertBefore(host,editor);
  const original=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
  const decorate=state=>{
@@ -56,7 +56,7 @@ export function setupTextTools(editor,replace,status,live){
   return {from:word.from+1,options:choices.filter(c=>!target.effects.some(e=>e.name===c.split('(')[0])).map(c=>({label:c.split('(')[0],type:'function',apply:c,detail:c}))};
  };
  let view;
- const state=EditorState.create({doc:original.get.call(editor),extensions:[javascript(),syntaxHighlighting(colors),history(),autocompletion({override:[completion]}),EditorView.decorations.compute(['doc'],decorate),EditorView.lineWrapping,keymap.of([{key:'Mod-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Alt-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Mod-.',run:()=>{document.getElementById('stop').click();return true;}},...historyKeymap]),EditorView.updateListener.of(u=>{if(u.docChanged)original.set.call(editor,u.state.doc.toString());})]});
+ const state=EditorState.create({doc:original.get.call(editor),extensions:[javascript(),syntaxHighlighting(colors),history(),autocompletion({override:[completion]}),EditorView.decorations.compute(['doc'],decorate),EditorView.lineWrapping,keymap.of([{key:'Mod-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Alt-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Mod-.',run:()=>{document.getElementById('stop').click();return true;}},...historyKeymap]),EditorView.updateListener.of(u=>{if(u.docChanged){original.set.call(editor,u.state.doc.toString());onChange();}})]});
  view=new EditorView({state,parent:host});
  // Garder le contrat textarea du transport, des snapshots et de la recette navigateur.
  Object.defineProperty(editor,'value',{configurable:true,get(){return view.state.doc.toString();},set(value){const s=String(value);if(s!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s},annotations:isolateHistory.of('full')});}});

@@ -16,3 +16,13 @@ test('annotations : instruments et effets réels, sans modifier le texte',()=>{
  assert.equal(code,before);
  assert.equal(trackAnnotations('// note("fake")').length,0);
 });
+
+import {mixPlayback} from '../src/mixer.js';
+test('mixeur audition non destructive, mute et solo',()=>{
+ const original='stack(note("c4").gain(.1),note("c2").gain(.2))';
+ assert.equal(mixPlayback(original,new Set([0]),null),'stack(note("c4").gain(0),note("c2").gain(.2))');
+ assert.equal(mixPlayback(original,new Set(),0),'stack(note("c4").gain(.1),note("c2").gain(0))');
+ assert.equal(mixPlayback(original,new Set(),null),original);
+ assert.throws(()=>mixPlayback(original,new Set([4]),null));
+ assert.throws(()=>mixPlayback('note("c4").gain("0.1 0.2")',new Set([0]),null));
+});
