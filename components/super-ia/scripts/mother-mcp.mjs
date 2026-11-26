@@ -2,10 +2,39 @@
 import readline from 'node:readline';
 import { totalmem, freemem, platform, cpus } from 'node:os';
 import { MarkdownIndex } from '../dist/web/markdown-index.js';
+const quantTools=[
+ {name:'quant_inventory',description:'Couverture et intégrité des séries historiques locales.',route:'inventory'},
+ {name:'quant_experiments',description:'Dernières expériences enregistrées et métriques, sans exécution.',route:'experiments'},
+ {name:'quant_strategies',description:'Stratégies de recherche autorisées et empreintes.',route:'strategies'},
+ {name:'quant_market',description:'Contexte public Hyperliquid, descriptif et non prédictif.',route:'market'},
+ {name:'quant_indicator_audit',description:'Audit numérique et temporel d’une stratégie autorisée.',route:'indicator-audit',selection:true}
+];
+const pairChoices=['BTC','ETH','SOL','LINK','AVAX'].map(x=>x+'/USDC:USDC');
+const strategyChoices=['IchiV1Research','QuantCoreBaseline'];
+async function quantRead(tool,args){
+ if(process.env.MOTHER_QUANT_ENABLED!=='1')throw Error('QuantCore MCP non activé.');
+ const url=new URL('http://127.0.0.1:8787/api/'+tool.route);
+ if(tool.selection){
+  if(!pairChoices.includes(args.pair)||!strategyChoices.includes(args.strategy))throw Error('Sélection QuantCore invalide.');
+  url.searchParams.set('pair',args.pair);url.searchParams.set('strategy',args.strategy);
+ }
+ const allowed=tool.selection?['pair','strategy']:[];
+ if(Object.keys(args).some(k=>!allowed.includes(k)))throw Error('Argument interdit.');
+ const response=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:'error'});
+ if(!response.ok)throw Error('QuantCore indisponible : HTTP '+response.status);
+ const raw=await response.text();
+ if(raw.length>1000000)throw Error('Réponse QuantCore trop grande.');
+ return JSON.parse(raw);
+}
 const tools=[
  {name:'system_info',description:'Inventaire local CPU et RAM, sans commande système.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
  {name:'rag_search',description:'Recherche dans le corpus Markdown autorisé par l’opérateur.',inputSchema:{type:'object',properties:{query:{type:'string',minLength:2,maxLength:500}},required:['query'],additionalProperties:false}}
 ];
+if(process.env.MOTHER_QUANT_ENABLED==='1')for(const q of quantTools)tools.push({
+ name:q.name,description:q.description,inputSchema:{type:'object',
+ properties:q.selection?{pair:{type:'string',enum:pairChoices},strategy:{type:'string',enum:strategyChoices}}:{},
+ ...(q.selection?{required:['pair','strategy']}:{}),additionalProperties:false}
+});
 async function handle(m){
  if(m.jsonrpc!=='2.0'||typeof m.method!=='string')throw Error('Requête JSON-RPC invalide.');
  if(m.method==='initialize')return {protocolVersion:'2024-11-05',capabilities:{tools:{}},serverInfo:{name:'mother-local',version:'0.1.0'}};
@@ -24,7 +53,8 @@ async function handle(m){
     if(!Array.isArray(scopes)||!scopes.length||!scopes.every(s=>typeof s==='string'))throw Error('Périmètre invalide.');
     const index=await MarkdownIndex.open(vault,db,scopes);
     try{await index.refresh();result=index.search(args.query);}finally{index.close();}
-   }else throw Error('Outil interdit.');
+   }else if(quantTools.some(q=>q.name===name))result=await quantRead(quantTools.find(q=>q.name===name),args);
+   else throw Error('Outil interdit.');
    return {content:[{type:'text',text:JSON.stringify(result)}]};
   }catch(e){return {isError:true,content:[{type:'text',text:e instanceof Error?e.message:'Erreur locale'}]};}
  }
