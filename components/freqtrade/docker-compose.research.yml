@@ -19,5 +19,18 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes:
       - research:/freqtrade/user_data
+  dashboard:
+    image: quant-core/hyperliquid-lab:local
+    entrypoint: ["python", "/opt/quant/scripts/research_dashboard.py"]
+    profiles: ["dashboard"]
+    ports:
+      - "127.0.0.1:8787:8787"
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 128
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - research:/freqtrade/user_data:ro
 volumes:
   research:
