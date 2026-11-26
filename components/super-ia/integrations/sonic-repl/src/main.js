@@ -4,6 +4,8 @@ import * as tonal from '@strudel/tonal';
 import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
+import {setupTextTools} from './text-tools.js';
+import {tracks,addEffect} from './track-editor.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
 import {playbackCode} from './compat.js';
@@ -24,8 +26,10 @@ const stop=()=>{meter?.setPlaying(false);eventsView?.clear();return engine?.stop
 let ready=false, pending=false, generation=0;
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
-function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;history.push({before,after:code});if(history.length>30)history.shift();}
+let textTools=null;
+function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;history.push({before,after:code});if(history.length>30)history.shift();textTools?.refresh();}
 function status(s){$('status').textContent=s;}
+try{textTools=setupTextTools(editor,replace,status);}catch(e){console.warn('Outils texte indisponibles',e);}
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(){
  if(!ready||pending)return;
@@ -51,7 +55,7 @@ $('play').onclick=play;
 $('update').onclick=play;
 $('stop').onclick=action(async()=>{generation++;await stop();status('STOP');});
 controls();
-$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');editor.value=last.before;history.pop();status('Insertion annulée · Update pour jouer');}});
+$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');editor.value=last.before;textTools?.refresh();history.pop();status('Insertion annulée · Update pour jouer');}});
 let category='Boucles';
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
@@ -73,7 +77,7 @@ function render(){
    add.textContent='Afficher';add.disabled=!eventsView;add.onclick=()=>{eventsView?.select(entry.id);editor.focus({preventScroll:true});};desc.textContent='Événements du séquenceur en temps réel.';row.append(title,desc,add);drawer.append(row);continue;
   }
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
-  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');if(entry.kind==='modifier'){const before=read(),targets=simpleTracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.line);option.textContent=(target.line+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.line)===select.value);replace(insertModifier(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
+  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');if(entry.kind==='modifier'){const before=read(),targets=tracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.start);option.textContent=(targets.indexOf(target)+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.start)===select.value);replace(addEffect(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});select.value=String(textTools?.selected()?.start??targets[0].start);row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
  }
 }
@@ -118,7 +122,7 @@ async function init(){
   ready=true;controls();status('Prêt · PLAY');send('ready');
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();}catch{}});
+window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();
