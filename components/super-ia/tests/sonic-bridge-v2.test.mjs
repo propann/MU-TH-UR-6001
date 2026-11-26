@@ -107,3 +107,13 @@ test('sauvegarde nommée : titre obligatoire, confirmation et sélection du morc
  await v.receive({type:'result',id:sent[0].id,ok:true,code:'note("c4")'});
  assert.equal(v.savedNotice.hidden,false);assert.equal(label,'Enregistré : Nostromo');assert.equal(v.savedPath,'Strudel/morceaux/nostromo.md');assert.equal(v.musicCategorySelect.value,'Morceaux');assert.equal(v.musicSelect.value,'0');assert.equal(status.at(-1),'Enregistré : Nostromo');
 });
+
+test('ajout musical : mise en forme, commentaires, tempo et chaînes préservés',()=>{
+ const {v}=fixture();
+ const before='setcps(120/240)\nstack(note("c4 e4").gain(.1),note("c2"))';
+ const after='setcps(120/240)\nstack(\n // Mélodie\n note("c4 e4").gain(.1),\n note("c2"),\n note("g2")\n)';
+ assert.equal(v.preservesAdditiveCode(before,after),true);
+ assert.equal(v.preservesAdditiveCode(before,after.replace('c4 e4','c4  e4')),false);
+ assert.equal(v.preservesAdditiveCode(before,after.replace('120/240','90/240')),false);
+ assert.equal(v.preservesAdditiveCode(before,'note("g2")'),false);
+});
