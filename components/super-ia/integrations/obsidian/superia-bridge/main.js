@@ -1237,15 +1237,26 @@ class IntegratedSonicView extends ItemView {
     this.readyTimer=setTimeout(()=>{if(!this.closed&&!this.ready)this.status.setText('Moteur non initialisé : vérifier le bundle.');},15000);
     this.frame.srcdoc=this.engineHTML;
   }
+  musicalTokens(source){
+    // Conservative lexical comparison, preserving literal contents and token boundaries.
+    const re=/\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[A-Za-z_$][\w$]*|\d+(?:\.\d+)?|[^\s]/gy;
+    const tokens=[];let m;
+    while((m=re.exec(source))){const t=m[0];if(!/^\s|^\/\/|^\/\*/.test(t))tokens.push(t);}
+    return tokens;
+  }
   preservesAdditiveCode(before,after){
-    // Contrôle volontairement conservateur : pas d'évaluation, pas de normalisation à l'intérieur des chaînes.
-    const original=before.trim().replace(/;$/,'').trim();
-    if(!original)return false;
-    const tempo=original.match(/^setcp[ms]\([^\n]*\);?\s*\n/);
-    const body=tempo?original.slice(tempo[0].length).trim():original;
-    if(tempo&&!after.startsWith(tempo[0].trimEnd()))return false;
-    const next=tempo?after.slice(tempo[0].trimEnd().length).trimStart():after.trim();
-    return next.startsWith('stack(')&&next.slice(6).trimStart().startsWith(body+',') || next.startsWith('stack(')&&next.slice(6).trimStart().startsWith(body+'\n,');
+    const split=source=>{
+      const text=source.trim().replace(/;$/,'').trim();
+      const tempo=text.match(/^setcp[ms]\([^\n]*\);?\s*\n/);
+      return {tempo:tempo?this.musicalTokens(tempo[0].trim().replace(/;$/,'')):[],body:this.musicalTokens(tempo?text.slice(tempo[0].length):text)};
+    };
+    const old=split(before),next=split(after);
+    if(!old.body.length||JSON.stringify(old.tempo)!==JSON.stringify(next.tempo))return false;
+    const t=next.body;
+    if(t[0]!=='stack'||t[1]!=='(')return false;
+    const prefix=old.body[0]==='stack'&&old.body[1]==='('&&old.body.at(-1)===')'?old.body.slice(2,-1):old.body;
+    const matches=p=>p.every((x,i)=>t[i+2]===x)&&t[p.length+2]===','&&t.length>p.length+4;
+    return matches(old.body)||matches(prefix);
   }
   async compose(code,mode='compose'){
     if(this.busy||this.closed)return;
@@ -1255,7 +1266,7 @@ class IntegratedSonicView extends ItemView {
     const instruction=this.instruction;
     this.prompt.value='';this.log.createEl('p',{text:'TOI : '+instruction});
     try{
-      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie',convention:'Strudel Core 1.0.1 : une expression note/n/s ou stack(...), sans $:, sans CDN ni samples distants. setcps optionnel avant le pattern.',responseContract:'Réponds uniquement en JSON {"message":"texte français pour le chat","code":null} pour une discussion, ou {"message":"résumé de la modification","code":"partition Strudel complète"} si la demande modifie le morceau. Ne mélange jamais le texte et le code. Synthés sine, triangle, sawtooth, square; méthodes gain, lpf, hpf, room, delay, pan, fast, slow, rev, decay, sustain. Pour ajouter une piste, garde la partition existante intacte dans stack(ancienne_partition, nouvelle_piste), jamais de remplacement de la mélodie. Exemple: instruction ajoute une basse, code actuel note("c4").s("sine"), réponse code stack(note("c4").s("sine"),note("c2").s("triangle").gain(0.1)). Pour modifier, ne change que la piste demandée. Pour remplacer, exige une demande explicite. Préserve les pistes non concernées. Aucun JavaScript général, réseau, samples externes ou exécution. Exemple : stack(note("c2 g2").s("triangle").gain(0.1),note("c4 e4").s("sine").gain(0.08)).'});
+      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie',convention:'Strudel Core 1.0.1 : une expression note/n/s ou stack(...), sans $:, sans CDN ni samples distants. setcps optionnel avant le pattern.',responseContract:'Réponds uniquement en JSON {"message":"texte français pour le chat","code":null} pour une discussion, ou {"message":"résumé de la modification","code":"partition Strudel complète"} si la demande modifie le morceau. Ne mélange jamais le texte et le code. Synthés sine, triangle, sawtooth, square; méthodes gain, lpf, hpf, room, delay, pan, fast, slow, rev, decay, sustain. Pour ajouter une piste, garde la partition existante intacte dans stack(ancienne_partition, nouvelle_piste), jamais de remplacement de la mélodie. Exemple: instruction ajoute une basse, code actuel note("c4").s("sine"), réponse code stack(note("c4").s("sine"),note("c2").s("triangle").gain(0.1)). Style obligatoire : stack sur plusieurs lignes, une piste par bloc, indentation deux espaces, commentaire court de rôle si utile, chaîne de 2 à 4 effets par ligne, ligne vide entre pistes. Ne coupe jamais une chaîne de notes entre guillemets. Préserve le tempo et les commentaires utiles. Pour modifier, ne change que la piste demandée. Pour remplacer, exige une demande explicite. Préserve les pistes non concernées. Aucun JavaScript général, réseau, samples externes ou exécution. Exemple : stack(note("c2 g2").s("triangle").gain(0.1),note("c4 e4").s("sine").gain(0.08)).'});
       if(payload.length>8000)throw Error('Contexte trop long pour le serveur');
       const messages=mode==='music-chat'?[...this.chatHistory.slice(-6),{role:'user',content:payload}]:[{role:'user',content:payload}];
       const result=await this.plugin.api('api/chat',{provider:'ollama',mode,model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages},{request:r=>{this.pending=r;}});
@@ -1268,7 +1279,7 @@ class IntegratedSonicView extends ItemView {
         this.chatHistory.push({role:'user',content:instruction},{role:'assistant',content:reply.message.slice(0,4000)});
         this.chatHistory=this.chatHistory.slice(-12);
         this.log.createEl('p',{text:'MOTHER : '+reply.message.slice(0,12000)});
-        if(reply.code!==null){const next=this.parseImport(reply.code);if(/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\b/i.test(instruction)&&!this.preservesAdditiveCode(code,next)){this.status.setText('Ajout refusé : partition initiale non préservée');this.log.createEl('p',{text:'Mother : proposition non appliquée, car elle ne conserve pas la partition initiale. Reformule ou demande une modification ciblée.'});return;}this.proposal.value=next;this.proposalBase=code;this.diff.setText('Partition proposée · ne sera pas jouée automatiquement');if(this.proposalPanel){this.proposalPanel.hidden=false;this.proposalPanel.open=true;}this.perform('replace',{code:next,expected:code},()=>{this.proposalBase=undefined;this.proposalPanel.hidden=true;this.status.setText('Partition modifiée par Mother · UPDATE pour jouer');});}
+        if(reply.code!==null){const next=this.parseImport(reply.code);if(/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\s+(?:(?:une?|la|le|des|du|de la)\s+)?(?:piste|basse|mélodie|melodie|nappe|arpège|arpege|batterie|instrument|accords?|percussions?|texture|track|bass|drums)\b/i.test(instruction)&&!this.preservesAdditiveCode(code,next)){this.status.setText('Ajout refusé : partition initiale non préservée');this.log.createEl('p',{text:'Mother : proposition non appliquée, car elle ne conserve pas la partition initiale. Reformule ou demande une modification ciblée.'});return;}this.proposal.value=next;this.proposalBase=code;this.diff.setText('Partition proposée · ne sera pas jouée automatiquement');if(this.proposalPanel){this.proposalPanel.hidden=false;this.proposalPanel.open=true;}this.perform('replace',{code:next,expected:code},()=>{this.proposalBase=undefined;this.proposalPanel.hidden=true;this.status.setText('Partition modifiée par Mother · UPDATE pour jouer');});}
       }else{
         const proposed=answer.replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
         if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60')||proposed.includes('\0'))throw Error('Proposition invalide.');
