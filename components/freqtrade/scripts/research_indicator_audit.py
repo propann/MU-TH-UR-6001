@@ -8,6 +8,50 @@ import numpy as np
 import pandas as pd
 import hyperliquid_research as lab
 
+def ichi_reference(source):
+    """Independent scalar reference for the non-TA-Lib Ichimoku calculations."""
+    o,h,l,c,v = (source[k].to_numpy(dtype=float) for k in ("open","high","low","close","volume"))
+    n=len(source)
+    def empty(): return np.full(n,np.nan)
+    def midpoint(period):
+        out=empty()
+        for i in range(period-1,n):
+            out[i]=(max(h[i-period+1:i+1])+min(l[i-period+1:i+1]))/2
+        return out
+    def ema(values,period):
+        out=empty()
+        if n>=period:
+            out[period-1]=sum(values[:period])/period
+            for i in range(period,n):
+                out[i]=out[i-1]+2/(period+1)*(values[i]-out[i-1])
+        return out
+    ha=(o+h+l+c)/4
+    ha_open=empty()
+    if n:
+        ha_open[0]=(o[0]+c[0])/2
+        for i in range(1,n): ha_open[i]=(ha_open[i-1]+ha[i-1])/2
+    fast,slow=ema(ha,30),ema(ha,120)
+    strength=fast/slow
+    gain=empty();gain[1:]=strength[1:]/strength[:-1]
+    tenkan,kijun=midpoint(20),midpoint(60)
+    a,b=empty(),empty()
+    a[30:]=((tenkan+kijun)/2)[:-30]
+    b[30:]=midpoint(120)[:-30]
+    volume=empty()
+    for i in range(19,n): volume[i]=sum(v[i-19:i+1])/20
+    return dict(ha_close=ha,ha_open=ha_open,ema_fast=fast,ema_slow=slow,
+                trend_strength=strength,trend_gain=gain,tenkan_sen=tenkan,kijun_sen=kijun,
+                senkou_a=a,senkou_b=b,volume_mean_20=volume)
+
+def formula_check(actual,expected,warmup):
+    a=np.asarray(actual,dtype=float)[warmup:]
+    b=np.asarray(expected,dtype=float)[warmup:]
+    valid=np.isfinite(a)&np.isfinite(b)
+    ok=bool(len(a) and valid.all() and np.allclose(a,b,rtol=1e-8,atol=1e-10))
+    return {"status":"pass" if ok else "fail",
+            "compared":int(valid.sum()),
+            "max_abs_error":float(np.max(np.abs(a[valid]-b[valid]))) if valid.any() else None}
+
 def audit(strategy_name, pair):
     sys.path.insert(0, str(lab.ROOT / "strategies"))
     strategy = getattr(importlib.import_module(strategy_name), strategy_name)({})
@@ -23,6 +67,7 @@ def audit(strategy_name, pair):
     cutoff = len(source) * 3 // 4
     prefix = strategy.populate_indicators(source.iloc[:cutoff].copy(deep=True), metadata)
     preserved = len(full) == len(source) and all(c in full and full[c].equals(source[c]) for c in source)
+    reference = ichi_reference(source) if strategy_name == 'IchiV1Research' else {}
     columns = []
     for name in sorted(set(full.columns) - set(source.columns)):
         a = full[name].iloc[warmup:cutoff].reset_index(drop=True)
@@ -38,13 +83,14 @@ def audit(strategy_name, pair):
             prefix_ok = a.equals(b)
         columns.append({"name":name, "missing_after_warmup":int(values.isna().sum()),
                         "infinite_after_warmup":int(np.isinf(values.to_numpy(dtype=float)).sum()) if numeric else None,
-                        "prefix_stable":prefix_ok})
+                        "prefix_stable":prefix_ok,
+                        "formula_check":formula_check(full[name],reference[name],warmup) if name in reference else {"status":"not_checked"}})
     return {"strategy":strategy_name,"pair":pair,"rows":len(source),"warmup":warmup,
             "dataset_sha256":lab.common.sha256(path),
             "strategy_sha256":lab.common.sha256(lab.ROOT / "strategies" / (strategy_name + ".py")),
             "ohlcv_preserved":preserved,"indicators":columns,
             "limitations":["Prefix test at one cutoff only; not a complete lookahead or recursive analysis.",
-                           "Does not verify formulas against an independent implementation."]}
+                           "Scalar formula references cover eleven IchiV1 indicators only; ADX, ATR, RSI and other strategies are not independently verified."]}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
