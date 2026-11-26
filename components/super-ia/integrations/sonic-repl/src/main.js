@@ -5,6 +5,7 @@ import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
 import {createMeter} from './meter.js';
+import {createEventsView} from './events-view.js';
 import {playbackCode} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
@@ -14,11 +15,12 @@ editor.value='note("c3 e3 g3 c4").s("sine").gain(.15)';
 $('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
 const read=()=>editor.value;
-let engine=null,evalError=null,diagnosticContext=null,meter=null;
+let engine=null,evalError=null,diagnosticContext=null,meter=null,eventsView=null;
 const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
-const stop=()=>engine?.stop();
+try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
+const stop=()=>{eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0;
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
@@ -35,7 +37,7 @@ async function play(){
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();if(!valid(code))throw Error('Code vide ou invalide');
-  evalError=null;visualWarnings.clear();
+  evalError=null;visualWarnings.clear();eventsView?.clear();
   const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
@@ -67,7 +69,7 @@ function render(){
   if(entry.category==='Visuels'){
    input.remove();add.textContent='Non disponible';add.disabled=true;
    if(['scope','spectrum'].includes(entry.id)){add.textContent='Afficher le moniteur';add.disabled=!meter;add.onclick=()=>document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});desc.textContent='Analyse du signal réel, sans modifier le code.';row.append(title,desc,add);drawer.append(row);continue;}
-   desc.textContent='Visualisation historique non réintégrée ; aucun effet sur le son.';row.append(title,desc,add);drawer.append(row);continue;
+   add.textContent='Afficher';add.disabled=!eventsView;add.onclick=()=>{eventsView?.select(entry.id);document.querySelector('.sonic-events')?.scrollIntoView({block:'nearest'});};desc.textContent='Événements du séquenceur en temps réel.';row.append(title,desc,add);drawer.append(row);continue;
   }
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
   add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');if(entry.kind==='modifier'){const before=read(),targets=simpleTracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.line);option.textContent=(target.line+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.line)===select.value);replace(insertModifier(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
@@ -108,13 +110,13 @@ async function init(){
   try{meter?.attach(audio.getAudioContext());}catch(e){console.warn('Analyse indisponible',e);}
   await audio.registerSynthSounds();
   // Les anciens widgets REPL ne sont pas nécessaires au son. Ne pas prétendre les afficher.
-  for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){visualWarnings.add(name);return this;}});}
-  engine=core.repl({defaultOutput:audio.webaudioOutput,getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
+  for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){try{if(name==='_punchcard'&&eventsView)eventsView.select('grid');else if(name==='_pianoroll'&&eventsView)eventsView.select('piano');else if((name==='_scope'||name==='_spectrum')&&meter)document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});else visualWarnings.add(name);}catch{visualWarnings.add(name);}return this;}});}
+  engine=core.repl({defaultOutput:(...args)=>{try{eventsView?.record(args[0],args[1],args[2],args[4]);}catch{}return audio.webaudioOutput(...args);},getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
   ready=true;controls();status('Prêt · PLAY');send('ready');
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();}catch{}});
+window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();
