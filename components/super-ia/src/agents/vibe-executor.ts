@@ -35,7 +35,7 @@ function positiveInteger(value: number | undefined, fallback: number, maximum: n
 function resolveMode(value?: AgentMode): AgentMode { return value ?? "plan"; }
 
 export async function executeVibeTask(repositoryDirectory: string, taskId: string, options: AgentExecutionOptions = {}): Promise<AgentExecutionPreview | AgentExecutionResult> {
-  if (!options.dryRun) await assertExecutionAllowed();
+  if (!options.dryRun) throw new Error("Politique IA locale : exécution distante interdite. Utiliser un moteur local validé.");
   const repository = await scanRepository(repositoryDirectory);
   const task = await getTask(repository.root, taskId);
   const mode = resolveMode(options.mode);

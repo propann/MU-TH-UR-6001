@@ -33,7 +33,7 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
   class Plugin {
     constructor() { this.app = { workspace: {getLeaf:newLeaf=>{assert.equal(newLeaf,true);return {openFile:async file=>opened.push(file.path)};}},vault:{getAbstractFileByPath:path=>path==='Serveur.md'?{path,extension:'md'}:null} }; }
     async loadData() { return saved; } async saveData(data) { writes.push(data); }
-    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else this.tradingFactory=make; }
+    registerView(type, factory) { const make=leaf=>{const view=factory(leaf);view.app=this.app;return view;};if(type==='superia-bridge-view')this.factory=make;else if(type==='superia-trading-view')this.tradingFactory=make;else if(type==='superia-sonic-lab')this.sonicFactory=make; }
     addRibbonIcon() {} addCommand() {} addSettingTab(tab) {lastSettingTab=tab;}
   }
   class ItemView { constructor() { this.contentEl = new Element(); } }
@@ -378,11 +378,13 @@ test('onde Piper : PCM WAV réel, lecture synchronisée et libération à l’ar
   text(0,'RIFF');dv.setUint32(4,40,true);text(8,'WAVE');text(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,22050,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);text(36,'data');dv.setUint32(40,4,true);dv.setInt16(44,16384,true);dv.setInt16(46,-16384,true);
   const pcm=view.readVoicePcm(bytes);assert.equal(pcm.frames,2);assert.equal(pcm.rate,22050);
   assert.equal(view.readVoicePcm(bytes.slice(0,45)),null);
-  const points=[];view.waveCanvas.width=640;view.waveCanvas.height=96;
+  const points=[];view.waveCanvas.width=240;view.waveCanvas.height=240;
   view.waveCanvas.getContext=()=>({clearRect(){},beginPath(){},moveTo(x,y){points.push([x,y]);},lineTo(x,y){points.push([x,y]);},stroke(){}});
   view.voicePcm=pcm;view.audio={currentTime:0,paused:false,pause(){this.paused=true;}};
   view.startVoiceWave();assert.match(view.waveState.text,/ONDE AUDIO/);frame(100);
-  assert.ok(points.some(([x,y])=>x===0 && y===48-0.5*96*.44),'le signal PCM déplace réellement la courbe');
+  assert.ok(points.some(([x,y])=>Math.abs(x-120)<1e-8 && Math.abs(y-(120-240*.32-0.5*240*.13))<1e-8),'le signal PCM déplace réellement le rayon');
+  assert.ok(points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=240&&y>=0&&y<=240));
+  const last=points.slice(-161);assert.ok(Math.hypot(last[0][0]-last[160][0],last[0][1]-last[160][1])<1e-8,'anneau fermé');
   view.stopVoice();assert.equal(view.voicePcm,null);assert.equal(view.waveState.text,'EN VEILLE');assert.equal(view.waveFrame,undefined);assert.ok(cancelled.length>0);
   view.onClose();
 });

@@ -1,0 +1,35 @@
+name: Sonic Lab
+on:
+  push:
+    branches: [feat/sonic-lab-integrated]
+  pull_request:
+    paths:
+      - 'components/super-ia/**'
+      - '.github/workflows/sonic-lab.yml'
+permissions:
+  contents: read
+jobs:
+  sonic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: components/super-ia/integrations/sonic-repl
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test tests/*.test.mjs ../../tests/sonic-install.test.mjs ../../tests/sonic-bridge-v2.test.mjs
+      - run: node --check src/main.js
+      - run: node --check ../obsidian/superia-bridge/main.js
+      - run: node build-embedded.mjs
+      - run: test -s dist/sonic-engine.html
+
+      - run: npm ci
+        working-directory: components/super-ia
+      - run: npm run build
+        working-directory: components/super-ia

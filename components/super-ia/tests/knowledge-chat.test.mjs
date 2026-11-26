@@ -131,16 +131,15 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
     globalThis.fetch=async()=>Response.json({message:{content:'Nouvelle réponse'}});
     assert.equal((await call('/api/chat',{model:'qwen3:8b',conversationId:active.id,conversationRevision:1,messages:[{role:'user',content:'Réessayer'}]})).json().conversation.revision,2);
     await saveEncryptedApiKey('mistral', 'fake-key-only-for-test', { root: home });
-    globalThis.fetch = async (url, init) => {
-      assert.equal(url, 'https://api.mistral.ai/v1/chat/completions');
-      const body = JSON.parse(init.body);
-      assert.doesNotMatch(JSON.stringify(body), /Repère mémoire privé|Le serveur doit être testé|sauvegarde quotidienne/);
-      assert.equal(body.messages.some(m => m.role === 'system'), false);
-      assert.equal(body.tools, undefined);
-      return Response.json({ choices: [{ message: { content: 'Réponse distante' } }] });
-    };
-    assert.equal((await call('/api/chat', { provider: 'mistral', vaultContext: true, memoryContext: true, messages: [{ role: 'user', content: 'serveur' }] })).status, 200);
-    assert.equal((await call('/api/chat',{provider:'mistral',conversationId:active.id,conversationRevision:2,messages:[{role:'user',content:'Serveur'}]})).status,400);
+    let remoteCalls=0;
+    globalThis.fetch=async()=>{remoteCalls++;throw new Error('Aucun appel attendu');};
+    for(const provider of ['mistral','groq','openai']){
+      assert.equal((await call('/api/chat/models?provider='+provider)).status,403);
+      assert.equal((await call('/api/chat',{provider,messages:[{role:'user',content:'serveur'}]})).status,403);
+    }
+    assert.equal((await call('/api/chat',{model:'qwen3:cloud',messages:[{role:'user',content:'serveur'}]})).status,403);
+    assert.equal((await call('/api/chat',{model:'embeddinggemma',messages:[{role:'user',content:'serveur'}]})).status,403);
+    assert.equal(remoteCalls,0);
     assert.equal((await call('/api/conversations/delete',{id:active.id,revision:2})).status,200);
     assert.equal((await call('/api/conversations')).json().conversations.some(item=>item.id===active.id),false);
     await call('/api/memory', { action: 'delete', id: proposal.id });
