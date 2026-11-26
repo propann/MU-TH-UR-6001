@@ -37,7 +37,7 @@ function replace(code,expected){const before=read();if(expected!==undefined&&bef
 function status(s){$('status').textContent=s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
-projectUI=createProjectUI($('editor'),{status,legacyRead:read,onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=enabled;$('drawer').hidden=enabled;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=enabled;$('drawer').hidden=enabled;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
  if(!ready||pending)return;
@@ -132,6 +132,7 @@ window.addEventListener('message',e=>{
    if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project)});}
    else send('result',{id:m.id,ok:true,code:read()});
   }
+  else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled)throw Error('Commande monopartition indisponible en mode projet');
   else if(m.type==='append'&&typeof m.expected==='string'&&typeof m.fragment==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(assembleTracks(read(),m.fragment),m.expected);send('result',{id:m.id,ok:true});}

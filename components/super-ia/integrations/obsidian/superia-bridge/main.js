@@ -1017,6 +1017,8 @@ class IntegratedSonicView extends ItemView {
     const side=grid.createDiv({cls:'sonic-integrated-chat'});
     const top=side.createDiv({cls:'sonic-side-top'});
     top.createEl('strong',{text:'MOTHER'});
+    this.voiceMixer=side.createDiv({cls:'sonic-side-mixer'});this.voiceMixer.hidden=true;this.voiceFaders=new Map();
+    for(const id of ['01','02','03']){const row=this.voiceMixer.createDiv({cls:'sonic-side-fader'}),label=row.createEl('span',{text:id}),slider=row.createEl('input',{attr:{type:'range',min:'0',max:'1',step:'0.01','aria-label':'Volume voix '+id}}),value=row.createEl('span',{text:'—'}),reset=row.createEl('button',{text:'↺',attr:{title:'Conserver le gain du code','aria-label':'Réinitialiser gain voix '+id}});slider.value='0.15';slider.oninput=()=>value.setText(Math.round(Number(slider.value)*100)+'%');slider.onchange=()=>this.perform('project-gain',{partitionId:id,gain:Number(slider.value)},()=>this.status.setText('Volume · UPDATE pour jouer'));reset.onclick=()=>this.perform('project-gain',{partitionId:id,gain:null},()=>this.status.setText('Gain du code · UPDATE pour jouer'));this.voiceFaders.set(id,{label,slider,value,reset});}
     const memoryPanel=side.createEl('details',{cls:'sonic-fold'});
     memoryPanel.createEl('summary',{text:'Bibliothèque Strudel'});
     const memory=memoryPanel.createDiv({cls:'sonic-actions'});
@@ -1171,6 +1173,7 @@ class IntegratedSonicView extends ItemView {
     if(this.export)this.export.disabled=!this.ready||this.requests.size>0;
     if(this.importButton)this.importButton.disabled=!this.ready||this.requests.size>0||!!this.busy;
     const locked=!this.ready||this.requests.size>0||!!this.busy;
+    for(const f of this.voiceFaders?.values()||[]){f.slider.disabled=locked;f.reset.disabled=locked;}
     if(this.musicInsert)this.musicInsert.disabled=locked||!this.musicEntries?.length;
     if(this.musicReplace)this.musicReplace.disabled=locked||!this.musicEntries?.length;
     if(this.musicSave)this.musicSave.disabled=locked||!!this.saving;
@@ -1190,6 +1193,7 @@ class IntegratedSonicView extends ItemView {
     if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();
       if(this.recoverCode){const code=this.recoverCode;this.recoverCode=null;this.perform('snapshot',{purpose:'import'},snapshot=>this.perform('replace',{code,expected:snapshot.code},()=>this.status.setText('Dernier snapshot restauré · lecture manuelle')));}
       return;}
+    if(m.type==='mix-state'&&this.voiceMixer){if(typeof m.enabled!=='boolean')return;this.voiceMixer.hidden=!m.enabled;if(m.enabled&&Array.isArray(m.channels)&&m.channels.length===3){for(const ch of m.channels){const f=this.voiceFaders.get(ch?.id);if(!f||typeof ch.name!=='string'||!(ch.gain===null||(typeof ch.gain==='number'&&Number.isFinite(ch.gain)&&ch.gain>=0&&ch.gain<=1)))continue;f.label.setText(ch.id+' '+ch.name.slice(0,48));f.slider.value=String(ch.gain??.15);f.value.setText(ch.gain===null?'CODE':Math.round(ch.gain*100)+'%');}}this.refreshControls();return;}
     if(typeof m.id!=='string')return;
     const request=this.requests.get(m.id);if(!request)return;
     if(m.type!=='result'||typeof m.ok!=='boolean')return;
@@ -1226,7 +1230,7 @@ class IntegratedSonicView extends ItemView {
     if(this.closed||!this.engineHTML)return;
     this.generation++;this.pending?.destroy(new Error('Moteur redémarré'));this.pending=null;this.busy=false;this.ready=false;this.proposalBase=undefined;
     for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();clearTimeout(this.readyTimer);
-    this.recoverCode=this.lastSnapshot;
+    this.recoverCode=this.lastSnapshot;if(this.voiceMixer)this.voiceMixer.hidden=true;
     const old=this.frame;const parent=old.parentElement;
     this.frame=parent.createEl('iframe',{attr:{title:'Strudel isolé',sandbox:'allow-scripts',allow:'autoplay',referrerpolicy:'no-referrer'}});
     parent.insertBefore(this.frame,old);old.remove();this.refreshControls();
