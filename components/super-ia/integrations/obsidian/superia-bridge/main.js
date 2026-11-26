@@ -1118,15 +1118,9 @@ class IntegratedSonicView extends ItemView {
     this.perform('snapshot',{purpose:'import'},m=>{
       let code=entry.code;
       if(append){
-        if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux'||/^\s*setcp[ms]\(/m.test(code))throw Error('Fragment à intégrer manuellement ou remplacer');
-        if(/^\s*\$:/m.test(code)||/^\s*\$:/m.test(m.code)){
-          if(!/^\s*\$:/.test(code))code='$: '+code;
-          code=m.code.trimEnd()+'\n\n'+code;
-        }else{
-          const current=m.code.trim().replace(/;$/,'');
-          if(/^\s*setcp[ms]\(/m.test(current))throw Error('Tempo global : intégrer le fragment dans stack() manuellement');
-          code='stack(\n'+current+',\n'+code.trim().replace(/;$/,'')+'\n)';
-        }
+        if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux')throw Error('Fragment à intégrer manuellement ou remplacer');
+        this.perform('append',{fragment:this.parseImport(code),expected:m.code},()=>this.status.setText('Fragment ajouté · UPDATE pour jouer'));
+        return;
       }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
       this.perform('replace',{code,expected:m.code},()=>{if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
