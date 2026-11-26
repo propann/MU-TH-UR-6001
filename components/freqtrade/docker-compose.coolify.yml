@@ -281,7 +281,31 @@ services:
     volumes:
       - quant_user_data:/workspace/user_data
 
+  # Independent public-data and backtest workspace. No execution volume,
+  # credentials, Docker socket or published port.
+  hyperliquid-lab:
+    profiles: ["hyperliquid-research"]
+    image: quant-core/engine:local
+    build:
+      context: .
+      dockerfile: Dockerfile.engine
+    entrypoint: ["freqtrade"]
+    environment:
+      TZ: UTC
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+    cpus: ${RESEARCH_CPU_LIMIT:-1.0}
+    mem_limit: ${RESEARCH_MEMORY_LIMIT:-1024m}
+    pids_limit: 256
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - quant_hyperliquid_research:/freqtrade/user_data
+
 volumes:
+  quant_hyperliquid_research:
   quant_user_data:
   quant_freqai_data:
   quant_freqai_runtime:
