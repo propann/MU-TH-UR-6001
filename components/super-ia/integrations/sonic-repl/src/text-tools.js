@@ -4,7 +4,7 @@ import {javascript} from '@codemirror/lang-javascript';
 import {syntaxHighlighting,HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {autocompletion} from '@codemirror/autocomplete';
-import {history,historyKeymap} from '@codemirror/commands';
+import {history,historyKeymap,undo,redo,isolateHistory} from '@codemirror/commands';
 import {tracks,parameters,changeEffect,addEffect,trackAnnotations} from './track-editor.js';
 
 const choices=['gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5)','fast(2)','slow(2)','rev()','decay(.1)','sustain(0)'];
@@ -59,8 +59,8 @@ export function setupTextTools(editor,replace,status,live){
  const state=EditorState.create({doc:original.get.call(editor),extensions:[javascript(),syntaxHighlighting(colors),history(),autocompletion({override:[completion]}),EditorView.decorations.compute(['doc'],decorate),EditorView.lineWrapping,keymap.of([{key:'Mod-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Alt-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Mod-.',run:()=>{document.getElementById('stop').click();return true;}},...historyKeymap]),EditorView.updateListener.of(u=>{if(u.docChanged)original.set.call(editor,u.state.doc.toString());})]});
  view=new EditorView({state,parent:host});
  // Garder le contrat textarea du transport, des snapshots et de la recette navigateur.
- Object.defineProperty(editor,'value',{configurable:true,get(){return view.state.doc.toString();},set(value){const s=String(value);if(s!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s}});}});
+ Object.defineProperty(editor,'value',{configurable:true,get(){return view.state.doc.toString();},set(value){const s=String(value);if(s!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s},annotations:isolateHistory.of('full')});}});
  editor.hidden=true;editor.focus=()=>view.focus();
  const selected=()=>{const at=view.state.selection.main.head,list=tracks(view.state.doc.toString());return list.find(t=>at>=t.start&&at<=t.end)||list[0];};
- return {refresh(){},selected,dispose(){view.destroy();delete editor.value;host.remove();editor.hidden=false;}};
+ return {refresh(){},selected,undo:()=>undo(view),redo:()=>redo(view),dispose(){view.destroy();delete editor.value;host.remove();editor.hidden=false;}};
 }

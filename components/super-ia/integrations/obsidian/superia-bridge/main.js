@@ -1051,7 +1051,7 @@ class IntegratedSonicView extends ItemView {
     this.diff=this.proposalPanel.createEl('pre',{cls:'sonic-diff',attr:{'aria-label':'Aperçu des modifications'}});
     this.proposal=this.proposalPanel.createEl('textarea',{attr:{readonly:'true','aria-label':'Code proposé'}});
     this.apply=this.proposalPanel.createEl('button',{text:'Appliquer au morceau'});this.apply.disabled=true;
-    this.apply.onclick=()=>this.perform('generated',{code:this.proposal.value,expected:this.proposalBase},()=>{this.proposalBase=undefined;if(this.proposalPanel)this.proposalPanel.hidden=true;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
+    this.apply.onclick=()=>this.perform('generated',{code:this.proposal.value,expected:this.proposalBase},()=>{this.motherApplied=true;this.proposalBase=undefined;if(this.proposalPanel)this.proposalPanel.hidden=true;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
     this.save=header.createEl('button',{text:'Enregistrer',cls:'sonic-save-primary',attr:{title:'Enregistrer le morceau dans Strudel/morceaux'}});this.save.disabled=true;
     this.save.onclick=()=>this.saveCurrentSong();
     this.savedNotice=root.createDiv({cls:'sonic-saved-notice',attr:{role:'status'}});this.savedNotice.hidden=true;root.insertBefore(this.savedNotice,grid);
@@ -1094,16 +1094,18 @@ class IntegratedSonicView extends ItemView {
     if(blocks.length!==1)throw Error('Un bloc Strudel est requis');
     const code=this.parseImport(blocks[0][1]);
     const front=text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]||'';
-    const title=front.match(/^title:[ \t]*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g,'');
+    const rawTitle=front.match(/^title:[ \t]*(.+)$/m)?.[1]?.trim();let title=rawTitle;
+    if(rawTitle?.startsWith('"')){try{const parsed=JSON.parse(rawTitle);if(typeof parsed==='string')title=parsed;}catch{title=rawTitle.replace(/^"|"$/g,'');}}else if(rawTitle?.startsWith("'"))title=rawTitle.replace(/^'|'$/g,'').replace(/''/g,"'");
     return {code,title,validated:/^valide:\s*true\s*$/m.test(front)};
   }
-  async refreshMusic(){
+  async refreshMusic(preferredPath){
     const serial=(this.musicSerial||0)+1;this.musicSerial=serial;
     this.musicSelect.replaceChildren();this.musicEntries=[];this.refreshControls();
     const category=this.musicCategorySelect.value;
     const files=this.app.vault.getMarkdownFiles().filter(f=>this.musicCategory(f.path)===category).sort((a,b)=>a.path.localeCompare(b.path));
     let skipped=0;const entries=[];
-    for(const file of files.slice(0,500)){
+    const selected=files.slice(0,500);const preferred=files.find(f=>f.path===preferredPath);if(preferred&&!selected.includes(preferred))selected.splice(499,1,preferred);
+    for(const file of selected){
       try{const note=this.parseMusicNote(await this.app.vault.cachedRead(file));entries.push({...note,path:file.path,title:note.title||file.basename});}catch{skipped++;}
       if(this.closed||serial!==this.musicSerial)return;
     }
@@ -1123,7 +1125,7 @@ class IntegratedSonicView extends ItemView {
         return;
       }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
-      this.perform('replace',{code,expected:m.code},()=>{if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
+      this.perform('replace',{code,expected:m.code},()=>{this.motherApplied=false;if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
     });
   }
   saveCurrentSong(){
@@ -1131,15 +1133,15 @@ class IntegratedSonicView extends ItemView {
     const title=this.title.value.trim();
     if(!title){this.status.setText('Donne un titre au morceau avant de sauvegarder');this.title.focus();return;}
     this.perform('snapshot',{purpose:'save'},async m=>{
-      const saved=await this.saveMusic(m.code,'Morceaux',title);
+      const saved=await this.saveMusic(m.code,'Morceaux',title,{refresh:false});
       if(!saved||this.closed)return;
       this.savedPath=saved.path;this.savedLabel.setText('Enregistré : '+saved.title);this.savedNotice.hidden=false;
       this.musicCategorySelect.value='Morceaux';
-      try{await this.refreshMusic();const index=this.musicEntries?.findIndex(e=>e.path===saved.path);if(index>=0)this.musicSelect.value=String(index);this.refreshControls();}catch(e){this.status.setText('Morceau enregistré, bibliothèque : '+e.message);return;}
+      try{await this.refreshMusic(saved.path);const index=this.musicEntries?.findIndex(e=>e.path===saved.path);if(index>=0)this.musicSelect.value=String(index);this.refreshControls();}catch(e){this.status.setText('Morceau enregistré, bibliothèque : '+e.message);return;}
       this.status.setText('Enregistré : '+saved.title);
     });
   }
-  async saveMusic(code,category=this.musicCategorySelect.value,requestedTitle=this.musicTitle.value){
+  async saveMusic(code,category=this.musicCategorySelect.value,requestedTitle=this.musicTitle.value,{refresh=true}={}){
     if(this.saving)return;
     this.saving=true;this.refreshControls();
     try{
@@ -1153,9 +1155,9 @@ class IntegratedSonicView extends ItemView {
       if(!vault.getAbstractFileByPath(dir)){try{await vault.createFolder(dir);}catch(e){if(!vault.getAbstractFileByPath(dir))throw e;}}
     }
     const path='Strudel/'+folder+'/'+slug+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.md';
-    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: manuel','date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: strudel-v1','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
+    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: '+(this.motherApplied?'manuel_et_mother':'manuel'),'date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: strudel-v1','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
     await vault.create(path,note);
-    if(!this.closed){this.status.setText('Enregistré : '+title);try{await this.refreshMusic();}catch(e){this.status.setText('Enregistré : '+title+' · actualisation : '+e.message);}}
+    if(!this.closed){this.status.setText('Enregistré : '+title);try{if(refresh)await this.refreshMusic(path);}catch(e){this.status.setText('Enregistré : '+title+' · actualisation : '+e.message);}}
     return {path,title};
     }finally{this.saving=false;if(!this.closed)this.refreshControls();}
   }
@@ -1273,7 +1275,7 @@ class IntegratedSonicView extends ItemView {
         this.chatHistory.push({role:'user',content:instruction},{role:'assistant',content:reply.message.slice(0,4000)});
         this.chatHistory=this.chatHistory.slice(-12);
         this.log.createEl('p',{text:'MOTHER : '+reply.message.slice(0,12000)});
-        if(reply.code!==null){const next=this.parseImport(reply.code);if(/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\s+(?:(?:une?|la|le|des|du|de la)\s+)?(?:piste|basse|mélodie|melodie|nappe|arpège|arpege|batterie|instrument|accords?|percussions?|texture|track|bass|drums)\b/i.test(instruction)&&!this.preservesAdditiveCode(code,next)){this.status.setText('Ajout refusé : partition initiale non préservée');this.log.createEl('p',{text:'Mother : proposition non appliquée, car elle ne conserve pas la partition initiale. Reformule ou demande une modification ciblée.'});return;}this.proposal.value=next;this.proposalBase=code;this.diff.setText('Partition proposée · ne sera pas jouée automatiquement');if(this.proposalPanel){this.proposalPanel.hidden=false;this.proposalPanel.open=true;}this.perform('generated',{code:next,expected:code},()=>{this.proposalBase=undefined;this.proposalPanel.hidden=true;this.status.setText('Partition modifiée par Mother · UPDATE pour jouer');});}
+        if(reply.code!==null){const next=this.parseImport(reply.code);if(/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\s+(?:(?:une?|la|le|des|du|de la)\s+)?(?:piste|basse|mélodie|melodie|nappe|arpège|arpege|batterie|instrument|accords?|percussions?|texture|track|bass|drums)\b/i.test(instruction)&&!this.preservesAdditiveCode(code,next)){this.status.setText('Ajout refusé : partition initiale non préservée');this.log.createEl('p',{text:'Mother : proposition non appliquée, car elle ne conserve pas la partition initiale. Reformule ou demande une modification ciblée.'});return;}this.proposal.value=next;this.proposalBase=code;this.diff.setText('Partition proposée · ne sera pas jouée automatiquement');if(this.proposalPanel){this.proposalPanel.hidden=false;this.proposalPanel.open=true;}this.perform('generated',{code:next,expected:code},()=>{this.motherApplied=true;this.proposalBase=undefined;this.proposalPanel.hidden=true;this.status.setText('Partition modifiée par Mother · UPDATE pour jouer');});}
       }else{
         const proposed=answer.replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
         if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60')||proposed.includes('\0'))throw Error('Proposition invalide.');

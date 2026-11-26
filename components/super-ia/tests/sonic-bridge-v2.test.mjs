@@ -134,3 +134,16 @@ test('Mother : rejet moteur conserve la proposition et affiche erreur',async()=>
  await v.receive({type:'result',id:sent[0].id,ok:false,message:'Mother : effet non autorisé'});
  assert.equal(v.proposalBase,'note("c4")');assert.match(status.at(-1),/non autorisé/);
 });
+
+test('titre JSON échappé et Unicode relu sans perte',()=>{
+ const {v}=fixture();const title='Écho "6001" \\ nuit';
+ const note='---\ntitle: '+JSON.stringify(title)+'\n---\n\n\x60\x60\x60strudel\nnote("c4")\n\x60\x60\x60\n';
+ assert.equal(v.parseMusicNote(note).title,title);
+});
+test('bibliothèque : sélection du fichier sauvegardé au-delà de 500',async()=>{
+ const {v}=fixture();const files=Array.from({length:501},(_,i)=>({path:'Strudel/morceaux/'+String(i).padStart(3,'0')+'.md',basename:String(i)}));
+ v.app={vault:{getMarkdownFiles:()=>files,cachedRead:async()=>'\x60\x60\x60strudel\nnote("c4")\n\x60\x60\x60\n'}};
+ v.musicCategorySelect={value:'Morceaux'};v.musicSelect={replaceChildren(){},createEl(){}};
+ await v.refreshMusic(files[500].path);
+ assert.equal(v.musicEntries.length,500);assert.ok(v.musicEntries.some(e=>e.path===files[500].path));
+});

@@ -28,9 +28,9 @@ function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
 function liveParameter(before,after){if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
 function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
-const history=[];
+
 let textTools=null;
-function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;history.push({before,after:code});if(history.length>30)history.shift();textTools?.refresh();}
+function replace(code,expected){const before=read();if(expected!==undefined&&before!==expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');if(!valid(code))throw Error('Code invalide');editor.value=code;textTools?.refresh();}
 function status(s){$('status').textContent=s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter);}catch(e){console.warn('Outils texte indisponibles',e);}
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
@@ -59,7 +59,7 @@ $('play').onclick=play;
 $('update').onclick=play;
 $('stop').onclick=action(async()=>{generation++;await stop();status('STOP');});
 controls();
-$('undo').onclick=action(()=>{if(history.length){const last=history[history.length-1];if(read()!==last.after)throw Error('Éditions manuelles détectées : utiliser Undo natif.');editor.value=last.before;textTools?.refresh();history.pop();status('Insertion annulée · Update pour jouer');}});
+$('undo').onclick=action(()=>{cancelLive();if(textTools?.undo())status('Modification annulée · UPDATE pour jouer');else status('Aucune modification à annuler');});
 let category='Boucles';
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
