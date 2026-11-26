@@ -1,3 +1,34 @@
+# Roadmap Sonic Lab — état V1 RC et suites
+
+## V1 : périmètre stabilisé
+
+c6d0768, 46 tests unitaires, 38 recettes audio, CI verte après relance du navigateur, installation et retour global positif de recette Obsidian. Voir [qualification](../../../docs/SONIC_LAB_V1_QUALIFICATION.md). Ne pas assimiler ce retour global à une mesure exhaustive de chaque contrôle.
+
+- [x] Transport et signal audio, visualisations, master, molette après STOP.
+- [x] Trois partitions permanentes, tempo commun, racks et orbits.
+- [x] Catalogue disponible et import historique, insertion ciblée.
+- [x] Mother : discussion et rédaction atomique, contexte global, références locales.
+- [x] Persistance structurée, morceaux et entrées de partitions liées.
+- [x] Installation contrôlée et sauvegarde des artefacts.
+- [x] Documentation consolidée.
+- [ ] Promotion main / tag / publication : décision séparée.
+- [ ] Audit de licences complet avant redistribution ; mesures d'isolation FX et robustesse audio prolongée.
+
+## V1.1 — priorités proposées, non promises
+
+1. Banque de samples locale originale ou licenciée, manifeste, cinq entrées aujourd'hui désactivées.
+2. Tests navigateur de restauration intégrale et corpus Mother plus riche ; validation des conflits, réouvertures, performances prolongées.
+3. Confort d'édition et complétion sans agrandir l'interface ; mesurer avant de modifier.
+4. Évaluer bus de gain post-effets et isolation réelle des queues, sans appeler les overrides actuels des faders physiques.
+
+## Après V1.1
+
+Export WAV/stems, sampler, MIDI/OSC avec consentement de périphérique et panic, scènes/arrangements, contrôleurs physiques. Chaque évolution doit préserver le format, la compatibilité du coffre, les tests audio et le contrôle humain. Ne pas ajouter de dépendances ou de réseau sans justification.
+
+## Historique conservé
+
+Les étapes et cases ci-dessous sont historiques, non l'état actuel. Voir aussi les commits et audits datés.
+
 # SONIC LAB — Roadmap vivante
 
 ## Méthode

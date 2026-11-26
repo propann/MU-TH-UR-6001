@@ -319,6 +319,10 @@ superia web
 - au moins trois mesures réelles comparables par fournisseur et par mode ;
 - import automatique des mesures depuis les receipts.
 
+## Sonic Lab V1
+
+Studio musical local intégré à Obsidian : trois partitions synchronisées, racks FX, bibliothèque de morceaux liés et copilote Mother. [Documentation complète](docs/SONIC_LAB.md) · [Guide utilisateur](docs/SONIC_LAB_GUIDE_UTILISATEUR.md) · [Qualification](../../docs/SONIC_LAB_V1_QUALIFICATION.md). Pour ce module, develop est la branche d'intégration et main la branche stable ; les indications de worktree historiques ci-dessus concernent le socle Super IA.
+
 ## Documentation
 
 - [Mémoire locale et Obsidian : usage, activation et retour arrière](docs/MEMOIRE_OBSIDIAN.md)

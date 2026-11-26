@@ -1,3 +1,7 @@
+# Livraison historique — étapes antérieures à la V1 RC
+
+> Les sections ci-dessous décrivent des versions antérieures. Pour l'état actuel, consulter [Sonic Lab V1](SONIC_LAB.md) et [qualification finale](../../../docs/SONIC_LAB_V1_QUALIFICATION.md).
+
 # Sonic Lab — référence de livraison du 26 novembre 2026
 
 ## Référence et qualification
