@@ -4,6 +4,7 @@ import * as tonal from '@strudel/tonal';
 import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
+import {playbackCode} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
@@ -31,7 +32,7 @@ async function play(){
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=read();if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;
-  const result=await engine.evaluate(code);
+  const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
