@@ -191,3 +191,14 @@
 @media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}.sonic-integrated-chat{min-height:200px}.sonic-integrated-header strong{display:none}}
 
 .sonic-integrated-chat [hidden]{display:none!important}.sonic-integrated-grid{grid-template-columns:minmax(0,1fr) minmax(190px,22%)}.sonic-fold .sonic-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}.sonic-fold .sonic-actions :is(input,select){grid-column:1/-1}.sonic-fold .sonic-actions button{min-width:0;white-space:normal;height:auto;padding:3px;font-size:10px}.sonic-integrated-chat .sonic-chat-log{font-size:12px;line-height:1.45}@media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}}
+
+/* Titre de composition accessible et confirmation persistante. */
+.sonic-integrated-header .sonic-song-title{order:1;flex:1 1 160px;min-width:90px;max-width:340px;height:26px;color:#d8ffd0;background:#101b12;border:1px solid #456a4b;font:12px ui-monospace,monospace;padding:3px 6px;user-select:text}
+.sonic-integrated-header .sonic-save-primary{order:2}
+.sonic-integrated-header button:last-child{order:3}
+.sonic-integrated-header span{order:4;flex:1 1 120px}
+.sonic-saved-notice{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid #304b35;font-size:12px}
+.sonic-saved-notice[hidden]{display:none}
+.sonic-saved-notice span{flex:1;min-width:0;overflow-wrap:anywhere;color:#a7e88b}
+.sonic-saved-notice button{height:24px;font-size:11px;white-space:nowrap}
+@media(max-width:750px){.sonic-integrated-header{flex-wrap:wrap}.sonic-integrated-header span{flex:1 1 100%}}
