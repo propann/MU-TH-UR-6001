@@ -2,3 +2,5 @@
 #categories{position:sticky;bottom:0;background:#101912;z-index:2}#categories input{flex:1;min-width:180px;background:#080e0a;color:#a7e88b;border:1px solid #48664b;padding:9px}button[aria-pressed=true]{border-color:#e2b56e;color:#e2b56e}button:disabled{opacity:.45;cursor:not-allowed}#drawer article{border:1px solid #304b35;background:#101912;padding:10px;display:flex;flex-direction:column;gap:6px}#drawer small{color:#a2b69e;min-height:3em}#drawer textarea{min-height:85px}#drawer{max-height:35vh;overflow:auto;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
 
 #drawer small{min-height:0}#drawer textarea{min-height:48px}#drawer article{padding:6px;gap:4px}#drawer{max-height:28vh}#status{font-size:11px;overflow-wrap:anywhere}
+
+.sonic-meter{display:flex;align-items:center;gap:8px;margin-bottom:5px;border:1px solid #304b35;background:#080e0a;padding:4px 8px}.sonic-meter span{font-size:10px;min-width:110px;color:#a7e88b}.sonic-meter canvas{display:block;width:100%;min-width:0;height:56px;flex:1}@media(max-width:500px){.sonic-meter span{min-width:75px}.sonic-meter canvas{height:44px}}
