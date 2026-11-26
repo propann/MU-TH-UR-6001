@@ -10,7 +10,7 @@ const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
-window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='wheel'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.dispatchEvent(new WheelEvent('wheel',{deltaY:e.data.value,bubbles:true,cancelable:true}));return;}if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -25,7 +25,7 @@ setInterval(()=>{
   const data=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(data);
   for(const x of data)peak=Math.max(peak,Math.abs(x));
  }
- parent.postMessage({probe:'measure',peak,visualPeak:Number(document.querySelector('.sonic-meter')?.dataset.peak||0),events:Number(document.querySelector('.sonic-events')?.dataset.events||0),status:document.getElementById('status')?.textContent},'*');
+ parent.postMessage({probe:'measure',peak,visualPeak:Number(document.querySelector('.sonic-meter')?.dataset.peak||0),events:Number(document.querySelector('.sonic-events')?.dataset.events||0),code:document.getElementById('live-code')?.value,status:document.getElementById('status')?.textContent},'*');
 },50);
 </script>`;
 const html=bundle.replace('</head>',probe+'</head>');
@@ -71,6 +71,18 @@ try{
  await command('slider',.15);await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
  await command('stop');await quiet();
  console.log('Slider inline : modification réelle du signal sans UPDATE');
+ await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:'note("c3*4").s("sine").gain(.15)'})+',"*");window.samples=[];true');
+ await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('wheel',-100);
+ await until('window.samples.at(-1)?.code?.includes("gain(0.16)")');
+ await command('wheel',100);
+ await until('window.samples.at(-1)?.code?.includes("gain(0.15)")');
+ await command('wheel',-100);await command('wheel',-100);await command('stop');await quiet();
+ assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
+ await command('wheel',-100);await quiet();
+ assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
+ assert.deepEqual(await evaluate('window.errors'),[]);
+ console.log('Molette, gestes rapprochés et STOP : aucune relance automatique');
  const failures=[];
  for(const entry of catalog.filter(e=>!e.requires.length)){
   const code=entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:entry.code;
