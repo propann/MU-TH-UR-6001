@@ -1015,6 +1015,17 @@ class IntegratedSonicView extends ItemView {
     const grid=root.createDiv({cls:'sonic-integrated-grid'});
     this.frame=grid.createEl('iframe',{attr:{title:'Strudel isolé',sandbox:'allow-scripts',allow:'autoplay',referrerpolicy:'no-referrer'}});
     const side=grid.createDiv({cls:'sonic-integrated-chat'});
+    const memory=side.createDiv({cls:'sonic-actions'});
+    this.musicCategorySelect=memory.createEl('select',{attr:{'aria-label':'Catégorie musicale'}});
+    for(const label of Object.keys(this.musicCategories()))this.musicCategorySelect.createEl('option',{value:label,text:label});
+    this.musicSelect=memory.createEl('select',{attr:{'aria-label':'Fragment Obsidian'}});
+    this.musicTitle=memory.createEl('input',{attr:{placeholder:'Nom du nouveau fragment','aria-label':'Nom du fragment'}});
+    this.musicInsert=memory.createEl('button',{text:'Insérer'});this.musicInsert.onclick=()=>this.loadMusic(true);
+    this.musicReplace=memory.createEl('button',{text:'Remplacer'});this.musicReplace.onclick=()=>this.loadMusic(false);
+    this.musicSave=memory.createEl('button',{text:'Nouveau fragment'});this.musicSave.onclick=()=>this.perform('snapshot',{purpose:'save'},m=>this.saveMusic(m.code));
+    this.musicRefresh=memory.createEl('button',{text:'Actualiser'});this.musicRefresh.onclick=()=>void this.refreshMusic().catch(e=>this.status.setText(e.message));
+    this.musicCategorySelect.onchange=this.musicRefresh.onclick;
+    this.musicSelect.onchange=()=>this.refreshControls();
     side.createEl('h3',{text:'MOTHER / COMPOSER'});
     this.title=side.createEl('input',{attr:{placeholder:'Titre du morceau','aria-label':'Titre'}});this.title.value='Nostromo Signal';
     this.key=side.createEl('input',{attr:{placeholder:'Tonalité (facultatif)','aria-label':'Tonalité'}});
@@ -1043,6 +1054,7 @@ class IntegratedSonicView extends ItemView {
     this.reset=header.createEl('button',{text:'Redémarrer le moteur'});
     this.reset.onclick=()=>{if(this.win.confirm('Arrêter et redémarrer ? Les éditions depuis le dernier snapshot peuvent être perdues.'))void this.restart();};
     this.win=root.ownerDocument.defaultView;
+    void this.refreshMusic().catch(e=>this.status.setText(e.message));
     this.listener=e=>{if(e.source!==this.frame.contentWindow||e.origin!=='null'||!e.data||e.data.channel!=='sonic-v2')return;void this.receive(e.data);};
     this.win.addEventListener('message',this.listener);
     this.readyTimer=setTimeout(()=>{if(!this.closed&&!this.ready)this.status.setText('Moteur non initialisé : vérifier le bundle et rouvrir la vue.');},15000);
@@ -1059,6 +1071,68 @@ class IntegratedSonicView extends ItemView {
       this.refreshControls();
     }catch(e){if(!this.closed)this.status.setText('IA locale indisponible : '+e.message);}
   }
+
+  musicCategories(){return {'Mélodie':'Melodies','Nappe':'Nappes','Arpège':'Arpeges','Basse':'Basses','Accords':'Accords','Batterie':'Batteries','Effets':'Effets','Instruments':'Instruments','Textures':'Textures','Morceaux':'morceaux','Expériences':'Experiences'};}
+  musicCategory(path){
+    const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z]/g,'');
+    const parts=path.split('/');if(parts[0]!=='Strudel')return null;
+    const name=normalize(parts.length>2?parts[1]:parts[1].replace(/\.md$/i,''));
+    return Object.entries(this.musicCategories()).find(([label,folder])=>name===normalize(label)||name===normalize(folder))?.[0]||null;
+  }
+  parseMusicNote(text){
+    if(typeof text!=='string'||text.length>50000)throw Error('Note trop volumineuse');
+    const blocks=[...text.matchAll(/^\x60\x60\x60strudel[ \t]*\r?\n([\s\S]*?)^\x60\x60\x60[ \t]*$/gm)];
+    if(blocks.length!==1)throw Error('Un bloc Strudel est requis');
+    const code=this.parseImport(blocks[0][1]);
+    const front=text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]||'';
+    const title=front.match(/^title:[ \t]*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g,'');
+    return {code,title,validated:/^valide:\s*true\s*$/m.test(front)};
+  }
+  async refreshMusic(){
+    const serial=(this.musicSerial||0)+1;this.musicSerial=serial;
+    this.musicSelect.replaceChildren();this.musicEntries=[];this.refreshControls();
+    const category=this.musicCategorySelect.value;
+    const files=this.app.vault.getMarkdownFiles().filter(f=>this.musicCategory(f.path)===category).sort((a,b)=>a.path.localeCompare(b.path));
+    let skipped=0;const entries=[];
+    for(const file of files.slice(0,500)){
+      try{const note=this.parseMusicNote(await this.app.vault.cachedRead(file));entries.push({...note,path:file.path,title:note.title||file.basename});}catch{skipped++;}
+      if(this.closed||serial!==this.musicSerial)return;
+    }
+    if(this.closed||serial!==this.musicSerial)return;
+    this.musicEntries=entries;
+    for(const [i,e] of entries.entries())this.musicSelect.createEl('option',{value:String(i),text:e.title+(e.validated?' ✓':' · essai')+' — '+e.path});
+    this.status.setText(entries.length+' fragments'+(skipped?' · '+skipped+' notes ignorées':'')+(files.length>500?' · limite 500':''));
+    this.refreshControls();
+  }
+  loadMusic(append){
+    const entry=this.musicEntries?.[Number(this.musicSelect.value)];if(!entry)return;
+    this.perform('snapshot',{purpose:'import'},m=>{
+      let code=entry.code;
+      if(append){
+        if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux'||/^\s*setcp[ms]\(/m.test(code))throw Error('Fragment à intégrer manuellement ou remplacer');
+        if(!/^\s*\$:/.test(code))code='$: '+code;
+        code=m.code.trimEnd()+'\n\n'+code;
+      }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
+      code=this.parseImport(code);
+      this.perform('replace',{code,expected:m.code},()=>this.status.setText('Fragment chargé · lecture manuelle'));
+    });
+  }
+  async saveMusic(code){
+    const category=this.musicCategorySelect.value,folder=this.musicCategories()[category];
+    if(!folder)throw Error('Catégorie invalide');
+    code=this.parseImport(code);
+    const title=(this.musicTitle.value.trim()||'Fragment').replace(/[\r\n]/g,' ').slice(0,80);
+    const slug=title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'fragment';
+    const vault=this.app.vault;
+    for(const dir of ['Strudel','Strudel/'+folder]){
+      if(!vault.getAbstractFileByPath(dir)){try{await vault.createFolder(dir);}catch(e){if(!vault.getAbstractFileByPath(dir))throw e;}}
+    }
+    const path='Strudel/'+folder+'/'+slug+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.md';
+    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: manuel','date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.2','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
+    await vault.create(path,note);
+    if(!this.closed){await this.refreshMusic();this.status.setText('Création enregistrée : '+path);}
+  }
+
   refreshControls(){
     this.ask.disabled=!this.ready||!this.model.value||!!this.busy||this.requests.size>0;
     this.save.disabled=!this.ready||!!this.saving||this.requests.size>0;
@@ -1066,6 +1140,10 @@ class IntegratedSonicView extends ItemView {
     if(this.cancel)this.cancel.disabled=!this.busy;
     if(this.export)this.export.disabled=!this.ready||this.requests.size>0;
     if(this.importButton)this.importButton.disabled=!this.ready||this.requests.size>0||!!this.busy;
+    const locked=!this.ready||this.requests.size>0||!!this.busy;
+    if(this.musicInsert)this.musicInsert.disabled=locked||!this.musicEntries?.length;
+    if(this.musicReplace)this.musicReplace.disabled=locked||!this.musicEntries?.length;
+    if(this.musicSave)this.musicSave.disabled=locked;
   }
   perform(type,fields,done){
     if(this.closed||!this.ready||this.requests.size)return;
