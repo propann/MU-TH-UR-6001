@@ -45,3 +45,11 @@ SHA, OS, version Obsidian, résultat PLAY/UPDATE/STOP, molette et sliders multip
 
 ## Suite
 Roadmap : convention catalogue/coffre/Composer, banque locale licenciée, mixage par piste, puis MIDI/export. Aucun déploiement automatique. Respecter les licences et vérifier les notices avant redistribution.
+
+## Qualification complémentaire — Obsidian et Mother
+- Référence de recette : 433cac9. CI https://github.com/propann/MU-TH-UR-6001/actions/runs/45796119661 réussie. Tests bridge locaux 10/10.
+- Retour utilisateur : insertion de code Mother confirmée ; checklist de sauvegarde 7/7 cochée (titre visible, saisie, enregistrement, confirmation, ouverture, rechargement, Mother).
+- Serveur de qualification : develop, via drop-in systemd 99-muthur-develop.conf ; ancien worktree intact. Voir SONIC_LAB_NETWORK_REGRESSION.md.
+- La qualité rédactionnelle du modèle reste variable. 114ef0e impose une convention musicale lisible et ajuste la comparaison lexicale des pistes ; a054b03 ajoute un test de conservation. Nouvelle recette nécessaire. La comparaison lexicale est heuristique, non une preuve d'équivalence sémantique JavaScript.
+- Sauvegarde : nouvelle note versionnée sous Strudel/morceaux, titre obligatoire, confirmation ouvrable. Aucun écrasement.
+- Restent à confirmer : non-régression Internet/rack/synchronisation sur la machine, comportement de modifications ciblées complexes et CI de la consolidation. Ne pas fusionner avant validation.
