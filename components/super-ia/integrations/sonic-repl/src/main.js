@@ -8,7 +8,7 @@ import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from '
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
 editor.id='live-code';editor.spellcheck=false;editor.setAttribute('aria-label','Code Strudel');
-editor.value='setcps(110/240)\n\n$: note("c2 ~ eb2 g2").s("triangle").gain(.2)\n$: note("c4 eb4 g4 bb4").s("sine").gain(.1)';
+editor.value='note("c3 e3 g3 c4").s("sine").gain(.15)';
 $('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
 const read=()=>editor.value;
@@ -91,6 +91,10 @@ window.addEventListener('message',e=>{
 async function init(){
  try{
   await core.evalScope(core,mini,tonal,audio);
+  // Les contrôles de cette version sont également exposés dans core.controls.
+  for(const [name,value] of Object.entries(core.controls||{}))if(typeof value==='function')globalThis[name]=value;
+  if(typeof globalThis.note!=='function'&&typeof core.Pattern.prototype.note==='function')globalThis.note=value=>core.pure(value).note();
+  if(typeof globalThis.note!=='function'||typeof globalThis.stack!=='function')throw Error('API musicale absente : note/stack');
   await audio.registerSynthSounds();
   engine=core.repl({defaultOutput:audio.webaudioOutput,getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
