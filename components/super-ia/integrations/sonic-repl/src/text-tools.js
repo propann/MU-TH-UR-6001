@@ -11,18 +11,20 @@ const choices=['gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5
 const colors=HighlightStyle.define([{tag:tags.comment,color:'#849585'},{tag:tags.string,color:'#e2b56e'},{tag:tags.number,color:'#8bd8e2'},{tag:[tags.variableName,tags.propertyName,tags.function(tags.variableName)],color:'#b6f49b'},{tag:tags.keyword,color:'#e2b56e'}]);
 
 class SliderWidget extends WidgetType{
- constructor(target,e,replace,status){super();this.target=target;this.effect=e;this.replace=replace;this.status=status;}
+ constructor(target,e,replace,status,live){super();this.target=target;this.effect=e;this.replace=replace;this.status=status;this.live=live;}
  eq(other){return this.target.start===other.target.start&&this.target.text===other.target.text&&this.effect.name===other.effect.name&&this.effect.param.start===other.effect.param.start;}
+ updateDOM(dom,view){const input=dom.querySelector('input');if(dom.dataset.effect!==this.effect.name||Number(dom.dataset.start)!==this.target.start)return false;dom._target=this.target;input.value=this.effect.param.text;dom.querySelector('span').textContent=this.effect.name+' '+Number(this.effect.param.text);return true;}
  toDOM(view){
   const e=this.effect,range=parameters[e.name],wrap=document.createElement('span'),slider=document.createElement('input'),label=document.createElement('span');
-  wrap.className='inline-parameter';slider.type='range';slider.min=range[0];slider.max=range[1];slider.step=range[2];slider.value=e.param.text;slider.setAttribute('aria-label',e.name+' '+this.target.text.slice(0,30));label.textContent=e.name+' '+Number(e.param.text);
-  slider.oninput=()=>{label.textContent=e.name+' '+slider.value;};
-  slider.onchange=()=>{try{const before=view.state.doc.toString();this.replace(changeEffect(before,this.target,e.name,Number(slider.value)),before);this.status('Paramètre modifié · UPDATE');}catch(err){this.status(err.message);}};
+  wrap.className='inline-parameter';wrap.dataset.effect=e.name;wrap.dataset.start=this.target.start;wrap._target=this.target;slider.type='range';slider.min=range[0];slider.max=range[1];slider.step=range[2];slider.value=e.param.text;slider.setAttribute('aria-label',e.name+' '+this.target.text.slice(0,30));label.textContent=e.name+' '+Number(e.param.text);
+  
+  slider.oninput=()=>{label.textContent=e.name+' '+slider.value;try{const before=view.state.doc.toString();const after=changeEffect(before,wrap._target,e.name,Number(slider.value));if(after===before)return;this.replace(after,before);wrap._target=tracks(after).find(t=>t.start===wrap._target.start);this.live(before,after);}catch(err){this.status(err.message);}};
+  slider.onchange=()=>{};
   wrap.append(slider,label);return wrap;
  }
  ignoreEvent(){return true;}
 }
-export function setupTextTools(editor,replace,status){
+export function setupTextTools(editor,replace,status,live){
  const root=editor.parentElement,host=document.createElement('div');host.className='hybrid-editor';root.insertBefore(host,editor);
  const original=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
  const decorate=state=>{
@@ -30,7 +32,7 @@ export function setupTextTools(editor,replace,status){
   for(const t of tracks(code))for(const e of t.effects){
    const range=parameters[e.name],n=Number(e.param?.text);
    if(!range||!e.param||n<range[0]||n>range[1])continue;
-   items.push(Decoration.widget({widget:new SliderWidget(t,e,replace,status),side:1}).range(e.end));
+   items.push(Decoration.widget({widget:new SliderWidget(t,e,replace,status,live),side:1}).range(e.end));
   }
   return Decoration.set(items,true);
  };
