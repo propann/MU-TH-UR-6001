@@ -84,3 +84,13 @@ test('sauvegarde directe du morceau indépendamment de la catégorie ouverte',as
  for(const [p,c] of files){assert.match(p,/^Strudel\/morceaux\/session-6001-/);assert.match(c,/title: "Session 6001"/);assert.match(c,/category: "Morceaux"/);assert.ok(c.includes('note("c2 g2").gain(.15)'));}
  assert.equal(v.saving,false);
 });
+
+test('Mother sépare conversation et partition et conserve le snapshot attendu',async()=>{
+ const {v,sent}=fixture();const log=[];
+ Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:'Ajoute une basse'},log:{createEl:(tag,o)=>log.push(o.text)},diff:{setText(){}},proposalPanel:{},plugin:{api:async()=>({message:JSON.stringify({message:'Basse ajoutée',code:'note("c2").gain(.1)'})})}});
+ await v.compose('note("c4")','music-chat');
+ assert.equal(sent.length,1);assert.equal(sent[0].type,'replace');assert.equal(sent[0].expected,'note("c4")');assert.equal(sent[0].code,'note("c2").gain(.1)');assert.ok(log.includes('MOTHER : Basse ajoutée'));
+ await v.receive({type:'result',id:sent[0].id,ok:true});
+ v.plugin.api=async()=>({message:JSON.stringify({message:'Un filtre modifie le timbre.',code:null})});
+ await v.compose('note("c4")','music-chat');assert.equal(sent.length,1);
+});
