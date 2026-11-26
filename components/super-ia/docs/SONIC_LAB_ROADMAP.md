@@ -42,3 +42,15 @@ Deux branches : main stable, develop intégration. Un changement cohérent à la
 - [ ] Interface performance live, synchronisation externe et partage de compositions.
 
 Les idées futures ne sont pas des engagements de livraison. Chaque case doit avoir une preuve reproductible avant validation.
+
+## Consolidation — audit 06b054e
+Référence : [Étude profonde Sonic Lab](SONIC_LAB_ETUDE_PROFONDE_2026-11-26.md), CI 45801665621 réussie.
+- [x] Dialogue Mother unifié, insertion réelle confirmée par utilisateur.
+- [x] Sauvegarde nommée et confirmation implémentées ; tests locaux 10/10 sur 433cac9.
+- [x] Annotations automatiques en décoration CodeMirror ; test unitaire et build CI réussis.
+- [ ] SL-01 : assemblage catalogue/coffre compatible stack multiligne et tempo.
+- [ ] SL-02 : validation de proposition IA, politique de modification, conflit et undo.
+- [ ] SL-03 : recette physique et réseau complète ; ne pas fusionner avant validation.
+- [ ] SL-04 à SL-10 : robustesse audio, historique, formateur, dépendances, sauvegarde, installateur et contexte.
+- [ ] SL-11 à SL-12 : identité des pistes, samples locaux.
+Correction de traçabilité : la checklist interactive de sauvegarde 7/7 n'a pas été renvoyée explicitement dans les échanges disponibles. Ne pas la considérer comme preuve de validation complète. Se référer à l'audit pour distinguer résultats CI, tests locaux, retours utilisateur et travaux à confirmer.
