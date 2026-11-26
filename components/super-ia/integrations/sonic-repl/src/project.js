@@ -6,6 +6,18 @@ export const PROJECT_FORMAT='sonic-project-v1';
 const MAX_SCORE=4000,MAX_TOTAL=10000;
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 
+export const FX_RANGES=Object.freeze({gain:[0,1],pan:[0,1],lpf:[50,12000],hpf:[20,8000],room:[0,1],delay:[0,.9]});
+export function normalizeFX(fx={}){
+ assert(fx&&typeof fx==='object'&&!Array.isArray(fx),'Rack FX invalide');
+ assert(Object.keys(fx).every(k=>Object.hasOwn(FX_RANGES,k)),'Effet inconnu');
+ const result={};
+ for(const [name,[min,max]] of Object.entries(FX_RANGES)){
+  const value=fx[name];if(value===undefined||value===null)continue;
+  assert(typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max,'Paramètre FX invalide : '+name);
+  result[name]=value;
+ }
+ return result;
+}
 function scoreCode(code){
  assert(typeof code==='string'&&code.length<=MAX_SCORE&&!code.includes('\0')&&!code.includes('\x60\x60\x60'),'Code de partition invalide');
  if(!code.trim())return '';
@@ -24,7 +36,7 @@ export function normalizeProject(p){
   assert(matches.length===1,'Identifiant de partition invalide');
   const s=matches[0];
   assert(typeof s.name==='string'&&s.name.trim()&&s.name.length<=48&&!/[\r\n\0]/.test(s.name),'Nom invalide');
-  return {id,name:s.name,code:scoreCode(s.code)};
+  return {id,name:s.name,code:scoreCode(s.code),fx:normalizeFX(s.fx)};
  });
  assert(scores.reduce((n,s)=>n+s.code.length,0)<=MAX_TOTAL,'Projet trop long');
  return {format:PROJECT_FORMAT,bpm:p.bpm,active:p.active,scores};
@@ -46,7 +58,8 @@ export function compileProject(p,{muted=[],solo=null}={}){
   const tokens=scan(s.code).filter(t=>!['space','comment'].includes(t.type));
   // The generated profile excludes semicolons internally; strip only a terminal one.
   const t=tokens.at(-1);
-  return (t?.text===';'?s.code.slice(0,t.start)+s.code.slice(t.end):s.code).trim();
+  const body=(t?.text===';'?s.code.slice(0,t.start)+s.code.slice(t.end):s.code).trim();
+  return 'stack(\n'+body+'\n).orbit('+Number(s.id)+')'+Object.entries(s.fx).map(([k,v])=>'.'+k+'('+v+')').join('');
  });
  return 'setcps('+n.bpm+'/240);\nstack(\n'+(expressions.length?expressions.join('\n,\n'):'note("c4").gain(0)')+'\n)';
 }
@@ -58,9 +71,12 @@ export function applyProjectChanges(current,expected,changes){
  const patches=changes.map(change=>{
   assert(change&&SCORE_IDS.includes(change.partitionId)&&!seen.has(change.partitionId),'Partition inconnue ou dupliquée');
   seen.add(change.partitionId);
-  assert(typeof change.code==='string'&&change.code.trim(),'Mother ne peut pas vider une partition');
-  scoreCode(change.code);
-  return {id:change.partitionId,code:formatGeneratedCode(change.code)};
+  assert(Object.keys(change).every(k=>['partitionId','code','fx'].includes(k)),'Champ de modification inconnu');
+  assert(change.code!==undefined||change.fx!==undefined,'Modification vide');
+  const patch={id:change.partitionId};
+  if(change.code!==undefined){assert(typeof change.code==='string'&&change.code.trim(),'Mother ne peut pas vider une partition');scoreCode(change.code);patch.code=formatGeneratedCode(change.code);}
+  if(change.fx!==undefined){normalizeFX(change.fx);patch.fx=normalizeFX({...p.scores.find(s=>s.id===change.partitionId).fx,...change.fx});}
+  return patch;
  });
  return normalizeProject({...p,scores:p.scores.map(s=>({...s,...(patches.find(x=>x.id===s.id)||{})}))});
 }

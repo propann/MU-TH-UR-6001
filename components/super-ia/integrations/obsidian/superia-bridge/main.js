@@ -1291,7 +1291,7 @@ class IntegratedSonicView extends ItemView {
     this.busy=true;this.proposalBase=undefined;this.refreshControls();this.prompt.value='';
     this.log.createEl('p',{text:'TOI : '+instruction});
     try{
-      const context={instruction,project:snapshot.project,key:this.key?.value||'',responseContract:'Réponds en JSON {message:string,changes:[{partitionId:"01"|"02"|"03",code:string}]}. Discussion : changes vide. Lis les trois partitions. Change uniquement celles demandées. Une partition vide peut accueillir un nouvel instrument. Pour ajouter dans une partition non vide, conserve son code dans stack. Aucun tempo local, aucun JavaScript général, aucun accès réseau, aucune suppression. Utilise note/n/s/stack et synthés locaux.'};
+      const context={instruction,project:snapshot.project,key:this.key?.value||'',responseContract:'Réponds en JSON {message:string,changes:[{partitionId:"01"|"02"|"03",code?:string,fx?:{gain,pan,lpf,hpf,room,delay}}]}. FX : valeurs numériques, null désactive le réglage. Gain/pan/room 0–1, delay 0–0.9, lpf 50–12000 Hz, hpf 20–8000 Hz. Une partition est une voix libre, son orbit est géré par le moteur. Discussion : changes vide. Lis les trois partitions. Change uniquement celles demandées. Une partition vide peut accueillir un nouvel instrument. Pour ajouter dans une partition non vide, conserve son code dans stack. Aucun tempo local, aucun JavaScript général, aucun accès réseau, aucune suppression. Utilise note/n/s/stack et synthés locaux.'};
       let size=JSON.stringify(context).length;if(size>8000)throw Error('Projet trop long pour Mother');
       const examples=await this.musicalReferences(instruction,Math.min(1500,8000-size-220),generation);
       if(this.closed||generation!==this.generation)return;
@@ -1305,11 +1305,11 @@ class IntegratedSonicView extends ItemView {
       if(!reply.changes.length)return;
       const seen=new Set();
       const changes=reply.changes.map(change=>{
-        if(!change||!['01','02','03'].includes(change.partitionId)||seen.has(change.partitionId)||typeof change.code!=='string'||!change.code.trim()||change.code.length>4000)throw Error('Modification projet invalide');
+        if(!change||!['01','02','03'].includes(change.partitionId)||seen.has(change.partitionId)||(change.code===undefined&&change.fx===undefined)||(change.code!==undefined&&(typeof change.code!=='string'||!change.code.trim()||change.code.length>4000)))throw Error('Modification projet invalide');
         seen.add(change.partitionId);
         const old=snapshot.project.scores.find(s=>s.id===change.partitionId).code;
-        if(old.trim()&&/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\b/i.test(instruction)&&!this.preservesAdditiveCode(old,change.code))throw Error('Ajout refusé : partition non préservée');
-        return {partitionId:change.partitionId,code:change.code};
+        if(change.code!==undefined&&old.trim()&&/\b(?:ajoute|ajouter|rajoute|rajouter|add|append)\b/i.test(instruction)&&!this.preservesAdditiveCode(old,change.code))throw Error('Ajout refusé : partition non préservée');
+        const patch={partitionId:change.partitionId};if(change.code!==undefined)patch.code=change.code;if(change.fx!==undefined)patch.fx=change.fx;return patch;
       });
       this.perform('project-change',{expected:snapshot.revision,changes},()=>{this.motherApplied=true;this.status.setText('Projet modifié par Mother · UPDATE pour jouer');});
     }catch(e){if(!this.closed&&generation===this.generation)this.status.setText('Mother projet : '+e.message);}

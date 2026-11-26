@@ -1,4 +1,4 @@
-import {newProject,normalizeProject,compileProject,projectFingerprint,applyProjectChanges} from './project.js';
+import {newProject,normalizeProject,compileProject,projectFingerprint,applyProjectChanges,FX_RANGES,normalizeFX} from './project.js';
 import {setupTextTools} from './text-tools.js';
 
 export function createProjectUI(root,{status,legacyRead,onModeChange}){
@@ -10,10 +10,10 @@ export function createProjectUI(root,{status,legacyRead,onModeChange}){
  bar.append('BPM ',bpm,undo);panel.append(bar);
  const tabs=document.createElement('div');tabs.className='sonic-score-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Partitions');panel.append(tabs);
  const tabButtons=[];root.insertBefore(panel,root.firstChild);
- const editors=[],tools=[],names=[],muted=new Set(),history=[];let solo=null,active='01',enabled=false,initialized=false,writing=false;
- const read=()=>({format:'sonic-project-v1',bpm:Number(bpm.value),active,scores:editors.map((e,i)=>({id:String(i+1).padStart(2,'0'),name:names[i].value,code:e.value}))});
+ const editors=[],tools=[],names=[],racks=[],muted=new Set(),history=[];let solo=null,active='01',enabled=false,initialized=false,writing=false;
+ const read=()=>({format:'sonic-project-v1',bpm:Number(bpm.value),active,scores:editors.map((e,i)=>({id:String(i+1).padStart(2,'0'),name:names[i].value,code:e.value,fx:normalizeFX(Object.fromEntries(Object.entries(racks[i]).filter(([,r])=>r.enabled.checked).map(([k,r])=>[k,Number(r.input.value)])))}))});
  function clearAudition(){muted.clear();solo=null;for(const b of panel.querySelectorAll('[data-audition]'))b.setAttribute('aria-pressed','false');}
- function set(p){const n=normalizeProject(p);writing=true;try{bpm.value=String(n.bpm);active=n.active;n.scores.forEach((s,i)=>{names[i].value=s.name;editors[i].value=s.code;});clearAudition();}finally{writing=false;}paintActive();}
+ function set(p){const n=normalizeProject(p);writing=true;try{bpm.value=String(n.bpm);active=n.active;n.scores.forEach((s,i)=>{names[i].value=s.name;editors[i].value=s.code;for(const [key,r] of Object.entries(racks[i])){r.enabled.checked=Object.hasOwn(s.fx,key);r.input.disabled=!r.enabled.checked;r.input.value=String(s.fx[key]??r.defaultValue);}});clearAudition();}finally{writing=false;}paintActive();}
  function paintActive(){for(const s of panel.querySelectorAll('[data-score]')){const selected=s.dataset.score===active;s.classList.toggle('active',selected);s.hidden=!selected;}for(const [i,tab] of tabButtons.entries()){const selected=tab.dataset.id===active;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;tab.textContent=tab.dataset.id+' / '+(names[i]?.value.trim()||'Partition');if(selected&&enabled)tools[i]?.refresh();}}
  function changed(){if(!writing){paintActive();clearAudition();status('Projet modifié · UPDATE pour jouer');}}
  for(let i=0;i<3;i++){
@@ -25,7 +25,15 @@ export function createProjectUI(root,{status,legacyRead,onModeChange}){
    const btn=document.createElement('button');btn.textContent=mode;btn.dataset.audition=mode;btn.dataset.id=id;btn.setAttribute('aria-pressed','false');
    btn.onclick=()=>{if(mode==='MUTE'){muted.has(id)?muted.delete(id):muted.add(id);}else solo=solo===id?null:id;for(const b of panel.querySelectorAll('[data-audition]'))b.setAttribute('aria-pressed',String(b.dataset.audition==='MUTE'?muted.has(b.dataset.id):solo===b.dataset.id));status('Audition · UPDATE pour jouer');};heading.append(btn);
   }
-  const editor=document.createElement('textarea');editor.setAttribute('aria-label','Code partition '+id);editor.spellcheck=false;editors.push(editor);box.append(heading,editor);panel.append(box);
+  const editor=document.createElement('textarea');editor.setAttribute('aria-label','Code partition '+id);editor.spellcheck=false;editors.push(editor);box.append(heading,editor);
+  const rack=document.createElement('details');rack.className='sonic-voice-rack';const summary=document.createElement('summary');summary.textContent='FX / CANAL '+id;rack.append(summary);
+  const controls=document.createElement('div');controls.className='sonic-rack-controls';rack.append(controls);
+  const entries={};racks.push(entries);
+  for(const [key,[min,max]] of Object.entries(FX_RANGES)){
+   const label=document.createElement('label'),enabled=document.createElement('input'),input=document.createElement('input');enabled.type='checkbox';enabled.setAttribute('aria-label','Activer '+key+' canal '+id);input.type='number';input.min=String(min);input.max=String(max);input.step=max>1?'1':'.01';const defaultValue=({gain:.15,pan:.5,lpf:12000,hpf:20,room:.2,delay:.15})[key];input.value=String(defaultValue);input.disabled=true;input.setAttribute('aria-label',key+' canal '+id);
+   enabled.onchange=()=>{input.disabled=!enabled.checked;changed();};input.onchange=changed;label.append(enabled,key.toUpperCase(),input);controls.append(label);entries[key]={enabled,input,defaultValue};
+  }
+  box.append(rack);panel.append(box);
   box.addEventListener('focusin',()=>{active=id;paintActive();});
   tools.push(setupTextTools(editor,()=>{},status,()=>{},changed));
  }

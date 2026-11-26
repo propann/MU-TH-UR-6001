@@ -31,3 +31,9 @@ test('tempo local interdit, audition temporaire sans mutation',()=>{
  assert.throws(()=>normalizeProject({...p,bpm:NaN}));
  assert.throws(()=>normalizeProject({...p,scores:[p.scores[0],p.scores[0],p.scores[2]]}));
 });
+
+test('orbits distincts, rack non destructif et transaction FX ciblée',()=>{
+ const p=newProject('note("c4").gain(.1)');const next=applyProjectChanges(p,projectFingerprint(p),[{partitionId:'01',fx:{room:.3,pan:.2}},{partitionId:'02',code:'note("c2")',fx:{delay:.2}}]);
+ const code=compileProject(next);assert.match(code,/\.orbit\(1\)\.pan\(0\.2\)\.room\(0\.3\)/);assert.match(code,/\.orbit\(2\)\.delay\(0\.2\)/);assert.equal(next.scores[0].code,p.scores[0].code);assert.deepEqual(p.scores[0].fx,{});
+ const reset=applyProjectChanges(next,projectFingerprint(next),[{partitionId:'01',fx:{room:null}}]);assert.deepEqual(reset.scores[0].fx,{pan:.2});assert.throws(()=>applyProjectChanges(next,projectFingerprint(next),[{partitionId:'01',fx:{room:5}}]));assert.throws(()=>applyProjectChanges(next,projectFingerprint(next),[{partitionId:'01',fx:{orbit:3}}]));
+});
