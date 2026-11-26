@@ -54,3 +54,6 @@ Référence : [Étude profonde Sonic Lab](SONIC_LAB_ETUDE_PROFONDE_2026-11-26.md
 - [ ] SL-04 à SL-10 : robustesse audio, historique, formateur, dépendances, sauvegarde, installateur et contexte.
 - [ ] SL-11 à SL-12 : identité des pistes, samples locaux.
 Correction de traçabilité : la checklist interactive de sauvegarde 7/7 n'a pas été renvoyée explicitement dans les échanges disponibles. Ne pas la considérer comme preuve de validation complète. Se référer à l'audit pour distinguer résultats CI, tests locaux, retours utilisateur et travaux à confirmer.
+
+## Multipartition V1 — extension SL-11
+Voir [architecture et contrat](SONIC_LAB_MULTIPARTITION_V1.md). Noyau project.js et tests ajoutés ; interface, bridge, sauvegarde et qualification restent à intégrer. Aucun changement de réseau ni migration automatique.
