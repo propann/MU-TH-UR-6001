@@ -79,6 +79,83 @@ def run(item):
         record(item)
     return item
 
+def download(item):
+    """Fetch public Hyperliquid history; reject gaps rather than synthesize data."""
+    import pandas as pd
+    import requests
+
+    start, end = [pd.Timestamp(datetime.strptime(x, "%Y%m%d"), tz="UTC")
+                  for x in item["timerange"].split("-")]
+    start -= pd.Timedelta(hours=60)
+    if end > pd.Timestamp.now(tz="UTC") or start < pd.Timestamp.now(tz="UTC") - pd.Timedelta(minutes=15*5000):
+        raise common.ResearchError("Période hors fenêtre publique des 5000 bougies 15m (chauffe incluse)")
+    directory = DATA / "data" / "hyperliquid" / "futures"
+    directory.mkdir(parents=True, exist_ok=True)
+    columns = ["date", "open", "high", "low", "close", "volume"]
+
+    def ms(t):
+        return int(t.timestamp()*1000)
+
+    def request(payload):
+        response = requests.post("https://api.hyperliquid.xyz/info", json=payload, timeout=60)
+        response.raise_for_status()
+        rows = response.json()
+        if not isinstance(rows, list) or not rows:
+            raise common.ResearchError("Réponse historique Hyperliquid vide ou invalide")
+        return rows
+
+    def validate(df, freq):
+        df = df[columns].sort_values("date").reset_index(drop=True)
+        expected = pd.date_range(start, end, freq=freq, inclusive="left")
+        if not pd.DatetimeIndex(df.date).equals(expected):
+            raise common.ResearchError(f"Historique incomplet ou dupliqué : {freq}")
+        if not all(math.isfinite(x) for col in columns[1:] for x in df[col]):
+            raise common.ResearchError("Valeurs historiques non finies")
+        return df
+
+    pending = []
+    for pair in item["pairs"]:
+        coin = pair.split("/")[0]
+        stem = pair.replace("/", "_").replace(":", "_")
+        for tf, freq in (("15m", "15min"), ("1h", "1h")):
+            rows = request({"type":"candleSnapshot","req":{"coin":coin,"interval":tf,
+                            "startTime":ms(start),"endTime":ms(end)-1}})
+            df = pd.DataFrame(rows).rename(columns={"t":"date","o":"open","h":"high",
+                        "l":"low","c":"close","v":"volume"})[columns]
+            df["date"] = pd.to_datetime(df.date, unit="ms", utc=True)
+            for col in columns[1:]:
+                df[col] = df[col].astype(float)
+            if ((df.low <= 0) | (df.volume < 0) | (df.high < df[["open","close","low"]].max(axis=1)) |
+                    (df.low > df[["open","close"]].min(axis=1))).any():
+                raise common.ResearchError("Bougies OHLCV incohérentes")
+            pending.append((directory / f"{stem}-{tf}-futures.feather", validate(df, freq)))
+        rows = []
+        cursor = ms(start)
+        while cursor < ms(end):
+            batch = request({"type":"fundingHistory","coin":coin,"startTime":cursor,"endTime":ms(end)-1})
+            rows.extend(batch)
+            next_cursor = max(int(x["time"]) for x in batch)+1
+            if next_cursor <= cursor:
+                raise common.ResearchError("Pagination funding bloquée")
+            cursor = next_cursor
+            if len(batch) < 500 or cursor >= ms(end)-3600000:
+                break
+        df = pd.DataFrame(rows)
+        df["date"] = pd.to_datetime(df.time, unit="ms", utc=True).dt.floor("h")
+        for col in columns[1:5]:
+            df[col] = df.fundingRate.astype(float)
+        df["volume"] = 0.0
+        pending.append((directory / f"{stem}-1h-funding_rate.feather", validate(df, "1h")))
+    # Validate all requested series before writing, preserve earlier local candles.
+    for path, df in pending:
+        if path.exists():
+            df = pd.concat([pd.read_feather(path), df], ignore_index=True)
+            df = df.drop_duplicates("date", keep="last").sort_values("date").reset_index(drop=True)
+        temporary = path.with_suffix(".tmp")
+        df.to_feather(temporary)
+        temporary.replace(path)
+        print(f"OK {path.name}: {len(df)} lignes")
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
@@ -103,8 +180,7 @@ def main():
         print(json.dumps(item,indent=2));return
     with common.research_lock():
         if args.action=="download":
-            command(["download-data","--config",str(CONFIG),"--userdir",str(DATA),
-                     "--timerange",item["timerange"],"--pairs",*item["pairs"],"--timeframes","15m"])
+            download(item)
         else:
             print(json.dumps(run(item),indent=2))
 
