@@ -1,7 +1,7 @@
 import {newProject,normalizeProject,compileProject,projectFingerprint,applyProjectChanges,FX_RANGES,normalizeFX} from './project.js';
 import {setupTextTools} from './text-tools.js';
 
-export function createProjectUI(root,{status,legacyRead,onModeChange,onMixState=()=>{},onActiveChange=()=>{}}){
+export function createProjectUI(root,{status,legacyRead,onModeChange,onMixState=()=>{},onActiveChange=()=>{},onLiveChange=()=>{}}){
  const panel=document.createElement('section');panel.className='sonic-project';panel.hidden=true;
  const bar=document.createElement('div');bar.className='sonic-project-bar';bar.hidden=true;
  const bpm=document.createElement('input');bpm.type='number';bpm.min='20';bpm.max='300';bpm.value='120';bpm.setAttribute('aria-label','Tempo global');
@@ -39,7 +39,7 @@ export function createProjectUI(root,{status,legacyRead,onModeChange,onMixState=
   }
   box.append(rack);panel.append(box);
   box.addEventListener('focusin',()=>{active=id;paintActive();});
-  tools.push(setupTextTools(editor,()=>{},status,()=>{},changed));
+  tools.push(setupTextTools(editor,()=>{},status,onLiveChange,changed));
  }
  paintActive();bpm.onchange=changed;
  undo.onclick=()=>{try{const last=history.at(-1);if(!last)throw Error('Aucune transaction projet');if(projectFingerprint(read())!==last.after)throw Error('Projet modifié : utiliser Undo dans les éditeurs');set(last.before);history.pop();status('Transaction annulée · UPDATE pour jouer');}catch(e){status(e.message);}};

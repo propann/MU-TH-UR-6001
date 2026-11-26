@@ -37,7 +37,7 @@ function replace(code,expected){const before=read();if(expected!==undefined&&bef
 function status(s){$('status').textContent=s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
-projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:()=>{if(playing&&!pending)void play(true);},onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
  if(!ready||pending)return;
@@ -51,7 +51,9 @@ async function play(live=false){
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=projectUI?.enabled?projectUI.playback():read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
-  const result=await engine.evaluate(projectUI?.enabled?code:playbackCode(mixer.codeForPlayback(code)));
+  let expression=projectUI?.enabled?code:playbackCode(mixer.codeForPlayback(code));
+  if(projectUI?.enabled){const bpm=projectUI.snapshot().bpm;const setCps=typeof engine.setCps==='function'?engine.setCps.bind(engine):engine.scheduler?.setCps?.bind(engine.scheduler);if(!setCps)throw Error('API tempo indisponible');setCps(bpm/240);expression=expression.replace(/^setcps\([^\n]+\);\n/,'');}
+  const result=await engine.evaluate(expression);
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
