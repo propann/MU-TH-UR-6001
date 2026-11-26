@@ -87,10 +87,12 @@ test('sauvegarde directe du morceau indépendamment de la catégorie ouverte',as
 
 test('Mother sépare conversation et partition et conserve le snapshot attendu',async()=>{
  const {v,sent}=fixture();const log=[];
- Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:'Ajoute une basse'},log:{createEl:(tag,o)=>log.push(o.text)},diff:{setText(){}},proposalPanel:{},plugin:{api:async()=>({message:JSON.stringify({message:'Basse ajoutée',code:'note("c2").gain(.1)'})})}});
+ Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:'Ajoute une basse'},log:{createEl:(tag,o)=>log.push(o.text)},diff:{setText(){}},proposalPanel:{},plugin:{api:async()=>({message:'<think>diagnostic interne</think>\n'+JSON.stringify({message:'Basse ajoutée',code:'stack(note("c4"),note("c2").gain(.1))'})})}});
  await v.compose('note("c4")','music-chat');
- assert.equal(sent.length,1);assert.equal(sent[0].type,'replace');assert.equal(sent[0].expected,'note("c4")');assert.equal(sent[0].code,'note("c2").gain(.1)');assert.ok(log.includes('MOTHER : Basse ajoutée'));
+ assert.equal(sent.length,1);assert.equal(sent[0].type,'replace');assert.equal(sent[0].expected,'note("c4")');assert.equal(sent[0].code,'stack(note("c4"),note("c2").gain(.1))');assert.ok(log.includes('MOTHER : Basse ajoutée'));
  await v.receive({type:'result',id:sent[0].id,ok:true});
  v.plugin.api=async()=>({message:JSON.stringify({message:'Un filtre modifie le timbre.',code:null})});
  await v.compose('note("c4")','music-chat');assert.equal(sent.length,1);
+ v.plugin.api=async()=>({message:JSON.stringify({message:'Basse seule',code:'note("c2").gain(.1)'})});
+ await v.compose('note("c4")','music-chat');assert.equal(sent.length,1);assert.ok(log.some(x=>x.includes('non appliquée')));
 });
