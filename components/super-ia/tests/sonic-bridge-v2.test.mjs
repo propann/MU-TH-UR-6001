@@ -117,3 +117,11 @@ test('ajout musical : mise en forme, commentaires, tempo et chaînes préservés
  assert.equal(v.preservesAdditiveCode(before,after.replace('120/240','90/240')),false);
  assert.equal(v.preservesAdditiveCode(before,'note("g2")'),false);
 });
+
+test('coffre : append délègue au moteur avec snapshot attendu',async()=>{
+ const {v,sent}=fixture();
+ v.musicEntries=[{code:'$: note("c2")'}];v.musicSelect={value:'0'};v.musicCategorySelect={value:'Basse'};
+ v.loadMusic(true);
+ await v.receive({type:'result',id:sent[0].id,ok:true,code:'stack(note("c4"),note("e4"))'});
+ assert.equal(sent[1].type,'append');assert.equal(sent[1].fragment,'$: note("c2")');assert.equal(sent[1].expected,'stack(note("c4"),note("e4"))');
+});
