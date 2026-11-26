@@ -109,7 +109,7 @@ function render(){
  }
 }
 search.oninput=render;render();
-const diagnostic=document.createElement('button');diagnostic.textContent='TEST AUDIO';$('stop').after(diagnostic);
+const diagnostic=document.createElement('button');diagnostic.id='diagnostic-audio';diagnostic.textContent='TEST AUDIO';$('stop').after(diagnostic);
 diagnostic.onclick=action(async()=>{
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
  if(!AudioContextClass)throw Error('Web Audio indisponible');
@@ -132,6 +132,7 @@ window.addEventListener('message',e=>{
    if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project)});}
    else send('result',{id:m.id,ok:true,code:read()});
   }
+  else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled)throw Error('Commande monopartition indisponible en mode projet');
@@ -155,7 +156,7 @@ async function init(){
   for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){try{if(name==='_punchcard'&&eventsView)eventsView.select('grid');else if(name==='_pianoroll'&&eventsView)eventsView.select('piano');else if((name==='_scope'||name==='_spectrum')&&meter)document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});else visualWarnings.add(name);}catch{visualWarnings.add(name);}return this;}});}
   engine=core.repl({defaultOutput:(...args)=>{try{eventsView?.record(args[0],args[1],args[2],args[4]);}catch{}return audio.webaudioOutput(...args);},getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
-  ready=true;controls();status('Prêt · PLAY');send('ready');
+  ready=true;controls();status('Prêt · PLAY');send('ready');send('master-state',{gain:meter.getVolume()});
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
 window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});

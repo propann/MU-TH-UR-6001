@@ -39,5 +39,5 @@ export function createMeter(root){
   panel.dataset.peak=String(peak);
  }
  frame=requestAnimationFrame(paint);
- return {attach,setPlaying(value){playing=!!value;apply();},dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;if(AudioNode.prototype.disconnect===disconnect)AudioNode.prototype.disconnect=nativeDisconnect;master?.disconnect();analyser?.disconnect();}};
+ return {attach,getVolume:()=>volume,setVolume(value){if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1)throw Error('Volume master invalide');slider.value=String(Math.round(value*100));slider.oninput();},setPlaying(value){playing=!!value;apply();},dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;if(AudioNode.prototype.disconnect===disconnect)AudioNode.prototype.disconnect=nativeDisconnect;master?.disconnect();analyser?.disconnect();}};
 }
