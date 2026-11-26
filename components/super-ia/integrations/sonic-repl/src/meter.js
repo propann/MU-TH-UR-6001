@@ -8,15 +8,20 @@ export function createMeter(root){
  const controls=document.createElement('div');const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.value='65';slider.setAttribute('aria-label','Volume master');slider.id='master-volume';const muteButton=document.createElement('button');muteButton.id='master-mute';muteButton.textContent='MUTE';muteButton.setAttribute('aria-pressed','false');const level=document.createElement('span');level.textContent='65%';controls.append(slider,level,muteButton);controls.className='master-controls';document.querySelector('header').append(controls);
  function apply(){if(master){const t=context.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(playing&&!muted?volume:0,t);}}
  slider.oninput=()=>{volume=Math.max(0,Math.min(1,Number(slider.value)/100));level.textContent=Math.round(volume*100)+'%';apply();};muteButton.onclick=()=>{muted=!muted;muteButton.setAttribute('aria-pressed',String(muted));apply();};
- const native=AudioNode.prototype.connect;
+ const native=AudioNode.prototype.connect,nativeDisconnect=AudioNode.prototype.disconnect;
  // Le tap est installé avant la création des synthétiseurs. Les connexions originales sont préservées.
  function connect(destination,...args){
   if(master&&destination===context.destination&&this.context===context&&this!==analyser&&this!==master){native.call(this,master,...args);return destination;}
   return native.call(this,destination,...args);
  }
- AudioNode.prototype.connect=connect;
+ function disconnect(destination,...args){
+  if(master&&destination===context.destination&&this.context===context&&this!==analyser&&this!==master)return nativeDisconnect.call(this,master,...args);
+  return nativeDisconnect.apply(this,arguments);
+ }
+ AudioNode.prototype.connect=connect;AudioNode.prototype.disconnect=disconnect;
  function attach(ctx){
   if(context===ctx)return;
+  if(context)throw Error('Contexte audio déjà associé');
   context=ctx;analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.75;master=ctx.createGain();master.gain.value=0;native.call(master,analyser);native.call(analyser,ctx.destination);apply();
  }
  function paint(time){
@@ -34,5 +39,5 @@ export function createMeter(root){
   panel.dataset.peak=String(peak);
  }
  frame=requestAnimationFrame(paint);
- return {attach,setPlaying(value){playing=!!value;apply();},dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;master?.disconnect();analyser?.disconnect();}};
+ return {attach,setPlaying(value){playing=!!value;apply();},dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;if(AudioNode.prototype.disconnect===disconnect)AudioNode.prototype.disconnect=nativeDisconnect;master?.disconnect();analyser?.disconnect();}};
 }

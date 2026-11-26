@@ -17,12 +17,12 @@ editor.value='note("c3 e3 g3 c4").s("sine").gain(.15)';
 $('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
 const read=()=>editor.value;
-let engine=null,evalError=null,diagnosticContext=null,meter=null,eventsView=null;
+let engine=null,evalError=null,diagnosticContext=null,diagnosticOscillator=null,diagnosticGeneration=0,meter=null,eventsView=null;
 const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
-const stop=()=>{playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
+const stop=()=>{diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
 function liveParameter(before,after){if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
@@ -108,13 +108,14 @@ const diagnostic=document.createElement('button');diagnostic.textContent='TEST A
 diagnostic.onclick=action(async()=>{
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
  if(!AudioContextClass)throw Error('Web Audio indisponible');
+ const ticket=++diagnosticGeneration;try{diagnosticOscillator?.stop();}catch{}
  diagnosticContext ||= new AudioContextClass();
- await diagnosticContext.resume();
+ await diagnosticContext.resume();if(ticket!==diagnosticGeneration)return;
  if(diagnosticContext.state!=='running')throw Error('Test audio : contexte '+diagnosticContext.state);
  const oscillator=diagnosticContext.createOscillator(),gain=diagnosticContext.createGain(),now=diagnosticContext.currentTime;
  oscillator.frequency.value=440;gain.gain.setValueAtTime(0,now);gain.gain.linearRampToValueAtTime(.035,now+.02);gain.gain.linearRampToValueAtTime(0,now+.35);
- oscillator.connect(gain).connect(diagnosticContext.destination);oscillator.start(now);oscillator.stop(now+.36);
- oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();};
+ diagnosticOscillator=oscillator;oscillator.connect(gain).connect(diagnosticContext.destination);oscillator.start(now);oscillator.stop(now+.36);
+ oscillator.onended=()=>{if(diagnosticOscillator===oscillator)diagnosticOscillator=null;oscillator.disconnect();gain.disconnect();};
  status('TEST AUDIO : 440 Hz · '+diagnosticContext.state);
 });
 const send=(type,fields={})=>parent.postMessage({channel:'sonic-v2',type,...fields},'*');
