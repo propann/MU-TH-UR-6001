@@ -8,18 +8,23 @@ Deux branches : main stable, develop intégration. Un changement cohérent à la
 - develop 783c56b : CI 45775461553 verte, signal et moniteur mesurés, événements punchcard détectés. Piano roll, synchronisation précise, arrêt et options des widgets restent à qualifier.
 - Convention Strudel V1 : expression autonome / stack, anciens fichiers conservés. Synchronisation du coffre à faire.
 
+- develop c2fbab0 : CI 45779978398 verte, molette et LIVE confirmés par utilisateur navigateur ; Vite 6.4.6, audit local zéro. Voir SONIC_LAB_RELEASE_2026-11-26.md.
+
 ## P0 — Fiabilité
 - [ ] Vérifier chaque vue sur signal réel, Update/Stop, silence après arrêt, fermeture et réouverture.
-- [ ] Contrôle master, mute et arrêt d'urgence, sans contourner la sortie audio.
+- [x] Master, mute et STOP du moteur Strudel : silence mesuré en CI. Diagnostic 440 Hz distinct.
 - [ ] Tests navigateur indépendants : aucun faux positif par signal résiduel, erreurs et délais bornés.
-- [ ] Examiner la vulnérabilité npm et les licences ; pas de npm audit fix --force.
+- [x] Correctif Vite 6.4.6, audit local sans vulnérabilité détectée.
+- [ ] Revue des licences et notices ; surveiller les dépendances.
 - [ ] Recette Obsidian et documentation du SHA testé.
 
 ## P1 — Bibliothèque
-- [ ] Normaliser les 43 fragments et tester chaque pattern jouable et effet.
+- [x] Qualifier les 38 entrées sans banque : signal mesuré en CI.
+- [ ] Normaliser les 43 fragments ; qualifier les cinq samples après intégration.
 - [ ] Harmoniser catalogue, insertion, sauvegarde, format Markdown, Composer et coffre Strudel.
 - [ ] Banque locale originale ou licenciée, manifeste, kick/snare/hat/clap, préécoute et favoris.
-- [ ] Éditeur avec analyse syntaxique, coloration, complétion, undo/redo.
+- [x] Première version CodeMirror, coloration, sliders inline, molette, LIVE, historique et suggestions limitées.
+- [ ] Analyse syntaxique exhaustive, complétion enrichie et recette Electron.
 
 ## P2 — Instrument
 - [ ] Mixeur et pistes identifiables, mute/solo, gain/pan/effets par piste.
