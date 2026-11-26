@@ -18,3 +18,6 @@ Arborescence observée : BASS, CYMBALS, KICKS, LOOPS, MELODIES, PERC, SFX, SNARE
 ## État
 
 Prototype scanner/prepare et tests déposés sur develop (8759867), non qualifiés sur le stock réel. La banque Drive est renommée ; synchronisation locale et intégration audio restent à vérifier. Pas de changement du moteur V1. Le chemin local proposé est un réglage, pas une constante imposée.
+
+## Source locale confirmée
+Pop!_OS : Musique/Azothwave (espace terminal retiré), lien ~/.superia/sonic-lab/samples fonctionnel. Mesure utilisateur : 14G et 77 823 WAV toutes branches confondues, pas un nombre de sons uniques. Drive reste distinct et seuls Vault/Inbox sont montés. Nouveau index.mjs : dix familles, lecture RIFF PCM 16 bits bornée, BPM par dossier ou nom, identité SHA-256 à la demande, plafond 150 000 fichiers. Pas de conversion ni ffprobe global. Index hors banque et hors Git. Tests à exécuter. Intégration Strudel toujours à qualifier.
