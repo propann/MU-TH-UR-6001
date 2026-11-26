@@ -5,11 +5,17 @@ import {syntaxHighlighting,HighlightStyle} from '@codemirror/language';
 import {tags} from '@lezer/highlight';
 import {autocompletion} from '@codemirror/autocomplete';
 import {history,historyKeymap} from '@codemirror/commands';
-import {tracks,parameters,changeEffect,addEffect} from './track-editor.js';
+import {tracks,parameters,changeEffect,addEffect,trackAnnotations} from './track-editor.js';
 
 const choices=['gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5)','fast(2)','slow(2)','rev()','decay(.1)','sustain(0)'];
-const colors=HighlightStyle.define([{tag:tags.comment,color:'#9bb3a5',fontStyle:'italic'},{tag:tags.string,color:'#ffd166'},{tag:tags.number,color:'#43e6ff',fontWeight:'bold'},{tag:tags.variableName,color:'#e3f9d8'},{tag:tags.propertyName,color:'#7dff8a',fontWeight:'bold'},{tag:tags.function(tags.variableName),color:'#ff8cde',fontWeight:'bold'},{tag:tags.keyword,color:'#ff9f68',fontWeight:'bold'},{tag:[tags.operator,tags.punctuation],color:'#c6cfff'}]);
+const colors=HighlightStyle.define([{tag:tags.comment,color:'#6f8779',fontStyle:'italic'},{tag:tags.string,color:'#ffd166'},{tag:tags.number,color:'#43e6ff',fontWeight:'bold'},{tag:tags.variableName,color:'#e3f9d8'},{tag:tags.propertyName,color:'#7dff8a',fontWeight:'bold'},{tag:tags.function(tags.variableName),color:'#ff8cde',fontWeight:'bold'},{tag:tags.keyword,color:'#ff9f68',fontWeight:'bold'},{tag:[tags.operator,tags.punctuation],color:'#c6cfff'}]);
 
+class TrackAnnotation extends WidgetType{
+ constructor(label){super();this.label=label;}
+ eq(other){return this.label===other.label;}
+ toDOM(){const el=document.createElement('span');el.className='sonic-track-annotation';el.textContent='// '+this.label;el.title='Annotation automatique · non enregistrée dans le code';return el;}
+ ignoreEvent(){return true;}
+}
 class SliderWidget extends WidgetType{
  constructor(target,e,replace,status,live){super();this.target=target;this.effect=e;this.replace=replace;this.status=status;this.live=live;}
  eq(other){return this.target.start===other.target.start&&this.target.text===other.target.text&&this.effect.name===other.effect.name&&this.effect.param.start===other.effect.param.start;}
@@ -31,6 +37,11 @@ export function setupTextTools(editor,replace,status,live){
  const original=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
  const decorate=state=>{
   const code=state.doc.toString(),items=[];
+  for(const annotation of trackAnnotations(code)){
+   const line=state.doc.lineAt(annotation.start);
+   if(code.slice(line.from,annotation.start).trim())continue;
+   items.push(Decoration.widget({widget:new TrackAnnotation(annotation.label),side:-1}).range(annotation.start));
+  }
   for(const t of tracks(code))for(const e of t.effects){
    const range=parameters[e.name],n=Number(e.param?.text);
    if(!range||!e.param||n<range[0]||n>range[1])continue;
