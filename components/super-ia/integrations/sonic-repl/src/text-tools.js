@@ -1,36 +1,51 @@
-import {scan,tracks,parameters,changeEffect} from './track-editor.js';
+import {EditorState} from '@codemirror/state';
+import {EditorView,Decoration,WidgetType,keymap} from '@codemirror/view';
+import {javascript} from '@codemirror/lang-javascript';
+import {syntaxHighlighting,HighlightStyle} from '@codemirror/language';
+import {tags} from '@lezer/highlight';
+import {autocompletion} from '@codemirror/autocomplete';
+import {history,historyKeymap} from '@codemirror/commands';
+import {tracks,parameters,changeEffect,addEffect} from './track-editor.js';
+
+const choices=['gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5)','fast(2)','slow(2)','rev()','decay(.1)','sustain(0)'];
+const colors=HighlightStyle.define([{tag:tags.comment,color:'#849585'},{tag:tags.string,color:'#e2b56e'},{tag:tags.number,color:'#8bd8e2'},{tag:[tags.variableName,tags.propertyName,tags.function(tags.variableName)],color:'#b6f49b'},{tag:tags.keyword,color:'#e2b56e'}]);
+
+class SliderWidget extends WidgetType{
+ constructor(target,e,replace,status){super();this.target=target;this.effect=e;this.replace=replace;this.status=status;}
+ eq(other){return this.target.start===other.target.start&&this.target.text===other.target.text&&this.effect.name===other.effect.name&&this.effect.param.start===other.effect.param.start;}
+ toDOM(view){
+  const e=this.effect,range=parameters[e.name],wrap=document.createElement('span'),slider=document.createElement('input'),label=document.createElement('span');
+  wrap.className='inline-parameter';slider.type='range';slider.min=range[0];slider.max=range[1];slider.step=range[2];slider.value=e.param.text;slider.setAttribute('aria-label',e.name+' '+this.target.text.slice(0,30));label.textContent=e.name+' '+Number(e.param.text);
+  slider.oninput=()=>{label.textContent=e.name+' '+slider.value;};
+  slider.onchange=()=>{try{const before=view.state.doc.toString();this.replace(changeEffect(before,this.target,e.name,Number(slider.value)),before);this.status('Paramètre modifié · UPDATE');}catch(err){this.status(err.message);}};
+  wrap.append(slider,label);return wrap;
+ }
+ ignoreEvent(){return true;}
+}
 export function setupTextTools(editor,replace,status){
- const root=editor.parentElement,highlight=document.createElement('pre');highlight.className='code-highlight';highlight.setAttribute('aria-hidden','true');root.insertBefore(highlight,editor);
- const tools=document.createElement('section');tools.className='track-tools';root.after(tools);
- const select=document.createElement('select');select.setAttribute('aria-label','Piste active');
- const label=document.createElement('span');label.textContent='PISTE';const params=document.createElement('div');params.className='track-params';
- tools.append(label,select,params);
- let selected=0,source='',list=[];
- function refresh(){
-  const code=editor.value;highlight.replaceChildren();
-  for(const t of scan(code)){const span=document.createElement('span');span.className='tok-'+t.type;span.textContent=t.text;highlight.append(span);}
-  highlight.append(document.createTextNode('\n'));sync();
-  if(source===code)return;source=code;list=tracks(code);selected=Math.min(selected,Math.max(0,list.length-1));render();
- }
- function sync(){highlight.scrollTop=editor.scrollTop;highlight.scrollLeft=editor.scrollLeft;highlight.style.height=editor.offsetHeight+'px';highlight.style.width=editor.offsetWidth+'px';}
- function render(){
-  select.replaceChildren();for(const [i,t] of list.entries()){const o=document.createElement('option');o.value=String(i);o.textContent=(i+1)+' · '+t.text.split('\n')[0].slice(0,55);select.append(o);}select.value=String(selected);params.replaceChildren();
-  const t=list[selected];if(!t)return;
-  for(const [name,range] of Object.entries(parameters)){
-   const e=t.effects.find(e=>e.name===name);if(!e?.param)continue;
-   const n=Number(e.param.text);if(n<range[0]||n>range[1])continue;
-   const wrap=document.createElement('label'),v=document.createElement('span'),slider=document.createElement('input');v.textContent=name+' '+n;slider.type='range';slider.min=range[0];slider.max=range[1];slider.step=range[2];slider.value=n;slider.setAttribute('aria-label',name+' piste '+(selected+1));
-   slider.oninput=()=>{v.textContent=name+' '+slider.value;};slider.onchange=()=>{try{const before=editor.value;replace(changeEffect(before,t,name,Number(slider.value)),before);status('Paramètre modifié · UPDATE');refresh();}catch(e){status(e.message);refresh();}};
-   wrap.append(v,slider);params.append(wrap);
+ const root=editor.parentElement,host=document.createElement('div');host.className='hybrid-editor';root.insertBefore(host,editor);
+ const original=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+ const decorate=state=>{
+  const code=state.doc.toString(),items=[];
+  for(const t of tracks(code))for(const e of t.effects){
+   const range=parameters[e.name],n=Number(e.param?.text);
+   if(!range||!e.param||n<range[0]||n>range[1])continue;
+   items.push(Decoration.widget({widget:new SliderWidget(t,e,replace,status),side:1}).range(e.end));
   }
- }
- select.onchange=()=>{selected=Number(select.value);render();const t=list[selected];if(t){editor.focus();editor.setSelectionRange(t.start,t.end);}};
- function cursor(){const at=editor.selectionStart,i=list.findIndex(t=>at>=t.start&&at<=t.end);if(i>=0&&i!==selected){selected=i;render();}}
- editor.addEventListener('input',refresh);editor.addEventListener('scroll',sync);editor.addEventListener('click',cursor);editor.addEventListener('keyup',cursor);
- const observer=new ResizeObserver(sync);observer.observe(editor);
- const complete=document.createElement('select');complete.setAttribute('aria-label','Compléter le pattern');tools.insertBefore(complete,params);
- const choices=['','gain(.15)','lpf(800)','hpf(180)','room(.3)','delay(.25)','pan(.5)','fast(2)','slow(2)','rev()','decay(.1)','sustain(0)'];
- for(const choice of choices){const o=document.createElement('option');o.value=choice;o.textContent=choice?'.'+choice:'Ajouter effet…';complete.append(o);}
- complete.onchange=()=>{const t=list[selected],choice=complete.value;complete.value='';if(!t||!choice)return;try{const name=choice.split('(')[0];if(t.effects.some(e=>e.name===name))throw Error('Effet déjà présent : régler le slider ou le code');const before=editor.value;replace(before.slice(0,t.end)+'.'+choice+before.slice(t.end),before);refresh();status('Effet ajouté · UPDATE');}catch(e){status(e.message);}};
- refresh();return {refresh,selected:()=>list[selected],dispose(){observer.disconnect();}};
+  return Decoration.set(items,true);
+ };
+ const completion=context=>{
+  const word=context.matchBefore(/\.\w*/);if(!word)return null;
+  const target=tracks(context.state.doc.toString()).find(t=>t.start<=word.from&&t.end>=word.from);
+  if(!target)return null;
+  return {from:word.from+1,options:choices.filter(c=>!target.effects.some(e=>e.name===c.split('(')[0])).map(c=>({label:c.split('(')[0],type:'function',apply:c,detail:c}))};
+ };
+ let view;
+ const state=EditorState.create({doc:original.get.call(editor),extensions:[javascript(),syntaxHighlighting(colors),history(),autocompletion({override:[completion]}),EditorView.decorations.compute(['doc'],decorate),EditorView.lineWrapping,keymap.of([{key:'Mod-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Alt-Enter',run:()=>{document.getElementById('update').click();return true;}},{key:'Mod-.',run:()=>{document.getElementById('stop').click();return true;}},...historyKeymap]),EditorView.updateListener.of(u=>{if(u.docChanged)original.set.call(editor,u.state.doc.toString());})]});
+ view=new EditorView({state,parent:host});
+ // Garder le contrat textarea du transport, des snapshots et de la recette navigateur.
+ Object.defineProperty(editor,'value',{configurable:true,get(){return view.state.doc.toString();},set(value){const s=String(value);if(s!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s}});}});
+ editor.hidden=true;editor.focus=()=>view.focus();
+ const selected=()=>{const at=view.state.selection.main.head,list=tracks(view.state.doc.toString());return list.find(t=>at>=t.start&&at<=t.end)||list[0];};
+ return {refresh(){},selected,dispose(){view.destroy();delete editor.value;host.remove();editor.hidden=false;}};
 }
