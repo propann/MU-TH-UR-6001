@@ -1,25 +1,23 @@
-// Analyse passive : branche parallèle, sans modifier le chemin vers les haut-parleurs.
+// Bus master unique du contexte Strudel ; analyse après gain.
 export function createMeter(root){
  const panel=document.createElement('section');panel.className='sonic-meter';
  const label=document.createElement('span');label.textContent='SIGNAL · SILENCE';
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=76;canvas.setAttribute('aria-label','Oscilloscope et spectre audio');
  panel.append(label,canvas);root.prepend(panel);
- const draw=canvas.getContext('2d');let analyser=null,context=null,frame=0,last=0,seen=new WeakSet(),peak=0;
+ const draw=canvas.getContext('2d');let analyser=null,context=null,master=null,frame=0,last=0,peak=0,volume=.65,muted=false,playing=false;
+ const controls=document.createElement('div');const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.value='65';slider.setAttribute('aria-label','Volume master');slider.id='master-volume';const muteButton=document.createElement('button');muteButton.id='master-mute';muteButton.textContent='MUTE';muteButton.setAttribute('aria-pressed','false');const level=document.createElement('span');level.textContent='65%';controls.append(slider,level,muteButton);panel.append(controls);
+ function apply(){if(master){const t=context.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(playing&&!muted?volume:0,t);}}
+ slider.oninput=()=>{volume=Math.max(0,Math.min(1,Number(slider.value)/100));level.textContent=Math.round(volume*100)+'%';apply();};muteButton.onclick=()=>{muted=!muted;muteButton.setAttribute('aria-pressed',String(muted));apply();};
  const native=AudioNode.prototype.connect;
  // Le tap est installé avant la création des synthétiseurs. Les connexions originales sont préservées.
  function connect(destination,...args){
-  const result=native.call(this,destination,...args);
-  if(destination instanceof AudioDestinationNode&&this.context===context&&this!==analyser&&!seen.has(this)){
-   try{native.call(this,analyser,args[0]??0,0);seen.add(this);}catch{}
-  }
-  return result;
+  if(master&&destination===context.destination&&this.context===context&&this!==analyser&&this!==master){native.call(this,master,...args);return destination;}
+  return native.call(this,destination,...args);
  }
  AudioNode.prototype.connect=connect;
  function attach(ctx){
   if(context===ctx)return;
-  context=ctx;analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.75;seen=new WeakSet();
-  // Sortie muette pour maintenir le graphe d'analyse actif.
-  const mute=ctx.createGain();mute.gain.value=0;native.call(analyser,mute);native.call(mute,ctx.destination);
+  context=ctx;analyser=ctx.createAnalyser();analyser.fftSize=1024;analyser.smoothingTimeConstant=.75;master=ctx.createGain();master.gain.value=0;native.call(master,analyser);native.call(analyser,ctx.destination);apply();
  }
  function paint(time){
   frame=requestAnimationFrame(paint);if(time-last<40)return;last=time;
@@ -36,5 +34,5 @@ export function createMeter(root){
   panel.dataset.peak=String(peak);
  }
  frame=requestAnimationFrame(paint);
- return {attach,dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;analyser?.disconnect();}};
+ return {attach,setPlaying(value){playing=!!value;apply();},dispose(){cancelAnimationFrame(frame);if(AudioNode.prototype.connect===connect)AudioNode.prototype.connect=native;master?.disconnect();analyser?.disconnect();}};
 }
