@@ -172,3 +172,15 @@ test('Mother projet : contexte global et changements ciblés',async()=>{
  Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:''},log:{createEl(){}},plugin:{api:async(path,p)=>{payload=p;return {message:JSON.stringify({message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]})};}}});
  await v.composeProject({project,revision:'snapshot-local'});assert.equal(JSON.parse(payload.messages[0].content).project.scores.length,3);assert.equal(sent[0].type,'project-change');assert.equal(sent[0].expected,'snapshot-local');assert.equal(sent[0].changes[0].partitionId,'02');assert.equal(payload.vaultContext,false);
 });
+
+test('Mother projet : discussion, ciblage et interdiction des commandes FX',async()=>{
+ const {v,sent,status}=fixture();
+ const project={format:'sonic-project-v1',bpm:120,active:'01',scores:['01','02','03'].map(id=>({id,name:'Voix '+id,code:'',fx:{gain:.15}}))};
+ let response={message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]};
+ Object.assign(v,{instruction:'Pourquoi ce son ?',prompt:{value:''},log:{createEl(){}},plugin:{api:async()=>({message:JSON.stringify(response)})}});
+ await v.composeProject({project,revision:'r'});assert.equal(sent.length,0);assert.match(status.at(-1),/Discussion uniquement/);
+ v.instruction='Compose la partition 01';await v.composeProject({project,revision:'r'});assert.equal(sent.length,0);assert.match(status.at(-1),/hors cible/);
+ v.instruction='Modifie la voix 02';response={message:'OK',changes:[{partitionId:'02',code:'note("c2")',fx:{gain:.9}}]};
+ await v.composeProject({project,revision:'r'});assert.equal(sent.length,0);assert.match(status.at(-1),/rédaction/);
+ response={message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]};await v.composeProject({project,revision:'r'});assert.equal(sent.length,1);assert.deepEqual(JSON.parse(JSON.stringify(sent[0].changes)),response.changes);
+});

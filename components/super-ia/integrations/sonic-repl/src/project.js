@@ -71,12 +71,9 @@ export function applyProjectChanges(current,expected,changes){
  const patches=changes.map(change=>{
   assert(change&&SCORE_IDS.includes(change.partitionId)&&!seen.has(change.partitionId),'Partition inconnue ou dupliquée');
   seen.add(change.partitionId);
-  assert(Object.keys(change).every(k=>['partitionId','code','fx'].includes(k)),'Champ de modification inconnu');
-  assert(change.code!==undefined||change.fx!==undefined,'Modification vide');
-  const patch={id:change.partitionId};
-  if(change.code!==undefined){assert(typeof change.code==='string'&&change.code.trim(),'Mother ne peut pas vider une partition');scoreCode(change.code);patch.code=formatGeneratedCode(change.code);}
-  if(change.fx!==undefined){normalizeFX(change.fx);patch.fx=normalizeFX({...p.scores.find(s=>s.id===change.partitionId).fx,...change.fx});}
-  return patch;
+  assert(Object.keys(change).every(k=>['partitionId','code'].includes(k)),'Mother : rédaction de partition uniquement');
+  assert(typeof change.code==='string'&&change.code.trim(),'Mother ne peut pas vider une partition');
+  scoreCode(change.code);return {id:change.partitionId,code:formatGeneratedCode(change.code)};
  });
  return normalizeProject({...p,scores:p.scores.map(s=>({...s,...(patches.find(x=>x.id===s.id)||{})}))});
 }
