@@ -1,0 +1,40 @@
+name: Quant Core
+on:
+  push:
+    paths:
+      - 'components/freqtrade/**'
+      - '.github/workflows/quant-core.yml'
+  pull_request:
+    paths:
+      - 'components/freqtrade/**'
+      - '.github/workflows/quant-core.yml'
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: components/freqtrade
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q scripts strategies
+      - run: python -m unittest discover -s tests
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: components/freqtrade
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.0'
+      - run: bun install --frozen-lockfile
+      - run: bun test console/lib
+      - run: bun run lint
+      - run: bun run build

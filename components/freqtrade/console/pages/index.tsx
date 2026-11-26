@@ -1,4 +1,5 @@
 import Head from 'next/head';
+import StrategyStudio from '../components/StrategyStudio';
 import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -165,6 +166,7 @@ export default function Home() {
   const [logs, setLogs] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [settingsForm, setSettingsForm] = useState({
     exchangeKey: '', exchangeSecret: '', exchangePassword: '', exchangeUid: '',
@@ -184,6 +186,7 @@ export default function Home() {
   const logout = useCallback(async () => {
     await fetch(apiPath('/api/auth'), { method: 'DELETE' });
     setAuthenticated(false);
+    setStudioOpen(false);
     setBot(EMPTY_STATE);
     setRack({ status: 'not_configured' });
     setObservability({ status: 'not_configured' });
@@ -381,13 +384,14 @@ export default function Home() {
           <span className={`engine engine--${bot.status}`}><i />{bot.status === 'running' ? 'Actif' : bot.status}</span>
           <span className={`mode mode--${bot.dryRun === false ? 'live' : 'dry'}`}>{bot.dryRun === false ? 'RÉEL' : 'SIMULATION'}</span>
           <button className="icon-button" onClick={refreshBot} disabled={loading} aria-label="Actualiser"><RefreshCw className={loading ? 'spin' : ''} size={17} /></button>
-          <button className={`icon-button ${settingsOpen ? 'icon-button--active' : ''}`} onClick={() => setSettingsOpen((open) => !open)} aria-label="Réglages" aria-pressed={settingsOpen}><Settings size={17} /></button>
+          <button className="button button--secondary" onClick={() => {setStudioOpen(true);setSettingsOpen(false);}}>Strategy Studio</button>
+          <button className={`icon-button ${settingsOpen ? 'icon-button--active' : ''}`} onClick={() => {setStudioOpen(false);setSettingsOpen((open) => !open);}} aria-label="Réglages" aria-pressed={settingsOpen}><Settings size={17} /></button>
           <button className="icon-button" onClick={logout} aria-label="Déconnexion"><LogOut size={17} /></button>
         </div>
       </header>
 
       <div className="content">
-        {settingsOpen ? (
+        {studioOpen ? (<><button className="text-button" onClick={() => setStudioOpen(false)}>Retour à la supervision</button><StrategyStudio /></>) : settingsOpen ? (
           <>
             <section className="page-heading"><div><p className="eyebrow">Coffre serveur</p><h1>Réglages</h1></div><button className="text-button" onClick={() => setSettingsOpen(false)}>Retour</button></section>
             <section className="settings-summary" aria-label="État des réglages">
