@@ -96,3 +96,14 @@ test('Mother sépare conversation et partition et conserve le snapshot attendu',
  v.plugin.api=async()=>({message:JSON.stringify({message:'Basse seule',code:'note("c2").gain(.1)'})});
  await v.compose('note("c4")','music-chat');assert.equal(sent.length,1);assert.ok(log.some(x=>x.includes('non appliquée')));
 });
+
+test('sauvegarde nommée : titre obligatoire, confirmation et sélection du morceau',async()=>{
+ const {v,sent,status}=fixture();let focused=false,label='';
+ Object.assign(v,{title:{value:' ',focus(){focused=true;}},savedNotice:{hidden:true},savedLabel:{setText(t){label=t;}},musicCategorySelect:{value:'Mélodie'},musicSelect:{value:''}});
+ v.saveCurrentSong();assert.equal(sent.length,0);assert.equal(focused,true);
+ v.title.value='Nostromo';v.saveMusic=async(code,category,title)=>{assert.equal(code,'note("c4")');assert.equal(category,'Morceaux');assert.equal(title,'Nostromo');return {path:'Strudel/morceaux/nostromo.md',title};};
+ v.refreshMusic=async()=>{v.musicEntries=[{path:'Strudel/morceaux/nostromo.md'}];};
+ v.saveCurrentSong();assert.equal(sent.length,1);
+ await v.receive({type:'result',id:sent[0].id,ok:true,code:'note("c4")'});
+ assert.equal(v.savedNotice.hidden,false);assert.equal(label,'Enregistré : Nostromo');assert.equal(v.savedPath,'Strudel/morceaux/nostromo.md');assert.equal(v.musicCategorySelect.value,'Morceaux');assert.equal(v.musicSelect.value,'0');assert.equal(status.at(-1),'Enregistré : Nostromo');
+});
