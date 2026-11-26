@@ -1209,8 +1209,35 @@ class IntegratedSonicView extends ItemView {
     try{this.frame.contentWindow.postMessage({channel:'sonic-v2',type,id,...fields},'*');}
     catch(e){clearTimeout(timer);this.requests.delete(id);this.status.setText(e.message);this.refreshControls();}
   }
+  async sampleRequest(m){
+    if(!this.ready||typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
+    const frame=this.frame,reply=(fields,transfer=[])=>{if(!this.closed&&this.frame===frame)frame.contentWindow.postMessage({channel:'sonic-v2',type:'sample-response',id:m.id,...fields},'*',transfer);};
+    if(this.samplePending>=4){reply({ok:false,message:'Banque occupée'});return;}
+    this.samplePending=(this.samplePending||0)+1;
+    try{
+      const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+      const base=path.join(os.homedir(),'.superia','sonic-lab'),root=await fs.realpath(path.join(base,'samples')),file=path.join(base,'essential.json'),st=await fs.stat(file);
+      if(st.size>64*1024*1024)throw Error('Catalogue trop volumineux');
+      if(!this.sampleCatalog||this.sampleCatalog.stamp!==st.mtimeMs||this.sampleCatalog.root!==root){
+        const c=JSON.parse(await fs.readFile(file,'utf8'));if(c.format!=='azoth-essential-v1'||c.source!==root||!Array.isArray(c.active)||c.active.length>150000)throw Error('Catalogue invalide');
+        this.sampleCatalog={stamp:st.mtimeMs,root,entries:c.active};
+      }
+      const c=this.sampleCatalog;
+      if(m.action==='search'){
+        const q=typeof m.query==='string'?m.query.slice(0,120).toLowerCase():'',family=m.family,offset=m.offset;
+        if(!Number.isSafeInteger(offset)||offset<0||offset>150000)throw Error('Pagination invalide');
+        const found=[];let total=0;for(let key=0;key<c.entries.length;key++){const e=c.entries[key];if(family!=='ALL'&&e.family!==family||!String(e.name).toLowerCase().includes(q))continue;if(total>=offset&&found.length<40)found.push({key,name:String(e.name).slice(0,220),family:e.family,duration:e.duration,bpmHint:e.bpmHint});total++;}
+        reply({ok:true,total,entries:found});
+      }else if(m.action==='read'){
+        if(!Number.isSafeInteger(m.key)||m.key<0||m.key>=c.entries.length)throw Error('Sample inconnu');
+        const e=c.entries[m.key],p=path.resolve(root,e.path),rel=path.relative(root,p);if(!rel||rel==='..'||rel.startsWith('../')||path.isAbsolute(rel)||await fs.realpath(p)!==p||!p.toLowerCase().endsWith('.wav'))throw Error('Chemin interdit');
+        const f=await fs.open(p,'r');try{const s=await f.stat();if(!s.isFile()||s.size!==e.bytes||s.mtimeMs!==e.mtimeMs||s.size>8*1024*1024)throw Error('Sample modifié ou trop grand');const data=await f.readFile();const after=await f.stat();if(after.size!==s.size||after.mtimeMs!==s.mtimeMs)throw Error('Sample modifié');const bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);reply({ok:true,bytes},[bytes]);}finally{await f.close();}
+      }else throw Error('Action sample inconnue');
+    }catch(e){reply({ok:false,message:String(e.message).slice(0,200)});}finally{this.samplePending--;}
+  }
   async receive(m){
     if(this.closed)return;
+    if(m.type==='sample-request'){await this.sampleRequest(m);return;}
     if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();
       if(this.recoverCode){const entry={code:this.recoverCode,project:this.recoverProject};this.recoverCode=null;this.recoverProject=null;this.perform('snapshot',{purpose:'import'},snapshot=>this.restoreMusic(entry,snapshot,()=>this.status.setText('Dernier snapshot restauré · lecture manuelle')));}
       return;}
