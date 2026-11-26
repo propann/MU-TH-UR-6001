@@ -20,7 +20,7 @@ const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
-const stop=()=>{eventsView?.clear();return engine?.stop();};
+const stop=()=>{meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0;
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
@@ -42,6 +42,7 @@ async function play(){
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
   if(!result)throw Error('Aucun pattern produit');
+  meter?.setPlaying(true);
   status('Audio '+ctx.state+' · code évalué'+(visualWarnings.size?' · visuels anciens non rendus : '+[...visualWarnings].join(', '):''));
  }catch(e){if(ticket===generation)status('Audio : '+(e.message||e));}
  finally{pending=false;controls();}
@@ -107,7 +108,8 @@ async function init(){
   for(const [name,value] of Object.entries(core.controls||{}))if(typeof value==='function')globalThis[name]=value;
   if(typeof globalThis.note!=='function'&&typeof core.Pattern.prototype.note==='function')globalThis.note=value=>core.pure(value).note();
   if(typeof globalThis.note!=='function'||typeof globalThis.stack!=='function')throw Error('API musicale absente : note/stack');
-  try{meter?.attach(audio.getAudioContext());}catch(e){console.warn('Analyse indisponible',e);}
+  if(!meter)throw Error('Bus master indisponible');
+  meter.attach(audio.getAudioContext());
   await audio.registerSynthSounds();
   // Les anciens widgets REPL ne sont pas nécessaires au son. Ne pas prétendre les afficher.
   for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){try{if(name==='_punchcard'&&eventsView)eventsView.select('grid');else if(name==='_pianoroll'&&eventsView)eventsView.select('piano');else if((name==='_scope'||name==='_spectrum')&&meter)document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});else visualWarnings.add(name);}catch{visualWarnings.add(name);}return this;}});}
