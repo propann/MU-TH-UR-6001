@@ -23,9 +23,9 @@ let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
 const stop=()=>{playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
-let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null;
+let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
-function liveParameter(before,after){if(!playing||before!==(liveCode??evaluatedCode))return;liveCode=after;clearTimeout(liveTimer);liveTimer=setTimeout(flushLive,70);}
+function liveParameter(before,after){if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
 function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
 const history=[];
@@ -44,7 +44,7 @@ async function play(live=false){
   if(ctx.state!=='running')await ctx.resume();
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
-  const code=read();if(!valid(code))throw Error('Code vide ou invalide');
+  const code=read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
   const result=await engine.evaluate(playbackCode(code));
   if(ticket!==generation){stop();return;}
@@ -53,7 +53,7 @@ async function play(live=false){
   meter?.setPlaying(true);playing=true;evaluatedCode=code;
   status('Audio '+ctx.state+' · code évalué'+(visualWarnings.size?' · visuels anciens non rendus : '+[...visualWarnings].join(', '):''));
  }catch(e){if(ticket===generation){cancelLive();status('Audio : '+(e.message||e));}}
- finally{pending=false;controls();}
+ finally{inFlightCode=null;pending=false;controls();}
 }
 $('play').onclick=play;
 $('update').onclick=play;
