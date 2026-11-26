@@ -11,7 +11,7 @@ import {projectFingerprint,compileProject} from './project.js';
 import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
-import {playbackCode,assembleTracks,formatGeneratedCode} from './compat.js';
+import {playbackCode,assembleTracks,formatGeneratedCode,importScoreFragment} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
@@ -107,7 +107,7 @@ function render(){
    add.onclick=()=>{targets.hidden=!targets.hidden;add.setAttribute('aria-expanded',String(!targets.hidden));add.textContent=targets.hidden?'Afficher les pistes':'Masquer les pistes';if(!targets.hidden)populate();};
    row.append(title,desc,input,add,targets);drawer.append(row);continue;
   }
-  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode();projectUI.replaceActive(before.trim()?appendTrack(before,input.value):input.value,before);status('Piste ajoutée · Update pour jouer');});
+  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode(),fragment=importScoreFragment(input.value);projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
  }
 }
@@ -138,7 +138,7 @@ window.addEventListener('message',e=>{
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
-  else if(projectUI.enabled&&['append','replace'].includes(m.type)){const p=projectUI.snapshot();if(compileProject(p)!==m.expected||p.active!==m.partitionId)throw Error('Projet ou partition active modifié');const before=projectUI.activeCode();const code=m.type==='append'?(before.trim()?assembleTracks(before,m.fragment):m.fragment):m.code;projectUI.replaceActive(code,before,p.active);send('result',{id:m.id,ok:true});}
+  else if(projectUI.enabled&&['append','replace'].includes(m.type)){const p=projectUI.snapshot();if(compileProject(p)!==m.expected||p.active!==m.partitionId)throw Error('Projet ou partition active modifié');const before=projectUI.activeCode();const fragment=importScoreFragment(m.type==='append'?m.fragment:m.code);const code=m.type==='append'&&before.trim()?assembleTracks(before,fragment):fragment;projectUI.replaceActive(code,before,p.active);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled)throw Error('Commande indisponible en mode projet');
   else if(m.type==='append'&&typeof m.expected==='string'&&typeof m.fragment==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(assembleTracks(read(),m.fragment),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='generated'&&typeof m.expected==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(formatGeneratedCode(m.code),m.expected);send('result',{id:m.id,ok:true});}

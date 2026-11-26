@@ -108,3 +108,6 @@ export function formatGeneratedCode(source){
  const result=(tempo?tempo+'\n\n':'')+'stack(\n'+args.map(a=>'  '+a).join(',\n\n')+'\n'+body.slice(end);
  validateGeneratedCode(result);return result.length<=12000?result:source;
 }
+
+// Import explicit de fragments historiques vers une partition native, sans toucher au tempo.
+export function importScoreFragment(source){const {tempo,body}=assemblyParts(source);if(tempo)throw Error('Tempo global uniquement');validateGeneratedCode(body);return body;}

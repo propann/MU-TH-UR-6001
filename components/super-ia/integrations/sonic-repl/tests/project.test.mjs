@@ -39,3 +39,7 @@ test('orbits distincts, racks manuels et rédaction IA sans modification FX',()=
  assert.throws(()=>applyProjectChanges(next,projectFingerprint(next),[{partitionId:'01',fx:{room:null}}]),/rédaction/);
  assert.throws(()=>applyProjectChanges(next,projectFingerprint(next),[{partitionId:'02',code:'note("c3")',fx:{gain:0}}]),/rédaction/);
 });
+
+import {importScoreFragment} from '../src/compat.js';
+import {catalog} from '../src/library.js';
+test('Catalogue historique : tous les fragments musicaux deviennent des partitions natives',()=>{for(const entry of catalog.filter(e=>e.kind==='track')){const code=importScoreFragment(entry.code);assert.ok(!/^\s*\$:/m.test(code));assert.doesNotThrow(()=>compileProject(newProject(code)));}assert.throws(()=>importScoreFragment('setcps(1)\nnote("c4")'),/Tempo global/);});
