@@ -21,3 +21,6 @@ Prototype scanner/prepare et tests déposés sur develop (8759867), non qualifi�
 
 ## Source locale confirmée
 Pop!_OS : Musique/Azothwave (espace terminal retiré), lien ~/.superia/sonic-lab/samples fonctionnel. Mesure utilisateur : 14G et 77 823 WAV toutes branches confondues, pas un nombre de sons uniques. Drive reste distinct et seuls Vault/Inbox sont montés. Nouveau index.mjs : dix familles, lecture RIFF PCM 16 bits bornée, BPM par dossier ou nom, identité SHA-256 à la demande, plafond 150 000 fichiers. Pas de conversion ni ffprobe global. Index hors banque et hors Git. Tests à exécuter. Intégration Strudel toujours à qualifier.
+
+## Tri non destructif
+Audit séparé de l'index : groupement par taille puis SHA-256 seulement pour tailles partagées. Rapport des groupes exacts, familles croisées, durées atypiques et erreurs. La taille logique des doublons n'est pas l'espace récupérable (liens physiques possibles). Aucun renommage, suppression, déplacement ni choix automatique de fichier canonique. Les variantes audio proches nécessitent une analyse distincte ; une durée longue n'est pas une erreur. Les packs et archives restent exclus de l'index actif. Après revue, construire une sélection virtuelle par style et famille ; conserver les sources. Commande : node audit.mjs ~/.superia/sonic-lab/index.json ~/.superia/sonic-lab/audit.json. Tests locaux à exécuter.
