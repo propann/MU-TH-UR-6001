@@ -1226,8 +1226,20 @@ class IntegratedSonicView extends ItemView {
       if(m.action==='search'){
         const q=typeof m.query==='string'?m.query.slice(0,120).toLowerCase():'',family=m.family,offset=m.offset;
         if(!Number.isSafeInteger(offset)||offset<0||offset>150000)throw Error('Pagination invalide');
-        const found=[];let total=0;for(let key=0;key<c.entries.length;key++){const e=c.entries[key];if(family!=='ALL'&&e.family!==family||!String(e.name).toLowerCase().includes(q))continue;if(total>=offset&&found.length<40)found.push({key,stamp:c.stamp,name:String(e.name).slice(0,220),family:e.family,duration:e.duration,bpmHint:e.bpmHint});total++;}
-        reply({ok:true,total,entries:found});
+        const folder=m.folder===undefined?null:m.folder;
+        if(folder!==null&&(typeof folder!=='string'||folder.length>2048||folder.startsWith('/')||folder.includes('\\')||folder.split('/').some(x=>x==='..'||x==='.')||folder.includes('\0')))throw Error('Dossier invalide');
+        const prefix=folder?folder+'/':'',found=[],folders=new Map();let total=0;
+        for(let key=0;key<c.entries.length;key++){
+          const e=c.entries[key],relative=String(e.path||'');
+          if(family!=='ALL'&&e.family!==family)continue;
+          if(q&&!String(e.name).toLowerCase().includes(q)&&!relative.toLowerCase().includes(q))continue;
+          if(folder!==null&&!relative.startsWith(prefix))continue;
+          const remainder=folder===null?relative:relative.slice(prefix.length),slash=remainder.indexOf('/');
+          if(folder!==null&&slash>=0){const name=remainder.slice(0,slash);if(name)folders.set(name,(folders.get(name)||0)+1);continue;}
+          if(total>=offset&&found.length<40)found.push({key,stamp:c.stamp,name:String(e.name).slice(0,220),folder:relative.includes('/')?relative.slice(0,relative.lastIndexOf('/')):'',family:e.family,duration:e.duration,bpmHint:e.bpmHint});total++;
+        }
+        const dirs=[...folders].sort((a,b)=>a[0].localeCompare(b[0],'fr',{numeric:true})).map(([name,count])=>({name,count}));
+        reply({ok:true,total,entries:found,folders:dirs.slice(0,500),folderCount:dirs.length});
       }else if(m.action==='read'||m.action==='resolve'){
         const crypto=require('node:crypto'),hash=data=>'az_'+crypto.createHash('sha256').update(data).digest('hex');
         const registryPath=path.join(base,'sample-references.jsonl');
