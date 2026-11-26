@@ -27,3 +27,7 @@ docker compose --env-file .env -f docker-compose.coolify.yml --profile hyperliqu
 ```
 
 La configuration est embarquée à /opt/quant/config_examples/quantcore.hyperliquid.research.json. Le service utilise le binaire Freqtrade directement : ne pas lancer trade dans le rack de recherche. Les sources Python embarquées ne sont pas modifiées. L'isolation du volume ne constitue pas un bac à sable pour du Python arbitraire ; n'exécuter que des sources revues. Le volume neuf peut nécessiter une initialisation de permissions. La stratégie IchiV1Research est long-only ; le marché futures ne justifie pas d'activer automatiquement short ou levier. Aucun résultat de performance nouveau ni validation exchange revendiqués.
+
+## Cible locale du 26 novembre
+
+La qualification se fait sur Pop!_OS. Voir [QL roadmap](QUANT_LOCAL_ROADMAP.md). Le plugin Obsidian indépendant et MCP optionnel sont des objectifs, pas des livrables déjà installés. Ne pas modifier le moteur existant lors des tests.
