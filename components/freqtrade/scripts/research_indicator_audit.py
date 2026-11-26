@@ -9,7 +9,7 @@ import pandas as pd
 import hyperliquid_research as lab
 
 def ichi_reference(source):
-    """Independent scalar reference for the non-TA-Lib Ichimoku calculations."""
+    """Independent scalar reference for the IchiV1 indicator calculations."""
     o,h,l,c,v = (source[k].to_numpy(dtype=float) for k in ("open","high","low","close","volume"))
     n=len(source)
     def empty(): return np.full(n,np.nan)
@@ -39,7 +39,34 @@ def ichi_reference(source):
     b[30:]=midpoint(120)[:-30]
     volume=empty()
     for i in range(19,n): volume[i]=sum(v[i-19:i+1])/20
-    return dict(ha_close=ha,ha_open=ha_open,ema_fast=fast,ema_slow=slow,
+    # Wilder smoothing, with TA-Lib-compatible initial windows.
+    tr=empty();plus=np.zeros(n);minus=np.zeros(n)
+    for i in range(1,n):
+        tr[i]=max(h[i]-l[i],abs(h[i]-c[i-1]),abs(l[i]-c[i-1]))
+        up,down=h[i]-h[i-1],l[i-1]-l[i]
+        plus[i]=up if up>down and up>0 else 0
+        minus[i]=down if down>up and down>0 else 0
+    p=14
+    atr,rsi,adx,dx=empty(),empty(),empty(),empty()
+    if n>p:
+        atr[p]=sum(tr[1:p+1])/p
+        changes=np.diff(c)
+        gains=np.maximum(changes,0);losses=np.maximum(-changes,0)
+        ag,al=sum(gains[:p])/p,sum(losses[:p])/p
+        rsi[p]=100*ag/(ag+al) if ag+al else 0
+        for i in range(p+1,n):
+            atr[i]=(atr[i-1]*(p-1)+tr[i])/p
+            ag=(ag*(p-1)+gains[i-1])/p
+            al=(al*(p-1)+losses[i-1])/p
+            rsi[i]=100*ag/(ag+al) if ag+al else 0
+        ps,ms=sum(plus[1:p]),sum(minus[1:p])
+        for i in range(p,n):
+            ps=ps-ps/p+plus[i];ms=ms-ms/p+minus[i]
+            dx[i]=100*abs(ps-ms)/(ps+ms) if ps+ms else 0
+        if n>=2*p:
+            adx[2*p-1]=sum(dx[p:2*p])/p
+            for i in range(2*p,n): adx[i]=(adx[i-1]*(p-1)+dx[i])/p
+    return dict(adx=adx,atr=atr,rsi=rsi,ha_close=ha,ha_open=ha_open,ema_fast=fast,ema_slow=slow,
                 trend_strength=strength,trend_gain=gain,tenkan_sen=tenkan,kijun_sen=kijun,
                 senkou_a=a,senkou_b=b,volume_mean_20=volume)
 
@@ -90,7 +117,7 @@ def audit(strategy_name, pair):
             "strategy_sha256":lab.common.sha256(lab.ROOT / "strategies" / (strategy_name + ".py")),
             "ohlcv_preserved":preserved,"indicators":columns,
             "limitations":["Prefix test at one cutoff only; not a complete lookahead or recursive analysis.",
-                           "Scalar formula references cover eleven IchiV1 indicators only; ADX, ATR, RSI and other strategies are not independently verified."]}
+                           "Scalar formula references cover IchiV1 indicators only; other strategies are not independently verified."]}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
