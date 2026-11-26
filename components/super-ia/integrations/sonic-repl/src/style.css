@@ -48,3 +48,6 @@ body:has(.sonic-project:not([hidden])){height:100dvh;display:flex;flex-direction
 .sonic-score-heading button{font-size:10px;padding:3px 5px}
 .sonic-score .hybrid-editor{flex:1;min-height:0;height:auto;resize:none;overflow:hidden}
 .sonic-score textarea[hidden]{display:none!important}
+
+/* Three permanent score tabs; catalog keeps a reserved, scrollable area. */
+header>#status{grid-column:6/8}header>.sonic-project-bar{grid-area:2/6/3/8}.sonic-project{min-height:0}.sonic-score .hybrid-editor{height:100%;min-height:0;flex:1 1 0}.sonic-score{overflow:hidden}body:has(.sonic-project:not([hidden])) #editor{flex:1 1 0;min-height:130px}body:has(.sonic-project:not([hidden])) #categories{flex:0 0 32px;position:static}body:has(.sonic-project:not([hidden])) #drawer{flex:0 0 clamp(100px,24vh,210px);min-height:0;max-height:none;overflow:auto;align-content:start}body:has(.sonic-project:not([hidden])) #drawer article{min-width:0}body:has(.sonic-project:not([hidden])) main{overflow:auto}

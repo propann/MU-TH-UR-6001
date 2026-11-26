@@ -1125,11 +1125,11 @@ class IntegratedSonicView extends ItemView {
       let code=entry.code;
       if(append){
         if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux')throw Error('Fragment à intégrer manuellement ou remplacer');
-        this.perform('append',{fragment:this.parseImport(code),expected:m.code},()=>this.status.setText('Fragment ajouté · UPDATE pour jouer'));
+        this.perform('append',{fragment:this.parseImport(code),expected:m.code,...(m.project?{partitionId:m.project.active}:{})},()=>this.status.setText('Fragment ajouté · UPDATE pour jouer'));
         return;
-      }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
+      }else if(!this.win.confirm(m.project?'Remplacer uniquement la partition active ?':'Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
-      this.perform('replace',{code,expected:m.code},()=>{this.motherApplied=false;if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
+      this.perform('replace',{code,expected:m.code,...(m.project?{partitionId:m.project.active}:{})},()=>{this.motherApplied=false;if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
     });
   }
   saveCurrentSong(){

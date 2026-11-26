@@ -37,7 +37,7 @@ function replace(code,expected){const before=read();if(expected!==undefined&&bef
 function status(s){$('status').textContent=s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
-projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=enabled;$('drawer').hidden=enabled;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 async function play(live=false){
  if(!ready||pending)return;
@@ -82,29 +82,29 @@ function render(){
   add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter au morceau';
   if(entry.category==='Visuels'){
    input.remove();add.textContent='Non disponible';add.disabled=true;
-   if(['scope','spectrum'].includes(entry.id)){add.textContent='Afficher le moniteur';add.disabled=!meter;add.onclick=()=>editor.focus({preventScroll:true});desc.textContent='Analyse du signal réel, sans modifier le code.';row.append(title,desc,add);drawer.append(row);continue;}
-   add.textContent='Afficher';add.disabled=!eventsView;add.onclick=()=>{eventsView?.select(entry.id);editor.focus({preventScroll:true});};desc.textContent='Événements du séquenceur en temps réel.';row.append(title,desc,add);drawer.append(row);continue;
+   if(['scope','spectrum'].includes(entry.id)){add.textContent='Afficher le moniteur';add.disabled=!meter;add.onclick=()=>projectUI.focusActive();desc.textContent='Analyse du signal réel, sans modifier le code.';row.append(title,desc,add);drawer.append(row);continue;}
+   add.textContent='Afficher';add.disabled=!eventsView;add.onclick=()=>{eventsView?.select(entry.id);projectUI.focusActive();};desc.textContent='Événements du séquenceur en temps réel.';row.append(title,desc,add);drawer.append(row);continue;
   }
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
   if(entry.kind==='modifier'){
    const targets=document.createElement('div');targets.className='effect-targets';targets.hidden=true;
    add.textContent='Afficher les pistes';add.setAttribute('aria-expanded','false');
    function populate(){
-    targets.replaceChildren();const before=read(),list=tracks(before),name=entry.code.slice(1,entry.code.indexOf('('));
+    targets.replaceChildren();const id=projectUI.activeId,before=projectUI.activeCode(),list=tracks(before),name=entry.code.slice(1,entry.code.indexOf('('));
     if(!list.length){targets.textContent='Aucune piste compatible';return;}
     for(const [i,target] of list.entries()){
      const b=document.createElement('button');b.type='button';b.className='effect-target';const line=before.slice(0,target.start).split('\n').length;
      const existing=target.effects.some(e=>e.name===name);
      b.textContent='L'+line+' · '+target.text.replace(/\s+/g,' ');b.title=target.text;
      if(existing){b.disabled=true;b.textContent+=' · déjà présent';}
-     b.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');if(read()!==before){populate();throw Error('Code modifié : choisir la piste actualisée');}if(input.value!==entry.code)throw Error('Fragment modifié : insertion manuelle');const next=addEffect(before,target,entry.code);replace(next,before);populate();status('Effet ajouté à L'+line+' · UPDATE');});
+     b.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');if(projectUI.activeId!==id||projectUI.activeCode()!==before){populate();throw Error('Code modifié : choisir la piste actualisée');}if(input.value!==entry.code)throw Error('Fragment modifié : insertion manuelle');const next=addEffect(before,target,entry.code);projectUI.replaceActive(next,before,id);populate();status('Effet ajouté à L'+line+' · UPDATE');});
      targets.append(b);
     }
    }
    add.onclick=()=>{targets.hidden=!targets.hidden;add.setAttribute('aria-expanded',String(!targets.hidden));add.textContent=targets.hidden?'Afficher les pistes':'Masquer les pistes';if(!targets.hidden)populate();};
    row.append(title,desc,input,add,targets);drawer.append(row);continue;
   }
-  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
+  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode();projectUI.replaceActive(before.trim()?appendTrack(before,input.value):input.value,before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
  }
 }
@@ -135,7 +135,8 @@ window.addEventListener('message',e=>{
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
-  else if(projectUI.enabled)throw Error('Commande monopartition indisponible en mode projet');
+  else if(projectUI.enabled&&['append','replace'].includes(m.type)){const p=projectUI.snapshot();if(compileProject(p)!==m.expected||p.active!==m.partitionId)throw Error('Projet ou partition active modifié');const before=projectUI.activeCode();const code=m.type==='append'?(before.trim()?assembleTracks(before,m.fragment):m.fragment):m.code;projectUI.replaceActive(code,before,p.active);send('result',{id:m.id,ok:true});}
+  else if(projectUI.enabled)throw Error('Commande indisponible en mode projet');
   else if(m.type==='append'&&typeof m.expected==='string'&&typeof m.fragment==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(assembleTracks(read(),m.fragment),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='generated'&&typeof m.expected==='string'){if(read()!==m.expected)throw Error('Le morceau a changé. Nouvelle proposition requise.');replace(formatGeneratedCode(m.code),m.expected);send('result',{id:m.id,ok:true});}
   else if(m.type==='replace'&&typeof m.expected==='string'){replace(m.code,m.expected);send('result',{id:m.id,ok:true});}
@@ -156,7 +157,7 @@ async function init(){
   for(const name of legacyViews){if(typeof core.Pattern.prototype[name]!=='function')Object.defineProperty(core.Pattern.prototype,name,{configurable:true,writable:true,value:function(){try{if(name==='_punchcard'&&eventsView)eventsView.select('grid');else if(name==='_pianoroll'&&eventsView)eventsView.select('piano');else if((name==='_scope'||name==='_spectrum')&&meter)document.querySelector('.sonic-meter')?.scrollIntoView({block:'nearest'});else visualWarnings.add(name);}catch{visualWarnings.add(name);}return this;}});}
   engine=core.repl({defaultOutput:(...args)=>{try{eventsView?.record(args[0],args[1],args[2],args[4]);}catch{}return audio.webaudioOutput(...args);},getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
-  ready=true;controls();status('Prêt · PLAY');send('ready');send('master-state',{gain:meter.getVolume()});
+  ready=true;controls();status('Prêt · PLAY');send('ready');projectUI.enable();controls();send('master-state',{gain:meter.getVolume()});
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
 window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
