@@ -4,6 +4,7 @@ import * as tonal from '@strudel/tonal';
 import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
+import {createMeter} from './meter.js';
 import {playbackCode} from './compat.js';
 import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
@@ -13,7 +14,8 @@ editor.value='note("c3 e3 g3 c4").s("sine").gain(.15)';
 $('editor').append(editor);
 const valid=c=>typeof c==='string'&&c.trim()&&c.length<=12000&&!c.includes('\0');
 const read=()=>editor.value;
-let engine=null,evalError=null,diagnosticContext=null;
+let engine=null,evalError=null,diagnosticContext=null,meter=null;
+try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 const stop=()=>engine?.stop();
 let ready=false, pending=false, generation=0;
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending;}
@@ -96,13 +98,14 @@ async function init(){
   for(const [name,value] of Object.entries(core.controls||{}))if(typeof value==='function')globalThis[name]=value;
   if(typeof globalThis.note!=='function'&&typeof core.Pattern.prototype.note==='function')globalThis.note=value=>core.pure(value).note();
   if(typeof globalThis.note!=='function'||typeof globalThis.stack!=='function')throw Error('API musicale absente : note/stack');
+  try{meter?.attach(audio.getAudioContext());}catch(e){console.warn('Analyse indisponible',e);}
   await audio.registerSynthSounds();
   engine=core.repl({defaultOutput:audio.webaudioOutput,getTime:()=>audio.getAudioContext().currentTime,transpiler,onEvalError:error=>{evalError=error;status('Strudel : '+error.message);},onUpdateState:state=>{if(state.error)status('Strudel : '+(state.error.message||state.error));}});
   if(typeof engine.evaluate!=='function'||typeof engine.stop!=='function')throw Error('API du moteur incompatible');
   ready=true;controls();status('Prêt · PLAY');send('ready');
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();}catch{}});
+window.addEventListener('pagehide',()=>{generation++;try{stop();diagnosticContext?.close();meter?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();
