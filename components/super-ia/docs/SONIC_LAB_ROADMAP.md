@@ -1,0 +1,39 @@
+# SONIC LAB — Roadmap vivante
+
+## Méthode
+Deux branches : main stable, develop intégration. Un changement cohérent à la fois. Tests unitaires, build, recette navigateur isolée, vérification des erreurs et du signal, revue puis fusion autorisée. Recette Obsidian sur Pop!_OS avant de déclarer une version qualifiée physiquement. Aucun changement de dépendances sans justification. Sauvegarde avant installation, jamais de migration destructive du coffre.
+
+## Journal — 2026-11-26
+- main c1abba0 : lecture audio et compatibilité des pistes historiques confirmées par l'utilisateur dans Obsidian.
+- develop 783c56b : CI 45775461553 verte, signal et moniteur mesurés, événements punchcard détectés. Piano roll, synchronisation précise, arrêt et options des widgets restent à qualifier.
+- Convention Strudel V1 : expression autonome / stack, anciens fichiers conservés. Synchronisation du coffre à faire.
+
+## P0 — Fiabilité
+- [ ] Vérifier chaque vue sur signal réel, Update/Stop, silence après arrêt, fermeture et réouverture.
+- [ ] Contrôle master, mute et arrêt d'urgence, sans contourner la sortie audio.
+- [ ] Tests navigateur indépendants : aucun faux positif par signal résiduel, erreurs et délais bornés.
+- [ ] Examiner la vulnérabilité npm et les licences ; pas de npm audit fix --force.
+- [ ] Recette Obsidian et documentation du SHA testé.
+
+## P1 — Bibliothèque
+- [ ] Normaliser les 43 fragments et tester chaque pattern jouable et effet.
+- [ ] Harmoniser catalogue, insertion, sauvegarde, format Markdown, Composer et coffre Strudel.
+- [ ] Banque locale originale ou licenciée, manifeste, kick/snare/hat/clap, préécoute et favoris.
+- [ ] Éditeur avec analyse syntaxique, coloration, complétion, undo/redo.
+
+## P2 — Instrument
+- [ ] Mixeur et pistes identifiables, mute/solo, gain/pan/effets par piste.
+- [ ] Transport et tempo, grille synchronisée au cycle, piano roll lisible, moniteur compact.
+- [ ] Presets, raccourcis, ergonomie responsive.
+
+## P3 — Mother
+- [ ] Capacités moteur versionnées, prompts cohérents, propositions contrôlées, diff, annulation.
+- [ ] RAG musical en lecture seule avec sources, jamais d'exécution automatique.
+
+## P4 — Production / idées futures
+- [ ] Export WAV, stems, MIDI entrée/sortie avec autorisation explicite et panic.
+- [ ] Interaction instruments physiques et contrôleurs, mapping personnalisable.
+- [ ] Sampler, enregistrement, banques de sons, scènes et arrangements.
+- [ ] Interface performance live, synchronisation externe et partage de compositions.
+
+Les idées futures ne sont pas des engagements de livraison. Chaque case doit avoir une preuve reproductible avant validation.
