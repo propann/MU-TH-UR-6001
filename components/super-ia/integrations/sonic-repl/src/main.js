@@ -26,8 +26,8 @@ const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
-let samplesUI=null;
-const stop=()=>{samplesUI?.stop();diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
+let samplesUI=null,previewContext=null;
+const stop=()=>{samplesUI?.stop();for(const h of sampleHandles){try{h.bufferSource.stop();}catch{}}sampleHandles.clear();diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
 function liveParameter(before,after){if(projectUI?.enabled)return;if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
@@ -52,7 +52,9 @@ async function play(live=false){
   if(ctx.state!=='running')await ctx.resume();
   if(ticket!==generation)return;
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
-  const code=projectUI?.enabled?projectUI.playback():read();inFlightCode=code;if(!valid(code))throw Error('Code vide ou invalide');
+  const code=projectUI?.enabled?projectUI.playback():read();inFlightCode=code;
+  const ids=[...new Set(code.match(/\baz_[a-f0-9]{64}\b/g)||[])];for(const id of ids){if(!azothBuffers.has(id))await registerLocal(await samplesUI.request('resolve',{soundId:id}));if(ticket!==generation)return;}
+if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
   let expression=projectUI?.enabled?code:playbackCode(mixer.codeForPlayback(code));
   if(projectUI?.enabled){const bpm=projectUI.snapshot().bpm;const setCps=typeof engine.setCps==='function'?engine.setCps.bind(engine):engine.scheduler?.setCps?.bind(engine.scheduler);if(!setCps)throw Error('API tempo indisponible');setCps(bpm/240);expression=expression.replace(/^setcps\([^\n]+\);\n/,'');}
@@ -129,7 +131,33 @@ diagnostic.onclick=action(async()=>{
  status('TEST AUDIO : 440 Hz · '+diagnosticContext.state);
 });
 const send=(type,fields={})=>parent.postMessage({channel:'sonic-v2',type,...fields},'*');
-samplesUI=sampleBrowser({send,context:()=>audio.getAudioContext(),status,insert:async()=>{throw Error('Insertion Strudel non qualifiée · préécoute disponible');}});
+const azothBuffers=new Map(),sampleHandles=new Set();globalThis.__azothBuffers=azothBuffers;
+let sampleBytes=0;
+async function registerLocal(r){
+ if(!/^az_[a-f0-9]{64}$/.test(r.soundId)||!(r.bytes instanceof ArrayBuffer)||r.bytes.byteLength>8*1024*1024)throw Error('Sample invalide');
+ const id=r.soundId;if(azothBuffers.has(id))return id;
+ if(typeof audio.registerSound!=='function'||typeof audio.onTriggerSample!=='function')throw Error('API sampler indisponible');
+ const buffer=await audio.getAudioContext().decodeAudioData(r.bytes);const bytes=buffer.length*buffer.numberOfChannels*4;
+ if(sampleBytes+bytes>128*1024*1024||azothBuffers.size>=128)throw Error('Cache audio plein · rouvrir Sonic Lab');
+ if(azothBuffers.has(id))return id;
+ azothBuffers.set(id,buffer);sampleBytes+=bytes;
+ audio.registerSound(id,async(t,value,onended)=>{
+ const ticket=generation;let handle;
+ handle=await audio.onTriggerSample(t,value,()=>{sampleHandles.delete(handle);onended();},['azoth:'+id]);
+ if(handle){if(ticket!==generation||explicitlyStopped){try{handle.bufferSource.stop();}catch{}return;}sampleHandles.add(handle);}
+ return handle;
+ },{type:'sample',samples:['azoth:'+id],tag:'Azothwave'});
+ return id;
+}
+samplesUI=sampleBrowser({send,context:()=>previewContext ||= new AudioContext(),status,insert:async(e,request)=>{
+ if(!ready||pending)throw Error('Moteur occupé');
+ const before=projectUI.activeCode(),partition=projectUI.activeId;
+ const id=await registerLocal(await request('read',{key:e.key,stamp:e.stamp}));
+ if(projectUI.activeId!==partition||projectUI.activeCode()!==before)throw Error('Partition modifiée');
+ const fragment='s("'+id+'").gain(.8)';
+ projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before,partition);
+ status('Sample ajouté · UPDATE');
+}});
 window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
  const m=e.data;if(m.type==='sample-response'){samplesUI.receive(m);return;}if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
@@ -167,7 +195,7 @@ async function init(){
   ready=true;samplesUI.enable();controls();status('Prêt · PLAY');send('ready');projectUI.enable();controls();send('master-state',{gain:meter.getVolume()});
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();samplesUI?.dispose();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
+window.addEventListener('pagehide',()=>{generation++;try{stop();samplesUI?.dispose();previewContext?.close();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();

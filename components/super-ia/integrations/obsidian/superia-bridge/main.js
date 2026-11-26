@@ -1220,18 +1220,22 @@ class IntegratedSonicView extends ItemView {
       if(st.size>64*1024*1024)throw Error('Catalogue trop volumineux');
       if(!this.sampleCatalog||this.sampleCatalog.stamp!==st.mtimeMs||this.sampleCatalog.root!==root){
         const c=JSON.parse(await fs.readFile(file,'utf8'));if(c.format!=='azoth-essential-v1'||c.source!==root||!Array.isArray(c.active)||c.active.length>150000)throw Error('Catalogue invalide');
-        this.sampleCatalog={stamp:st.mtimeMs,root,entries:c.active};
+        this.sampleCatalog={stamp:st.mtimeMs,root,entries:c.active,ids:null};
       }
       const c=this.sampleCatalog;
       if(m.action==='search'){
         const q=typeof m.query==='string'?m.query.slice(0,120).toLowerCase():'',family=m.family,offset=m.offset;
         if(!Number.isSafeInteger(offset)||offset<0||offset>150000)throw Error('Pagination invalide');
-        const found=[];let total=0;for(let key=0;key<c.entries.length;key++){const e=c.entries[key];if(family!=='ALL'&&e.family!==family||!String(e.name).toLowerCase().includes(q))continue;if(total>=offset&&found.length<40)found.push({key,name:String(e.name).slice(0,220),family:e.family,duration:e.duration,bpmHint:e.bpmHint});total++;}
+        const found=[];let total=0;for(let key=0;key<c.entries.length;key++){const e=c.entries[key];if(family!=='ALL'&&e.family!==family||!String(e.name).toLowerCase().includes(q))continue;if(total>=offset&&found.length<40)found.push({key,stamp:c.stamp,name:String(e.name).slice(0,220),family:e.family,duration:e.duration,bpmHint:e.bpmHint});total++;}
         reply({ok:true,total,entries:found});
-      }else if(m.action==='read'){
-        if(!Number.isSafeInteger(m.key)||m.key<0||m.key>=c.entries.length)throw Error('Sample inconnu');
-        const e=c.entries[m.key],p=path.resolve(root,e.path),rel=path.relative(root,p);if(!rel||rel==='..'||rel.startsWith('../')||path.isAbsolute(rel)||await fs.realpath(p)!==p||!p.toLowerCase().endsWith('.wav'))throw Error('Chemin interdit');
-        const f=await fs.open(p,'r');try{const s=await f.stat();if(!s.isFile()||s.size!==e.bytes||s.mtimeMs!==e.mtimeMs||s.size>8*1024*1024)throw Error('Sample modifié ou trop grand');const data=await f.readFile();const after=await f.stat();if(after.size!==s.size||after.mtimeMs!==s.mtimeMs)throw Error('Sample modifié');const bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);reply({ok:true,bytes},[bytes]);}finally{await f.close();}
+      }else if(m.action==='read'||m.action==='resolve'){
+        const crypto=require('node:crypto'),hash=data=>'az_'+crypto.createHash('sha256').update(data).digest('hex');
+        const registryPath=path.join(base,'sample-references.jsonl');
+        let e;
+        if(m.action==='read'){if(m.stamp!==c.stamp||!Number.isSafeInteger(m.key)||m.key<0||m.key>=c.entries.length)throw Error('Catalogue changé : relancer la recherche');e=c.entries[m.key];}
+        else {if(!/^az_[a-f0-9]{64}$/.test(m.soundId))throw Error('Identifiant invalide');const rs=await fs.stat(registryPath);if(rs.size>16*1024*1024)throw Error('Registre trop grand');const rows=(await fs.readFile(registryPath,'utf8')).split('\n').filter(Boolean).map(line=>JSON.parse(line));const match=rows.reverse().find(x=>x.id===m.soundId);e=match&&c.entries.find(x=>x.path===match.path);if(!e)throw Error('Sample local introuvable : '+m.soundId);}
+        const p=path.resolve(root,e.path),rel=path.relative(root,p);if(!rel||rel==='..'||rel.startsWith('../')||path.isAbsolute(rel)||await fs.realpath(p)!==p||!p.toLowerCase().endsWith('.wav'))throw Error('Chemin interdit');
+        const f=await fs.open(p,'r');try{const s=await f.stat();if(!s.isFile()||s.size!==e.bytes||s.mtimeMs!==e.mtimeMs||s.size>8*1024*1024)throw Error('Sample modifié ou trop grand');const data=await f.readFile();const after=await f.stat();if(after.size!==s.size||after.mtimeMs!==s.mtimeMs)throw Error('Sample modifié');const soundId=hash(data);if(m.action==='resolve'&&soundId!==m.soundId)throw Error('Contenu sample modifié');if(m.action==='read')await fs.appendFile(registryPath,JSON.stringify({id:soundId,path:e.path})+'\n',{mode:0o600});const bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);reply({ok:true,bytes,soundId},[bytes]);}finally{await f.close();}
       }else throw Error('Action sample inconnue');
     }catch(e){reply({ok:false,message:String(e.message).slice(0,200)});}finally{this.samplePending--;}
   }

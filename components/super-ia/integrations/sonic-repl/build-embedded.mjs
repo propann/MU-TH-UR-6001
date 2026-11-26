@@ -2,7 +2,15 @@ import {build} from 'vite';
 import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 const out=resolve('dist');
-await build({build:{outDir:out,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
+// Exact SuperDough 1.0.1 dist entry: use source modules so the sampler can
+// resolve local decoded buffers without fetch or CSP changes.
+const samplerPatch={name:'azoth-local-buffers',enforce:'pre',transform(code,id){
+ if(!id.replaceAll('\\\\','/').endsWith('/superdough/sampler.mjs'))return;
+ const needle="  const label = s ? ";
+ if(!code.includes(needle))throw Error('SuperDough sampler changed');
+ return code.replace(needle,"  if (url.startsWith('azoth:')) { const buffer = globalThis.__azothBuffers?.get(url.slice(6)); if (!buffer) return Promise.reject(new Error('Sample local absent')); return Promise.resolve(buffer); }\n"+needle);
+}};
+await build({resolve:{alias:[{find:/^superdough$/,replacement:resolve('node_modules/superdough/index.mjs')}]},plugins:[samplerPatch],build:{outDir:out,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
 let html=await readFile(resolve(out,'index.html'),'utf8');
 for(const match of [...html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g)]){
  const code=await readFile(resolve(out,match[1].replace(/^\//,'')),'utf8');
