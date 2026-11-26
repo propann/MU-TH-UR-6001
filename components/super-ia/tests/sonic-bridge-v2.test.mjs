@@ -74,3 +74,13 @@ test('mémoire : création sans remplacement',async()=>{
  assert.equal(files.size,2);
  for(const [p,c] of files){assert.match(p,/^Strudel\/Melodies\/essai-1-/);assert.match(c,/valide: false/);}
 });
+
+test('sauvegarde directe du morceau indépendamment de la catégorie ouverte',async()=>{
+ const {v}=fixture(),files=new Map(),folders=new Set(['Strudel']);
+ v.app={vault:{getAbstractFileByPath:p=>folders.has(p),createFolder:async p=>folders.add(p),create:async(p,c)=>{assert.ok(!files.has(p));files.set(p,c);}}};
+ v.musicCategorySelect={value:'Mélodie'};v.musicTitle={value:'Fragment différent'};v.refreshMusic=async()=>{};
+ await v.saveMusic('note("c2 g2").gain(.15)','Morceaux','Session 6001');
+ assert.equal(files.size,1);
+ for(const [p,c] of files){assert.match(p,/^Strudel\/morceaux\/session-6001-/);assert.match(c,/title: "Session 6001"/);assert.match(c,/category: "Morceaux"/);assert.ok(c.includes('note("c2 g2").gain(.15)'));}
+ assert.equal(v.saving,false);
+});
