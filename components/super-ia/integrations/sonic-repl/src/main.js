@@ -7,7 +7,7 @@ import './style.css';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
 import {createProjectUI} from './project-ui.js';
-import {projectFingerprint,compileProject} from './project.js';
+import {projectFingerprint,compileProject,normalizeProject} from './project.js';
 import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
@@ -137,6 +137,7 @@ window.addEventListener('message',e=>{
   }
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
+  else if(m.type==='project-load'){const next=normalizeProject(m.project);if(compileProject(next)!==m.code)throw Error('Projet et code Strudel incohérents');if(projectFingerprint(projectUI.snapshot())!==m.expected)throw Error('Projet modifié');generation++;explicitlyStopped=true;stop();projectUI.load(next,m.expected);render();status('STOP');send('result',{id:m.id,ok:true});}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled&&['append','replace'].includes(m.type)){const p=projectUI.snapshot();if(compileProject(p)!==m.expected||p.active!==m.partitionId)throw Error('Projet ou partition active modifié');const before=projectUI.activeCode();const fragment=importScoreFragment(m.type==='append'?m.fragment:m.code);const code=m.type==='append'&&before.trim()?assembleTracks(before,fragment):fragment;projectUI.replaceActive(code,before,p.active);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled)throw Error('Commande indisponible en mode projet');
