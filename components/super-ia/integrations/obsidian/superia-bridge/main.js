@@ -1032,7 +1032,7 @@ class IntegratedSonicView extends ItemView {
     this.musicSelect.onchange=()=>this.refreshControls();
     const settings=side.createEl('details',{cls:'sonic-fold'});
     settings.createEl('summary',{text:'Réglages et métadonnées'});
-    this.title=settings.createEl('input',{attr:{placeholder:'Titre du morceau','aria-label':'Titre'}});this.title.value='Composition';
+    this.title=header.createEl('input',{cls:'sonic-song-title',attr:{placeholder:'Titre du morceau…','aria-label':'Titre du morceau',maxlength:'80'}});this.title.addEventListener('keydown',protectTextShortcut);
     this.key=settings.createEl('input',{attr:{placeholder:'Tonalité (facultatif)','aria-label':'Tonalité'}});
     this.mode=settings.createEl('select',{attr:{'aria-label':'Mode musical'}});this.mode.hidden=true;
     this.mode.createEl('option',{value:'music-chat',text:'Discussion musicale'});
@@ -1053,7 +1053,11 @@ class IntegratedSonicView extends ItemView {
     this.apply=this.proposalPanel.createEl('button',{text:'Appliquer au morceau'});this.apply.disabled=true;
     this.apply.onclick=()=>this.perform('replace',{code:this.proposal.value,expected:this.proposalBase},()=>{this.proposalBase=undefined;if(this.proposalPanel)this.proposalPanel.hidden=true;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
     this.save=header.createEl('button',{text:'Enregistrer',cls:'sonic-save-primary',attr:{title:'Enregistrer le morceau dans Strudel/morceaux'}});this.save.disabled=true;
-    this.save.onclick=()=>this.perform('snapshot',{purpose:'save'},m=>this.saveMusic(m.code,'Morceaux',this.title.value.trim()||'Composition'));
+    this.save.onclick=()=>this.saveCurrentSong();
+    this.savedNotice=root.createDiv({cls:'sonic-saved-notice',attr:{role:'status'}});this.savedNotice.hidden=true;root.insertBefore(this.savedNotice,grid);
+    this.savedLabel=this.savedNotice.createEl('span');
+    this.openSaved=this.savedNotice.createEl('button',{text:'Ouvrir la note'});this.openSaved.onclick=()=>{if(this.savedPath)void this.app.workspace.openLinkText(this.savedPath,'',true).catch(e=>this.status.setText(e.message));};
+    this.savedNotice.createEl('button',{text:'×',attr:{'aria-label':'Masquer la confirmation'}}).onclick=()=>{this.savedNotice.hidden=true;};
     const transfers=side.createEl('details',{cls:'sonic-fold'});transfers.createEl('summary',{text:'Importer / exporter'});
     this.export=transfers.createEl('button',{text:'Exporter le code (copier)'});this.export.disabled=true;
     this.export.onclick=()=>this.perform('snapshot',{purpose:'export'},async m=>{await accessClipboard('write',m.code,this.win);this.status.setText('Code copié');});
@@ -1125,7 +1129,20 @@ class IntegratedSonicView extends ItemView {
         }
       }else if(!this.win.confirm('Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
-      this.perform('replace',{code,expected:m.code},()=>this.status.setText('Fragment chargé · lecture manuelle'));
+      this.perform('replace',{code,expected:m.code},()=>{if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
+    });
+  }
+  saveCurrentSong(){
+    if(!this.ready||this.saving||this.requests.size)return;
+    const title=this.title.value.trim();
+    if(!title){this.status.setText('Donne un titre au morceau avant de sauvegarder');this.title.focus();return;}
+    this.perform('snapshot',{purpose:'save'},async m=>{
+      const saved=await this.saveMusic(m.code,'Morceaux',title);
+      if(!saved||this.closed)return;
+      this.savedPath=saved.path;this.savedLabel.setText('Enregistré : '+saved.title);this.savedNotice.hidden=false;
+      this.musicCategorySelect.value='Morceaux';
+      try{await this.refreshMusic();const index=this.musicEntries?.findIndex(e=>e.path===saved.path);if(index>=0)this.musicSelect.value=String(index);this.refreshControls();}catch(e){this.status.setText('Morceau enregistré, bibliothèque : '+e.message);return;}
+      this.status.setText('Enregistré : '+saved.title);
     });
   }
   async saveMusic(code,category=this.musicCategorySelect.value,requestedTitle=this.musicTitle.value){
@@ -1144,7 +1161,8 @@ class IntegratedSonicView extends ItemView {
     const path='Strudel/'+folder+'/'+slug+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.md';
     const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: manuel','date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: strudel-v1','valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
     await vault.create(path,note);
-    if(!this.closed){await this.refreshMusic();this.status.setText('Création enregistrée : '+path);}
+    if(!this.closed){this.status.setText('Enregistré : '+title);try{await this.refreshMusic();}catch(e){this.status.setText('Enregistré : '+title+' · actualisation : '+e.message);}}
+    return {path,title};
     }finally{this.saving=false;if(!this.closed)this.refreshControls();}
   }
 
