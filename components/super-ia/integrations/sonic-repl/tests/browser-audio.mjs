@@ -10,7 +10,7 @@ const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
-window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='wheel'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.dispatchEvent(new WheelEvent('wheel',{deltaY:e.data.value,bubbles:true,cancelable:true}));return;}if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='effect-target'){const category=[...document.querySelectorAll('#categories button')].find(b=>b.textContent==='Effets');category.click();const row=[...document.querySelectorAll('#drawer article')].find(a=>a.querySelector('textarea')?.value==='.lpf(800)');if(!row)throw Error('Carte LPF absente');row.querySelector('button').click();const buttons=row.querySelectorAll('.effect-target');if(buttons.length!==2)throw Error('Deux pistes attendues');buttons[1].click();if(!row.querySelectorAll('.effect-target')[1].disabled)throw Error('Doublon non bloqué');return;}if(e.data.action==='wheel'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.dispatchEvent(new WheelEvent('wheel',{deltaY:e.data.value,bubbles:true,cancelable:true}));return;}if(e.data.action==='slider'){const slider=document.querySelector('.inline-parameter input');if(!slider)throw Error('Slider absent');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input',{bubbles:true}));return;}if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -83,6 +83,15 @@ try{
  assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
  assert.deepEqual(await evaluate('window.errors'),[]);
  console.log('Molette, gestes rapprochés et STOP : aucune relance automatique');
+ const source='stack(note("c2").s("sine").gain(.1),note("c4").s("triangle").gain(.08))';
+ await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:source})+',"*");window.samples=[];true');
+ await until('window.samples.some(s=>s.code==='+JSON.stringify(source)+'&&s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('effect-target');
+ const expected=source.replace('gain(.08)','gain(.08).lpf(800)');
+ await until('window.samples.at(-1)?.code==='+JSON.stringify(expected));
+ await command('stop');await quiet();
+ assert.deepEqual(await evaluate('window.errors'),[]);
+ console.log('Grille effets : insertion sur la deuxième piste et doublon bloqué');
  const failures=[];
  for(const entry of catalog.filter(e=>!e.requires.length)){
   const code=entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:entry.code;
