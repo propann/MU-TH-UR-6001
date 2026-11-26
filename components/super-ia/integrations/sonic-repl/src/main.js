@@ -81,7 +81,25 @@ function render(){
    add.textContent='Afficher';add.disabled=!eventsView;add.onclick=()=>{eventsView?.select(entry.id);editor.focus({preventScroll:true});};desc.textContent='Événements du séquenceur en temps réel.';row.append(title,desc,add);drawer.append(row);continue;
   }
   if(entry.requires.length){add.disabled=true;desc.textContent+=' Banque non installée : insertion désactivée.';}
-  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');if(entry.kind==='modifier'){const before=read(),targets=tracks(before);if(!targets.length||input.value!==entry.code){input.focus();input.select();status('Insertion manuelle : aucune piste simple ou fragment modifié.');return;}const select=document.createElement('select');select.setAttribute('aria-label','Piste cible');for(const target of targets){const option=document.createElement('option');option.value=String(target.start);option.textContent=(targets.indexOf(target)+1)+' : '+target.text.slice(0,90);select.append(option);}const confirm=document.createElement('button');confirm.textContent='Appliquer à la piste';confirm.onclick=action(()=>{const target=targets.find(t=>String(t.start)===select.value);replace(addEffect(read(),target,input.value),before);status('Effet ajouté · Update pour jouer');select.remove();confirm.remove();add.disabled=false;});select.value=String(textTools?.selected()?.start??targets[0].start);row.append(select,confirm);add.disabled=true;return;}const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
+  if(entry.kind==='modifier'){
+   const targets=document.createElement('div');targets.className='effect-targets';targets.hidden=true;
+   add.textContent='Afficher les pistes';add.setAttribute('aria-expanded','false');
+   function populate(){
+    targets.replaceChildren();const before=read(),list=tracks(before),name=entry.code.slice(1,entry.code.indexOf('('));
+    if(!list.length){targets.textContent='Aucune piste compatible';return;}
+    for(const [i,target] of list.entries()){
+     const b=document.createElement('button');b.type='button';b.className='effect-target';const line=before.slice(0,target.start).split('\n').length;
+     const existing=target.effects.some(e=>e.name===name);
+     b.textContent='L'+line+' · '+target.text.replace(/\s+/g,' ');b.title=target.text;
+     if(existing){b.disabled=true;b.textContent+=' · déjà présent';}
+     b.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');if(read()!==before){populate();throw Error('Code modifié : choisir la piste actualisée');}if(input.value!==entry.code)throw Error('Fragment modifié : insertion manuelle');const next=addEffect(before,target,entry.code);replace(next,before);populate();status('Effet ajouté à L'+line+' · UPDATE');});
+     targets.append(b);
+    }
+   }
+   add.onclick=()=>{targets.hidden=!targets.hidden;add.setAttribute('aria-expanded',String(!targets.hidden));add.textContent=targets.hidden?'Afficher les pistes':'Masquer les pistes';if(!targets.hidden)populate();};
+   row.append(title,desc,input,add,targets);drawer.append(row);continue;
+  }
+  add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=read();replace(appendTrack(before,input.value),before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);drawer.append(row);
  }
 }
