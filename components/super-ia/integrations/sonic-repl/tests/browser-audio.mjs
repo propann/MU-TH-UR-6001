@@ -9,6 +9,7 @@ const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -23,7 +24,7 @@ setInterval(()=>{
   const data=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(data);
   for(const x of data)peak=Math.max(peak,Math.abs(x));
  }
- parent.postMessage({probe:'measure',peak,status:document.getElementById('status')?.textContent},'*');
+ parent.postMessage({probe:'measure',peak,visualPeak:Number(document.querySelector('.sonic-meter')?.dataset.peak||0),events:Number(document.querySelector('.sonic-events')?.dataset.events||0),status:document.getElementById('status')?.textContent},'*');
 },50);
 </script>`;
 const html=bundle.replace('</head>',probe+'</head>');
@@ -48,4 +49,9 @@ try{
  await until('window.samples.some(s=>s.peak>0.001)',12000);
  assert.ok(await evaluate('window.samples.some(s=>s.peak>0.001)'));
  console.log('Signal Strudel non nul mesuré dans iframe isolée');
+ await until('window.samples.some(s=>s.visualPeak>0.001)',12000);
+ await evaluate('window.samples=[];document.querySelector("iframe").contentWindow.postMessage({probe:"recipe",code:'+JSON.stringify('stack(note("c2 g2").s("triangle").gain(.1),note("c4 e4").s("sine").gain(.08))._punchcard()')+'},"*");true');
+ await until('window.samples.some(s=>s.events>0&&s.peak>0.001)',12000);
+ assert.ok(await evaluate('window.samples.some(s=>s.events>0&&s.peak>0.001)'));
+ console.log('Moniteur et événements réels mesurés');
 }finally{ws?.close();chrome.kill();await wait(500);await rm(dir,{recursive:true,force:true});}
