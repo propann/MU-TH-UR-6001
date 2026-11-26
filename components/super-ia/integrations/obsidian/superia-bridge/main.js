@@ -1032,18 +1032,18 @@ class IntegratedSonicView extends ItemView {
     this.musicSelect.onchange=()=>this.refreshControls();
     const settings=side.createEl('details',{cls:'sonic-fold'});
     settings.createEl('summary',{text:'Réglages et métadonnées'});
-    this.title=settings.createEl('input',{attr:{placeholder:'Titre du morceau','aria-label':'Titre'}});this.title.value='Nostromo Signal';
+    this.title=settings.createEl('input',{attr:{placeholder:'Titre du morceau','aria-label':'Titre'}});this.title.value='Composition';
     this.key=settings.createEl('input',{attr:{placeholder:'Tonalité (facultatif)','aria-label':'Tonalité'}});
-    this.mode=top.createEl('select',{attr:{'aria-label':'Mode musical'}});
+    this.mode=settings.createEl('select',{attr:{'aria-label':'Mode musical'}});this.mode.hidden=true;
     this.mode.createEl('option',{value:'music-chat',text:'Discussion musicale'});
     this.mode.createEl('option',{value:'compose',text:'Modifier le morceau'});
     this.mode.value='music-chat';
-    this.model=settings.createEl('select',{attr:{'aria-label':'Modèle local'}});
+    this.model=settings.createEl('select',{attr:{'aria-label':'Modèle local'}});this.model.onchange=()=>this.refreshControls();const retry=settings.createEl('button',{text:'Reconnecter Mother'});retry.onclick=()=>void this.loadModels();
     this.log=side.createDiv({cls:'sonic-chat-log'});
     this.prompt=side.createEl('textarea',{attr:{placeholder:'Une idée musicale…', 'aria-label':'Message musical'}});
     const chatActions=side.createDiv({cls:'sonic-chat-actions'});
     this.ask=chatActions.createEl('button',{text:'Envoyer'});this.ask.disabled=true;
-    this.ask.onclick=()=>void this.propose();
+    this.ask.onclick=()=>void this.propose();this.prompt.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!this.ask.disabled)void this.propose();}});
     this.cancel=chatActions.createEl('button',{text:'Annuler'});this.cancel.disabled=true;
     this.cancel.onclick=()=>{this.generation++;this.pending?.destroy(new Error('Demande annulée'));this.pending=null;this.busy=false;this.status.setText('Demande annulée');this.refreshControls();};
     this.proposalPanel=side.createEl('details',{cls:'sonic-fold sonic-proposal'});this.proposalPanel.hidden=true;
@@ -1053,7 +1053,7 @@ class IntegratedSonicView extends ItemView {
     this.apply=this.proposalPanel.createEl('button',{text:'Appliquer au morceau'});this.apply.disabled=true;
     this.apply.onclick=()=>this.perform('replace',{code:this.proposal.value,expected:this.proposalBase},()=>{this.proposalBase=undefined;if(this.proposalPanel)this.proposalPanel.hidden=true;this.apply.disabled=true;this.status.setText('Proposition appliquée · Update pour jouer');});
     this.save=header.createEl('button',{text:'Enregistrer',cls:'sonic-save-primary',attr:{title:'Enregistrer le morceau dans Strudel/morceaux'}});this.save.disabled=true;
-    this.save.onclick=()=>{const title=this.win.prompt('Nom du morceau',this.title.value||'Composition');if(title===null||!title.trim())return;this.title.value=title.trim();this.perform('snapshot',{purpose:'save'},m=>this.saveMusic(m.code,'Morceaux',title));};
+    this.save.onclick=()=>this.perform('snapshot',{purpose:'save'},m=>this.saveMusic(m.code,'Morceaux',this.title.value.trim()||'Composition'));
     const transfers=side.createEl('details',{cls:'sonic-fold'});transfers.createEl('summary',{text:'Importer / exporter'});
     this.export=transfers.createEl('button',{text:'Exporter le code (copier)'});this.export.disabled=true;
     this.export.onclick=()=>this.perform('snapshot',{purpose:'export'},async m=>{await accessClipboard('write',m.code,this.win);this.status.setText('Code copié');});
@@ -1073,13 +1073,9 @@ class IntegratedSonicView extends ItemView {
       if(this.closed)return;
       this.engineHTML=html;this.frame.srcdoc=html;
     }catch(e){this.status.setText('Moteur absent : construire et installer sonic-engine.html.');}
-    try{
-      const result=await this.plugin.api('api/chat/models');
-      if(this.closed)return;
-      for(const m of permittedChatModels(result.models))this.model.createEl('option',{value:m.name,text:m.name});
-      this.refreshControls();
-    }catch(e){if(!this.closed)this.status.setText('IA locale indisponible : '+e.message);}
+    await this.loadModels();
   }
+  async loadModels(){try{const result=await this.plugin.api('api/chat/models');if(this.closed)return;const previous=this.model.value;this.model.replaceChildren();for(const m of permittedChatModels(result.models))this.model.createEl('option',{value:m.name,text:m.name});if([...this.model.options].some(o=>o.value===previous))this.model.value=previous;if(!this.model.value)throw Error('Aucun modèle local autorisé');this.status.setText('Mother connectée');}catch(e){if(!this.closed){this.status.setText('IA locale : '+e.message);this.log.createEl('p',{text:'Connexion Mother : '+e.message});}}finally{if(!this.closed)this.refreshControls();}}
 
   musicCategories(){return {'Mélodie':'Melodies','Nappe':'Nappes','Arpège':'Arpeges','Basse':'Basses','Accords':'Accords','Batterie':'Batteries','Effets':'Effets','Instruments':'Instruments','Textures':'Textures','Morceaux':'morceaux','Expériences':'Experiences'};}
   musicCategory(path){
@@ -1194,7 +1190,7 @@ class IntegratedSonicView extends ItemView {
   async propose(){
     if(this.busy||!this.ready||!this.model.value)return;
     const instruction=this.prompt.value.trim();if(!instruction||instruction.length>1500)return;
-    this.instruction=instruction;const mode=this.mode?.value==='music-chat'?'music-chat':'compose';this.perform('snapshot',{purpose:'compose'},m=>this.compose(m.code,mode));
+    this.instruction=instruction;const mode='music-chat';this.perform('snapshot',{purpose:'compose'},m=>this.compose(m.code,mode));
   }
   parseImport(input){
     if(typeof input!=='string'||input.length>50000)throw Error('Import trop volumineux');
@@ -1229,9 +1225,9 @@ class IntegratedSonicView extends ItemView {
     const generation=++this.generation;
     this.busy=true;this.proposal.value='';this.proposalBase=undefined;this.diff?.setText('');this.refreshControls();
     const instruction=this.instruction;
-    this.log.createEl('p',{text:'TOI : '+instruction});
+    this.prompt.value='';this.log.createEl('p',{text:'TOI : '+instruction});
     try{
-      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie',convention:'Strudel Core 1.0.1 : une expression note/n/s ou stack(...), sans $:, sans CDN ni samples distants. setcps optionnel avant le pattern.'});
+      const payload=JSON.stringify({instruction,code,bpm:this.tempo(code),key:this.key?.value||'non définie',convention:'Strudel Core 1.0.1 : une expression note/n/s ou stack(...), sans $:, sans CDN ni samples distants. setcps optionnel avant le pattern.',responseContract:'Réponds uniquement en JSON {"message":"texte français pour le chat","code":null} pour une discussion, ou {"message":"résumé de la modification","code":"partition Strudel complète"} si la demande modifie le morceau. Ne mélange jamais le texte et le code. Synthés sine, triangle, sawtooth, square; méthodes gain, lpf, hpf, room, delay, pan, fast, slow, rev, decay, sustain. Préserve les pistes non concernées. Aucun JavaScript général, réseau, samples externes ou exécution. Exemple : stack(note("c2 g2").s("triangle").gain(0.1),note("c4 e4").s("sine").gain(0.08)).'});
       if(payload.length>8000)throw Error('Contexte trop long pour le serveur');
       const messages=mode==='music-chat'?[...this.chatHistory.slice(-6),{role:'user',content:payload}]:[{role:'user',content:payload}];
       const result=await this.plugin.api('api/chat',{provider:'ollama',mode,model:this.model.value,think:false,vaultContext:false,memoryContext:false,messages},{request:r=>{this.pending=r;}});
@@ -1239,9 +1235,12 @@ class IntegratedSonicView extends ItemView {
       const answer=String(result.message||'').trim();
       if(!answer)throw Error('Réponse vide');
       if(mode==='music-chat'){
-        this.chatHistory.push({role:'user',content:instruction},{role:'assistant',content:answer.slice(0,4000)});
+        let reply;try{reply=JSON.parse(answer.replace(/^\x60\x60\x60json\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim());}catch{reply=null;}
+        if(!reply||typeof reply.message!=='string'||!(reply.code===null||typeof reply.code==='string')){this.log.createEl('p',{text:'MOTHER : '+answer.slice(0,12000)});this.status.setText('Format non structuré · partition intacte');return;}
+        this.chatHistory.push({role:'user',content:instruction},{role:'assistant',content:reply.message.slice(0,4000)});
         this.chatHistory=this.chatHistory.slice(-12);
-        this.log.createEl('p',{text:'MOTHER : '+answer.slice(0,12000)});
+        this.log.createEl('p',{text:'MOTHER : '+reply.message.slice(0,12000)});
+        if(reply.code!==null){const next=this.parseImport(reply.code);this.proposal.value=next;this.proposalBase=code;this.diff.setText('Partition proposée · ne sera pas jouée automatiquement');if(this.proposalPanel){this.proposalPanel.hidden=false;this.proposalPanel.open=true;}this.perform('replace',{code:next,expected:code},()=>{this.proposalBase=undefined;this.proposalPanel.hidden=true;this.status.setText('Partition modifiée par Mother · UPDATE pour jouer');});}
       }else{
         const proposed=answer.replace(/^\x60\x60\x60(?:strudel|javascript|js)?\s*\n/i,'').replace(/\n\x60\x60\x60$/,'').trim();
         if(!proposed||proposed.length>12000||proposed.includes('\x60\x60\x60')||proposed.includes('\0'))throw Error('Proposition invalide.');
@@ -1252,7 +1251,7 @@ class IntegratedSonicView extends ItemView {
         this.diff?.setText([...before.slice(head,before.length-tail).map(l=>'- '+l),...after.slice(head,after.length-tail).map(l=>'+ '+l)].join('\n').slice(0,24000));
         this.log.createEl('p',{text:'MOTHER : proposition prête. Relire les différences avant application.'});
       }
-    }catch(e){if(!this.closed&&generation===this.generation)this.status.setText(e.message);}
+    }catch(e){if(!this.closed&&generation===this.generation){this.status.setText(e.message);this.log.createEl('p',{text:'Erreur Mother : '+e.message});}}
     finally{if(generation===this.generation){this.pending=null;this.busy=false;if(!this.closed)this.refreshControls();}}
   }
   async saveCode(code){
