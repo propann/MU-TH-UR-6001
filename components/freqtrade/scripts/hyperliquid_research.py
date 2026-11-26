@@ -156,10 +156,39 @@ def download(item):
         temporary.replace(path)
         print(f"OK {path.name}: {len(df)} lignes")
 
+def inventory():
+    """Read-only inventory of local research datasets, with actual coverage."""
+    import pandas as pd
+    directory = DATA / "data" / "hyperliquid" / "futures"
+    result = []
+    for pair in PAIRS:
+        stem = pair.replace("/", "_").replace(":", "_")
+        for tf, kind, minutes in (("15m","futures",15), ("1h","futures",60), ("1h","funding_rate",60)):
+            path = directory / f"{stem}-{tf}-{kind}.feather"
+            entry = {"pair":pair,"timeframe":tf,"kind":kind,"status":"missing"}
+            if path.is_file():
+                try:
+                    df = pd.read_feather(path)
+                    dates = pd.to_datetime(df["date"], utc=True)
+                    delta = dates.diff().dropna()
+                    values = df[["open","high","low","close","volume"]]
+                    finite = all(math.isfinite(float(x)) for col in values for x in values[col])
+                    valid = bool(len(df) and dates.notna().all() and not dates.duplicated().any()
+                                 and delta.eq(pd.Timedelta(minutes=minutes)).all() and finite)
+                    entry.update(status="complete" if valid else "invalid", rows=len(df),
+                                 start=dates.min().isoformat() if len(df) else None,
+                                 end=dates.max().isoformat() if len(df) else None,
+                                 sha256=common.sha256(path), bytes=path.stat().st_size)
+                except (ValueError, KeyError, OSError, TypeError) as exc:
+                    entry.update(status="unreadable",error=type(exc).__name__)
+            result.append(entry)
+    return result
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("history")
+    sub.add_parser("inventory")
     sub.add_parser("doctor")
     for action in ("plan","download","backtest"):
         p=sub.add_parser(action)
@@ -171,6 +200,10 @@ def main():
     DATA.mkdir(parents=True,exist_ok=True)
     common.RESEARCH_DIR=DATA
     common.LOCK_PATH=DATA / "research.lock"
+    if args.action=="inventory":
+        with common.research_lock():
+            print(json.dumps(inventory(),indent=2,allow_nan=False))
+        return
     if args.action=="history":
         print(json.dumps(history(),indent=2));return
     if args.action=="doctor":
