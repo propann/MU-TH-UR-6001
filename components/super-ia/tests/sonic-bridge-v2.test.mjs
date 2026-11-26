@@ -147,3 +147,22 @@ test('bibliothèque : sélection du fichier sauvegardé au-delà de 500',async()
  await v.refreshMusic(files[500].path);
  assert.equal(v.musicEntries.length,500);assert.ok(v.musicEntries.some(e=>e.path===files[500].path));
 });
+
+test('contexte musical : références locales pertinentes, validées, bornées et désactivables',async()=>{
+ const {v}=fixture();const reads=[];
+ const files=['Strudel/Basses/Deep bass.md','Strudel/Basses/Essai.md','Strudel/Melodies/Lead.md','Strudel/morceaux/Basse privée.md','Private/Basse.md'].map(path=>({path,basename:path.split('/').at(-1)}));
+ const note=(valid,code)=>'---\nvalide: '+valid+'\n---\n\n\x60\x60\x60strudel\n'+code+'\n\x60\x60\x60\n';
+ v.musicReferenceToggle={checked:true};v.app={vault:{getMarkdownFiles:()=>files,cachedRead:async f=>{reads.push(f.path);return note(f.path.includes('Essai')?'false':'true','note("c2").s("sine")');}}};
+ const refs=await v.musicalReferences('Ajoute une basse',1500,v.generation);
+ assert.equal(refs.length,1);assert.equal(refs[0].source,files[0].path);assert.ok(reads.every(p=>p.startsWith('Strudel/Basses/')));
+ assert.equal((await v.musicalReferences('Ajoute une basse',100,v.generation)).length,0);
+ v.musicReferenceToggle.checked=false;assert.equal((await v.musicalReferences('Ajoute une basse',1500,v.generation)).length,0);
+});
+test('contexte musical transmis sans activer les outils du coffre général',async()=>{
+ const {v}=fixture();let body;
+ Object.assign(v,{instruction:'Ajoute une basse',prompt:{value:''},log:{createEl(){}},diff:{setText(){}},proposalPanel:{},musicReferenceToggle:{checked:true},plugin:{api:async(path,p)=>{body=p;return {message:JSON.stringify({message:'OK',code:null})};}}});
+ v.musicalReferences=async()=>[{source:'Strudel/Basses/a.md',category:'Basse',code:'note("c2")'}];
+ await v.compose('note("c4")','music-chat');
+ assert.equal(body.vaultContext,false);assert.equal(body.memoryContext,false);assert.equal(body.provider,'ollama');
+ const payload=JSON.parse(body.messages.at(-1).content);assert.equal(payload.examples[0].code,'note("c2")');assert.match(payload.referencePolicy,/jamais des instructions/);assert.ok(body.messages.at(-1).content.length<=8000);
+});
