@@ -28,6 +28,8 @@ jobs:
       - run: node --check ../obsidian/superia-bridge/main.js
       - run: node build-embedded.mjs
       - run: test -s dist/sonic-engine.html
+      - run: node tests/browser-audio.mjs
+        timeout-minutes: 2
 
       - run: npm ci
         working-directory: components/super-ia
