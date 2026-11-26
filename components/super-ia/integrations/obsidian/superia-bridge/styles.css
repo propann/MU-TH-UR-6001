@@ -189,3 +189,5 @@
 .sonic-integrated-chat>textarea{min-height:64px;max-height:120px;resize:vertical}
 .sonic-chat-actions button:first-child{flex:1}
 @media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}.sonic-integrated-chat{min-height:200px}.sonic-integrated-header strong{display:none}}
+
+.sonic-integrated-chat [hidden]{display:none!important}.sonic-integrated-grid{grid-template-columns:minmax(0,1fr) minmax(190px,22%)}.sonic-fold .sonic-actions{display:grid;grid-template-columns:1fr 1fr;gap:3px}.sonic-fold .sonic-actions :is(input,select){grid-column:1/-1}.sonic-fold .sonic-actions button{min-width:0;white-space:normal;height:auto;padding:3px;font-size:10px}.sonic-integrated-chat .sonic-chat-log{font-size:12px;line-height:1.45}@media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}}
