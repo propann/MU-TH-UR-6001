@@ -34,3 +34,16 @@ export function addEffect(source,target,modifier){
  if(t.effects.some(e=>e.name===name))throw Error('Effet déjà présent : utiliser le réglage de piste');
  return source.slice(0,t.end)+modifier+source.slice(t.end);
 }
+
+/** Annotations visuelles seulement : aucune modification de la partition. */
+export function trackAnnotations(source){
+ return tracks(source).map((t,i)=>{
+  const tokens=scan(t.text).filter(x=>!['space','comment'].includes(x.type));
+  const first=tokens[2], instrument=t.effects.find(e=>['s','sound'].includes(e.name));
+  const sound=instrument&&scan(source.slice(instrument.start,instrument.end)).find(x=>x.type==='string');
+  const name=sound?.text.slice(1,-1)||(first?.type==='string'&&['s','sound'].includes(tokens[0]?.text)?first.text.slice(1,-1):'');
+  const effects=t.effects.filter(e=>!['s','sound'].includes(e.name)).map(e=>e.name);
+  const label=['Piste '+(i+1),name?name.replace(/\s+/g,' ').slice(0,36):tokens[0]?.text||'pattern',effects.slice(0,5).join(' · ')].filter(Boolean).join(' / ');
+  return {start:t.start,label};
+ });
+}
