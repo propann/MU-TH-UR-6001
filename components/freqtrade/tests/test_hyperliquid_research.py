@@ -14,7 +14,7 @@ class HyperliquidResearchTests(unittest.TestCase):
         self.assertEqual(config["margin_mode"], "isolated")
         self.assertEqual(config["stake_currency"], "USDC")
         self.assertEqual(config["strategy"], "IchiV1Research")
-        self.assertFalse(config["api_server"]["enabled"])
+        self.assertNotIn("api_server", config)
         self.assertFalse(config["telegram"]["enabled"])
         self.assertFalse(config["exchange"]["key"])
         self.assertFalse(config["exchange"]["secret"])
