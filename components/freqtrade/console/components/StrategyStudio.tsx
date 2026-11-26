@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import MotherQuant from './MotherQuant';
 
 type Strategy = {file: string; name: string; sha256?: string; timeframe?: string; stoploss?: number; can_short?: boolean; freqai?: boolean; reference?: boolean; unavailable?: boolean};
 type Source = {file: string; sha256: string; code: string};
@@ -73,6 +74,7 @@ export default function StrategyStudio() {
         <p className="form-note">Aucune écriture serveur ni exécution Python. Le fichier exporté doit être revu et testé dans un environnement isolé avant toute promotion.</p>
       </article>
     </div>
+    <MotherQuant />
     <section className="panel"><h2>Hyperliquid · laboratoire</h2><p>Configuration futures isolées en dry-run présente dans Git. Données historiques, frais, funding et exécution à qualifier. Aucun ordre depuis cet atelier.</p></section>
   </section>;
 }

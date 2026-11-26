@@ -38,6 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import rackctl
 import strategy_studio
+import mother_quant
 
 HOST = os.environ.get("QUANT_RACK_AGENT_HOST", "0.0.0.0")
 PORT = int(os.environ.get("QUANT_RACK_AGENT_PORT", "9191"))
@@ -87,6 +88,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - stdlib method name
         if not authorized(self):
             return self._send_json(401, {"error": "unauthorized"})
+
+        if self.path == "/market":
+            try:
+                return self._send_json(200, mother_quant.snapshot())
+            except mother_quant.MarketError:
+                return self._send_json(503, {"error": "Marché indisponible"})
 
         if self.path == "/studio":
             return self._send_json(200, {"strategies": strategy_studio.inventory(rackctl.ROOT / "strategies")})
