@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {catalog} from '../src/library.js';
 const dir=await mkdtemp(join(tmpdir(),'sonic-browser-'));
 const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
@@ -64,4 +65,18 @@ try{
  assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
  assert.deepEqual(await evaluate('window.errors'),[]);
  console.log('Mute, volume zéro, reprise et STOP : silence mesuré');
+ const failures=[];
+ for(const entry of catalog.filter(e=>!e.requires.length)){
+  const code=entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:entry.code;
+  try{
+   await command('stop');await quiet();
+   await evaluate('window.samples=[];true');
+   await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code})+',"*");true');
+   await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.0001)||window.samples.some(s=>s.status?.startsWith("Audio :"))',10000);
+   assert.ok(await evaluate('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.0001)'));
+   console.log('PASS '+entry.id);
+  }catch(e){failures.push(entry.id+': '+e.message);console.error('FAIL '+failures.at(-1));}
+ }
+ await command('stop');await quiet();
+ assert.deepEqual(failures,[],'Catalogue : fragments en échec');
 }finally{ws?.close();chrome.kill();await wait(500);await rm(dir,{recursive:true,force:true});}
