@@ -68,7 +68,7 @@ def run(item):
             "--timeframe",item["timeframe"],"--timerange",item["timerange"],
             "--pairs",*item["pairs"],"--fee",str(item["fee_per_side"]),
             "--enable-protections","--cache","none","--export","trades",
-            "--export-filename",str(out / "backtest.json")])
+            "--backtest-directory",str(out)])
         report, payload=common.backtest_report(out,item["strategy"])
         item.update(status="completed",metrics=common.backtest_metrics(payload,item["strategy"]),
                     report_sha256=common.sha256(report),report=report.name)
