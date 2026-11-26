@@ -1092,6 +1092,8 @@ class IntegratedSonicView extends ItemView {
     const name=normalize(parts.length>2?parts[1]:parts[1].replace(/\.md$/i,''));
     return Object.entries(this.musicCategories()).find(([label,folder])=>name===normalize(label)||name===normalize(folder))?.[0]||null;
   }
+  projectPartitions(project){return project?.scores.filter(s=>s.code.trim()).map(s=>({id:s.id,name:s.name}))||[];}
+  projectLabel(entry){const n=this.projectPartitions(entry.project).length;return entry.title+(entry.parentProject?' · issue de '+this.projectPartitions(entry.parentProject).length+' partitions':'')+(entry.project?' · '+n+'/3 partitions · '+entry.project.bpm+' BPM':'')+(entry.validated?' ✓':' · essai')+' — '+entry.path;}
   projectDocument(code,project){
     const fence=String.fromCharCode(96).repeat(3);
     return fence+'strudel\n'+code+'\n'+fence+'\n\n'+fence+'sonic-project\n'+JSON.stringify(project)+'\n'+fence+'\n';
@@ -1114,7 +1116,8 @@ class IntegratedSonicView extends ItemView {
     const front=text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1]||'';
     const rawTitle=front.match(/^title:[ \t]*(.+)$/m)?.[1]?.trim();let title=rawTitle;
     if(rawTitle?.startsWith('"')){try{const parsed=JSON.parse(rawTitle);if(typeof parsed==='string')title=parsed;}catch{title=rawTitle.replace(/^"|"$/g,'');}}else if(rawTitle?.startsWith("'"))title=rawTitle.replace(/^'|'$/g,'').replace(/''/g,"'");
-    return {code,title,project:this.parseProjectBlock(text),validated:/^valide:\s*true\s*$/m.test(front)};
+    const project=this.parseProjectBlock(text);const songId=front.match(/^song_id: ([a-z0-9-]+)$/m)?.[1];
+    return {code,title,project,songId,validated:/^valide:\s*true\s*$/m.test(front)};
   }
   async refreshMusic(preferredPath){
     const serial=(this.musicSerial||0)+1;this.musicSerial=serial;
@@ -1128,8 +1131,9 @@ class IntegratedSonicView extends ItemView {
       if(this.closed||serial!==this.musicSerial)return;
     }
     if(this.closed||serial!==this.musicSerial)return;
-    this.musicEntries=entries;
-    for(const [i,e] of entries.entries())this.musicSelect.createEl('option',{value:String(i),text:e.title+(e.validated?' ✓':' · essai')+' — '+e.path});
+    const linked=entries.flatMap(e=>this.projectPartitions(e.project).map(p=>({...e,project:undefined,parentProject:e.project,parentTitle:e.title,partitionId:p.id,title:e.title+' / P'+Number(p.id)+' · '+p.name,code:e.project.scores.find(s=>s.id===p.id).code})));
+    this.musicEntries=[...entries,...linked];
+    for(const [i,e] of this.musicEntries.entries())this.musicSelect.createEl('option',{value:String(i),text:this.projectLabel(e)});
     this.status.setText(entries.length+' fragments'+(skipped?' · '+skipped+' notes ignorées':'')+(files.length>500?' · limite 500':''));
     this.refreshControls();
   }
@@ -1139,12 +1143,12 @@ class IntegratedSonicView extends ItemView {
       let code=entry.code;
       if(entry.project){if(append)throw Error('Un projet entier ne peut pas être inséré dans une partition');if(!this.win.confirm('Restaurer les trois partitions, le tempo et les racks FX ?'))return;this.restoreMusic(entry,m,()=>{this.motherApplied=false;if(this.title)this.title.value=entry.title;this.status.setText('Projet restauré · UPDATE pour jouer');});return;}
       if(append){
-        if(this.musicCategorySelect.value==='Effets'||this.musicCategorySelect.value==='Morceaux')throw Error('Fragment à intégrer manuellement ou remplacer');
+        if(this.musicCategorySelect.value==='Effets'||(this.musicCategorySelect.value==='Morceaux'&&!entry.partitionId))throw Error('Fragment à intégrer manuellement ou remplacer');
         this.perform('append',{fragment:this.parseImport(code),expected:m.code,...(m.project?{partitionId:m.project.active}:{})},()=>this.status.setText('Fragment ajouté · UPDATE pour jouer'));
         return;
       }else if(!this.win.confirm(m.project?'Remplacer uniquement la partition active ?':'Remplacer le morceau actuel ?'))return;
       code=this.parseImport(code);
-      this.perform('replace',{code,expected:m.code,...(m.project?{partitionId:m.project.active}:{})},()=>{this.motherApplied=false;if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
+      this.perform('replace',{code,expected:m.code,...(m.project?{partitionId:m.project.active}:{})},()=>{this.motherApplied=false;if(!append&&this.musicCategorySelect.value==='Morceaux'&&this.title&&!entry.partitionId)this.title.value=entry.title;this.status.setText('Fragment chargé · lecture manuelle');});
     });
   }
   saveCurrentSong(){
@@ -1174,7 +1178,8 @@ class IntegratedSonicView extends ItemView {
       if(!vault.getAbstractFileByPath(dir)){try{await vault.createFolder(dir);}catch(e){if(!vault.getAbstractFileByPath(dir))throw e;}}
     }
     const path='Strudel/'+folder+'/'+slug+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.md';
-    const note=['---','title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(project?.bpm??this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: '+(this.motherApplied?'manuel_et_mother':'manuel'),'date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: '+(project?'sonic-project-v1':'strudel-v1'),'valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
+    const songId=project?path.split('/').at(-1).replace(/\.md$/,''):null;
+    const note=['---',...(project?['song_id: '+songId,'partition_count: '+this.projectPartitions(project).length]:[]),'title: '+JSON.stringify(title),'category: '+JSON.stringify(category),'bpm: '+(project?.bpm??this.tempo(code)??'null'),'key: '+JSON.stringify(this.key?.value||''),'redige_par: '+(this.motherApplied?'manuel_et_mother':'manuel'),'date: '+new Date().toISOString().slice(0,10),'moteur: strudel 1.0.1','format: '+(project?'sonic-project-v1':'strudel-v1'),'valide: false','---','','\x60\x60\x60strudel',code,'\x60\x60\x60',''].join('\n');
     await vault.create(path,project?note+'\n'+String.fromCharCode(96).repeat(3)+'sonic-project\n'+JSON.stringify(project)+'\n'+String.fromCharCode(96).repeat(3)+'\n':note);
     if(!this.closed){this.status.setText('Enregistré : '+title);try{if(refresh)await this.refreshMusic(path);}catch(e){this.status.setText('Enregistré : '+title+' · actualisation : '+e.message);}}
     return {path,title};
@@ -1325,7 +1330,7 @@ class IntegratedSonicView extends ItemView {
     this.log.createEl('p',{text:'TOI : '+instruction});
     try{
       const writingAllowed=this.projectWritingIntent(instruction),targets=this.projectRequestedTargets(instruction);
-      const context={instruction,project:snapshot.project,key:this.key?.value||'',writingAllowed,targets,responseContract:'JSON strict {message:string,changes:[{partitionId:"01"|"02"|"03",code:string}]}. Rédige Strudel et converse, ne pilote jamais le studio. Racks FX, gains de canal, tempo global, noms, routage, transport et sauvegarde sont en lecture seule. Aucun champ fx ni commande. Les méthodes musicales dans le code restent permises. Si writingAllowed=false, changes doit être vide. Réponds brièvement en français, ne duplique pas le code dans message. Cible les identifiants demandés; sinon utilise la partition active ou une partition vide appropriée. Ne réécris pas trois partitions sans demande. Préserve le code existant lors des ajouts. Utilise note/n/s/sound/stack et synthés locaux; aucun setcps, orbit, JavaScript général ni réseau. Si ambigu, pose une question et changes vide. Ne prétends pas avoir entendu ou exécuté le résultat.'};
+      const context={instruction,project:snapshot.project,key:this.key?.value||'',writingAllowed,targets,responseContract:'JSON strict {message:string,changes:[{partitionId:"01"|"02"|"03",code:string}]}. Rédige Strudel et converse, ne pilote jamais le studio. Racks FX, gains de canal, tempo global, noms, routage, transport et sauvegarde sont en lecture seule. Aucun champ fx ni commande. Les méthodes musicales dans le code restent permises. Si writingAllowed=false, changes doit être vide. Réponds brièvement en français, ne duplique pas le code dans message. Cible les identifiants demandés; sinon utilise la partition active ou une partition vide appropriée. Un projet est un seul morceau synchronisé : les partitions non vides sont ses voix liées, sans rôles musicaux imposés. Si plusieurs partitions sont demandées ensemble, conçois une composition cohérente au même BPM, avec motifs complémentaires, et retourne toutes les modifications dans un seul lot changes. Ne réécris pas trois partitions sans demande. Préserve le code existant lors des ajouts. Utilise note/n/s/sound/stack et synthés locaux; aucun setcps, orbit, JavaScript général ni réseau. Si ambigu, pose une question et changes vide. Ne prétends pas avoir entendu ou exécuté le résultat.'};
       let size=JSON.stringify(context).length;if(size>8000)throw Error('Projet trop long pour Mother');
       const examples=await this.musicalReferences(instruction,Math.min(1500,8000-size-220),generation);
       if(this.closed||generation!==this.generation)return;
