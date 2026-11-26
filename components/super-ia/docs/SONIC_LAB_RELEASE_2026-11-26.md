@@ -48,8 +48,11 @@ Roadmap : convention catalogue/coffre/Composer, banque locale licenciée, mixage
 
 ## Qualification complémentaire — Obsidian et Mother
 - Référence de recette : 433cac9. CI https://github.com/propann/MU-TH-UR-6001/actions/runs/45796119661 réussie. Tests bridge locaux 10/10.
-- Retour utilisateur : insertion de code Mother confirmée ; checklist de sauvegarde 7/7 cochée (titre visible, saisie, enregistrement, confirmation, ouverture, rechargement, Mother).
+- Retour utilisateur : insertion de code Mother confirmée ; tests locaux de sauvegarde nommée réussis ; checklist physique détaillée non transmise explicitement.
 - Serveur de qualification : develop, via drop-in systemd 99-muthur-develop.conf ; ancien worktree intact. Voir SONIC_LAB_NETWORK_REGRESSION.md.
 - La qualité rédactionnelle du modèle reste variable. 114ef0e impose une convention musicale lisible et ajuste la comparaison lexicale des pistes ; a054b03 ajoute un test de conservation. Nouvelle recette nécessaire. La comparaison lexicale est heuristique, non une preuve d'équivalence sémantique JavaScript.
 - Sauvegarde : nouvelle note versionnée sous Strudel/morceaux, titre obligatoire, confirmation ouvrable. Aucun écrasement.
 - Restent à confirmer : non-régression Internet/rack/synchronisation sur la machine, comportement de modifications ciblées complexes et CI de la consolidation. Ne pas fusionner avant validation.
+
+## Référence audit complémentaire
+06b054e : CI 45801665621 réussie. Voir SONIC_LAB_ETUDE_PROFONDE_2026-11-26.md pour les preuves, risques et conditions de promotion. Annotations : recette visuelle physique encore à confirmer.
