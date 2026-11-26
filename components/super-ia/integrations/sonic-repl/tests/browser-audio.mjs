@@ -9,7 +9,7 @@ const bundle=await readFile('dist/sonic-engine.html','utf8');
 const probe=String.raw`<script>
 window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
 const connect=AudioNode.prototype.connect, meters=new Map();
-window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
+window.addEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;if(e.data.action==='mute'){document.getElementById('master-mute').click();return;}if(e.data.action==='stop'){document.getElementById('stop').click();return;}if(e.data.action==='volume'){const slider=document.getElementById('master-volume');slider.value=String(e.data.value);slider.dispatchEvent(new Event('input'));return;}const editor=document.getElementById('live-code');editor.value=e.data.code;document.getElementById('update').click();});
 AudioNode.prototype.connect=function(destination,...args){
  if(destination instanceof AudioDestinationNode){
   let meter=meters.get(this.context);
@@ -54,4 +54,14 @@ try{
  await until('window.samples.some(s=>s.events>0&&s.peak>0.001)',12000);
  assert.ok(await evaluate('window.samples.some(s=>s.events>0&&s.peak>0.001)'));
  console.log('Moniteur et événements réels mesurés');
+ async function command(action,value){await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',action,value})+',"*");true');}
+ async function quiet(){await wait(350);await evaluate('window.samples=[];true');await until('window.samples.length>=15 && window.samples.slice(-15).every(s=>s.peak<0.0001 && s.visualPeak<0.0001)',12000);}
+ await command('mute');await quiet();
+ await command('mute');await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.peak>0.001&&s.visualPeak>0.001)');
+ await command('volume',0);await quiet();
+ await command('volume',65);await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.peak>0.001)');
+ await command('stop');await quiet();
+ assert.ok(await evaluate('window.samples.at(-1).status==="STOP"'));
+ assert.deepEqual(await evaluate('window.errors'),[]);
+ console.log('Mute, volume zéro, reprise et STOP : silence mesuré');
 }finally{ws?.close();chrome.kill();await wait(500);await rm(dir,{recursive:true,force:true});}
