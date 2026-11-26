@@ -16,6 +16,8 @@ c6d0768, 46 tests unitaires, 38 recettes audio, CI verte après relance du navig
 
 ## V1.1 — priorités proposées, non promises
 
+[Plan Azothwave : réutilisation de la banque existante](SONIC_LAB_AZOTHWAVE.md). Priorité : lecture directe des WAV organisés, index léger et intégration Mother ; aucune conversion massive.
+
 1. Banque de samples locale originale ou licenciée, manifeste, cinq entrées aujourd'hui désactivées.
 2. Tests navigateur de restauration intégrale et corpus Mother plus riche ; validation des conflits, réouvertures, performances prolongées.
 3. Confort d'édition et complétion sans agrandir l'interface ; mesurer avant de modifier.
