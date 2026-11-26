@@ -1,0 +1,51 @@
+// Recette navigateur du bundle réel, dans une iframe opaque comme Obsidian.
+import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn} from 'node:child_process';
+import assert from 'node:assert/strict';
+const dir=await mkdtemp(join(tmpdir(),'sonic-browser-'));
+const bundle=await readFile('dist/sonic-engine.html','utf8');
+const probe=String.raw`<script>
+window.addEventListener('error',e=>parent.postMessage({probe:'error',message:e.message},'*'));
+const connect=AudioNode.prototype.connect, meters=new Map();
+AudioNode.prototype.connect=function(destination,...args){
+ if(destination instanceof AudioDestinationNode){
+  let meter=meters.get(this.context);
+  if(!meter){meter=this.context.createAnalyser();meter.fftSize=2048;meters.set(this.context,meter);connect.call(meter,destination);}
+  return connect.call(this,meter,...args);
+ }
+ return connect.call(this,destination,...args);
+};
+setInterval(()=>{
+ let peak=0;
+ for(const meter of meters.values()){
+  const data=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(data);
+  for(const x of data)peak=Math.max(peak,Math.abs(x));
+ }
+ parent.postMessage({probe:'measure',peak,status:document.getElementById('status')?.textContent},'*');
+},50);
+</script>`;
+const html=bundle.replace('</head>',probe+'</head>');
+await writeFile(join(dir,'test.html'), '<!doctype html><iframe id="frame" sandbox="allow-scripts" allow="autoplay" style="width:1000px;height:700px"></iframe><script>window.samples=[];window.errors=[];window.ready=false;addEventListener("message",e=>{if(e.source!==document.querySelector("iframe").contentWindow)return;if(e.data.type==="ready")window.ready=true;if(e.data.probe==="measure")window.samples.push(e.data);if(e.data.probe==="error")window.errors.push(e.data.message);});document.querySelector("iframe").srcdoc='+JSON.stringify(html).replace(/</g,'\\u003c')+';</script>');
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--remote-debugging-port=0','--user-data-dir='+join(dir,'profile'),'--window-size=1200,900','file://'+join(dir,'test.html')],{stdio:['ignore','ignore','pipe']});
+let ws;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+try{
+ const endpoint=await new Promise((resolve,reject)=>{let log='';const timer=setTimeout(()=>reject(Error('Chrome indisponible : '+log)),15000);chrome.on('error',reject);chrome.stderr.on('data',b=>{log+=b;const m=log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){clearTimeout(timer);resolve('http://127.0.0.1:'+m[1]);}});});
+ const tabs=await (await fetch(endpoint+'/json/list')).json();
+ ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+ let id=0;const requests=new Map();
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(requests.has(m.id)){const {resolve,reject}=requests.get(m.id);requests.delete(m.id);m.error?reject(Error(JSON.stringify(m.error))):resolve(m.result);}};
+ function call(method,params={}){return new Promise((resolve,reject)=>{const n=++id;requests.set(n,{resolve,reject});ws.send(JSON.stringify({id:n,method,params}));});}
+ async function evaluate(expression){const r=await call('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
+ async function until(expr,timeout=15000){const end=Date.now()+timeout;while(Date.now()<end){if(await evaluate(expr))return;await wait(150);}throw Error('Timeout '+expr+' '+JSON.stringify(await evaluate('({errors:window.errors,last:window.samples?.at(-1)})')));}
+ await until('window.ready===true');
+ // Le premier bouton est PLAY ; coordonnées dans la barre compacte.
+ await call('Input.dispatchMouseEvent',{type:'mousePressed',x:152,y:25,button:'left',clickCount:1});
+ await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:152,y:25,button:'left',clickCount:1});
+ await until('window.samples.some(s=>s.peak>0.001)',12000);
+ assert.ok(await evaluate('window.samples.some(s=>s.peak>0.001)'));
+ console.log('Signal Strudel non nul mesuré dans iframe isolée');
+}finally{ws?.close();chrome.kill();await wait(500);await rm(dir,{recursive:true,force:true});}
