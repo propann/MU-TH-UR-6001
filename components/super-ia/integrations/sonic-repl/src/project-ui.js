@@ -7,15 +7,18 @@ export function createProjectUI(root,{status,legacyRead,onModeChange}){
  const bar=document.createElement('div');bar.className='sonic-project-bar';
  const bpm=document.createElement('input');bpm.type='number';bpm.min='20';bpm.max='300';bpm.value='120';bpm.setAttribute('aria-label','Tempo global');
  const undo=document.createElement('button');undo.textContent='UNDO PROJET';
- bar.append('BPM ',bpm,undo);panel.append(bar);root.insertBefore(panel,root.firstChild);
+ bar.append('BPM ',bpm,undo);panel.append(bar);
+ const tabs=document.createElement('div');tabs.className='sonic-score-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Partitions');panel.append(tabs);
+ const tabButtons=[];root.insertBefore(panel,root.firstChild);
  const editors=[],tools=[],names=[],muted=new Set(),history=[];let solo=null,active='01',enabled=false,initialized=false,writing=false;
  const read=()=>({format:'sonic-project-v1',bpm:Number(bpm.value),active,scores:editors.map((e,i)=>({id:String(i+1).padStart(2,'0'),name:names[i].value,code:e.value}))});
  function clearAudition(){muted.clear();solo=null;for(const b of panel.querySelectorAll('[data-audition]'))b.setAttribute('aria-pressed','false');}
  function set(p){const n=normalizeProject(p);writing=true;try{bpm.value=String(n.bpm);active=n.active;n.scores.forEach((s,i)=>{names[i].value=s.name;editors[i].value=s.code;});clearAudition();}finally{writing=false;}paintActive();}
- function paintActive(){for(const s of panel.querySelectorAll('[data-score]'))s.classList.toggle('active',s.dataset.score===active);}
- function changed(){if(!writing){clearAudition();status('Projet modifié · UPDATE pour jouer');}}
+ function paintActive(){for(const s of panel.querySelectorAll('[data-score]')){const selected=s.dataset.score===active;s.classList.toggle('active',selected);s.hidden=!selected;}for(const [i,tab] of tabButtons.entries()){const selected=tab.dataset.id===active;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;tab.textContent=tab.dataset.id+' / '+(names[i]?.value.trim()||'Partition');if(selected&&enabled)tools[i]?.refresh();}}
+ function changed(){if(!writing){paintActive();clearAudition();status('Projet modifié · UPDATE pour jouer');}}
  for(let i=0;i<3;i++){
-  const id=String(i+1).padStart(2,'0'),box=document.createElement('section');box.className='sonic-score';box.dataset.score=id;
+  const id=String(i+1).padStart(2,'0'),box=document.createElement('section');box.className='sonic-score';box.dataset.score=id;box.id='score-panel-'+id;box.setAttribute('role','tabpanel');box.setAttribute('aria-labelledby','score-tab-'+id);
+  const tab=document.createElement('button');tab.type='button';tab.id='score-tab-'+id;tab.dataset.id=id;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',box.id);tabs.append(tab);tabButtons.push(tab);tab.onclick=()=>{active=id;paintActive();};tab.onkeydown=e=>{let next;if(e.key==='ArrowRight')next=(i+1)%3;else if(e.key==='ArrowLeft')next=(i+2)%3;else if(e.key==='Home')next=0;else if(e.key==='End')next=2;else return;e.preventDefault();active=String(next+1).padStart(2,'0');paintActive();tabButtons[next].focus();};
   const heading=document.createElement('div');heading.className='sonic-score-heading';
   const name=document.createElement('input');name.value='Partition '+id;name.maxLength=48;name.setAttribute('aria-label','Nom partition '+id);name.onchange=changed;names.push(name);heading.append(id,name);
   for(const mode of ['MUTE','SOLO']){
@@ -26,7 +29,7 @@ export function createProjectUI(root,{status,legacyRead,onModeChange}){
   box.addEventListener('focusin',()=>{active=id;paintActive();});
   tools.push(setupTextTools(editor,()=>{},status,()=>{},changed));
  }
- bpm.onchange=changed;
+ paintActive();bpm.onchange=changed;
  undo.onclick=()=>{try{const last=history.at(-1);if(!last)throw Error('Aucune transaction projet');if(projectFingerprint(read())!==last.after)throw Error('Projet modifié : utiliser Undo dans les éditeurs');set(last.before);history.pop();status('Transaction annulée · UPDATE pour jouer');}catch(e){status(e.message);}};
  function enable(){enabled=true;panel.hidden=false;toggle.textContent='MONOPARTITION';onModeChange(true);paintActive();}
  toggle.onclick=()=>{try{if(enabled){enabled=false;panel.hidden=true;toggle.textContent='3 PARTITIONS';onModeChange(false);return;}if(!initialized){set(newProject(legacyRead()));initialized=true;}enable();}catch(e){status('Multipartition : '+e.message);}};

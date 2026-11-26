@@ -62,5 +62,5 @@ export function setupTextTools(editor,replace,status,live,onChange=()=>{}){
  Object.defineProperty(editor,'value',{configurable:true,get(){return view.state.doc.toString();},set(value){const s=String(value);if(s!==view.state.doc.toString())view.dispatch({changes:{from:0,to:view.state.doc.length,insert:s},annotations:isolateHistory.of('full')});}});
  editor.hidden=true;editor.focus=()=>view.focus();
  const selected=()=>{const at=view.state.selection.main.head,list=tracks(view.state.doc.toString());return list.find(t=>at>=t.start&&at<=t.end)||list[0];};
- return {refresh(){},selected,undo:()=>undo(view),redo:()=>redo(view),dispose(){view.destroy();delete editor.value;host.remove();editor.hidden=false;}};
+ return {refresh(){view.requestMeasure();},selected,undo:()=>undo(view),redo:()=>redo(view),dispose(){view.destroy();delete editor.value;host.remove();editor.hidden=false;}};
 }
