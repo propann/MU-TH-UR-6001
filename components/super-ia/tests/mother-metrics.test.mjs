@@ -10,3 +10,8 @@ test('runtime read only, fixed loopback and partial outage',async()=>{
  const calls=[];const result=await diagnosticRead('ollama_runtime',{},async(url,options)=>{calls.push(url);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');if(url.includes('11435'))throw Error('offline');return Response.json({models:[{name:'qwen3:8b',size_vram:123}]});});
  assert.deepEqual(calls,['http://127.0.0.1:11434/api/ps','http://127.0.0.1:11435/api/ps']);assert.equal(result.nodes[0].loaded[0].vramBytes,123);assert.equal(result.nodes[1].online,false);await assert.rejects(diagnosticRead('ollama_runtime',{url:'http://example.org'}));
 });
+
+test('Engineering tools reject arbitrary command, path and network arguments',async()=>{
+ for(const name of ['engineering_git','engineering_services','engineering_network'])await assert.rejects(diagnosticRead(name,{command:'test',path:'/tmp'}),/Aucun argument/);
+ const result=await diagnosticRead('engineering_network',{});assert.ok(Array.isArray(result.interfaces));
+});

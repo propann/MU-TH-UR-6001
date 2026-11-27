@@ -38,17 +38,26 @@ case "$MODE" in
   status) status;;
   check) tests;;
   bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
-  ai-deploy)
+  ai-deploy|ai-release)
     [[ "$(git branch --show-current)" == develop ]] || { echo "Branche develop requise"; exit 1; }
     [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "Modifications Git locales : arrêt"; exit 1; }
     exec 9>"$STATE/deploy.lock"; flock -n 9 || exit 1
+    if [[ "$MODE" == ai-release ]] && { pgrep -x obsidian >/dev/null || pgrep -x Obsidian >/dev/null; }; then echo "Ferme Obsidian sur toutes les machines avant installation"; exit 1; fi
     git pull --ff-only origin develop
     tests
     systemctl --user restart superia-web.service
     ready=0
     for i in $(seq 1 30); do if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3210/api/chat/models; then ready=1; break; fi; sleep 1; done
     [[ "$ready" == 1 ]] || { echo "Mother indisponible après redémarrage"; exit 1; }
-    echo "Mother mise à jour : $(git rev-parse --short HEAD) ; Docker et plugins inchangés."
+    if [[ "$MODE" == ai-release ]]; then
+      curl -fsS --max-time 10 http://127.0.0.1:3210/api/ai/nodes >/dev/null
+      curl -fsS --max-time 10 http://127.0.0.1:3210/api/ai/metrics >/dev/null
+      curl -fsS --max-time 10 "http://$QUANT_LAN_IP:8765/ia/api/ai/nodes" >/dev/null
+      node components/super-ia/scripts/installer-panneau-obsidian.mjs "$VAULT"
+      echo "Mother et SuperIA Bridge mis à jour ; synchroniser Drive puis rouvrir Obsidian. Docker inchangé."
+    else
+      echo "Mother mise à jour : $(git rev-parse --short HEAD) ; Docker et plugins inchangés."
+    fi
     ;;
   ai-status) journalctl --user -u superia-web.service -n 500 --no-pager -o cat | grep MOTHER_TIMING | tail -n 10 || true;;
   doctor) bash components/super-ia/scripts/recette-integration.sh;;
@@ -85,5 +94,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|ai-deploy|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
 esac
