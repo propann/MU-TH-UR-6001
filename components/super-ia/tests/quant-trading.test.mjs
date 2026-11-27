@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFile } from 'node:fs/promises';
+
+const source = await readFile(new URL('../integrations/obsidian/quant-trading/main.js', import.meta.url), 'utf8');
+
+class Element {
+  constructor(tag = 'div', options = {}) { this.tag = tag; this.children = []; this.text = options.text || ''; Object.assign(this, options.attr); }
+  createEl(tag, options) { const el = new Element(tag, options); this.children.push(el); return el; }
+  createDiv(options) { return this.createEl('div', options); }
+  setText(text) { this.text = text; }
+  empty() { this.children = []; }
+  addClass() {}
+}
+
+async function fixture(saved) {
+  const writes = [], registrations = [], icons = [], commands = [];
+  const leaf = { setViewState: async value => { leaf.state = value; } };
+  class Plugin {
+    constructor() { this.app = { workspace: { getLeavesOfType: () => [], getLeaf: () => leaf, revealLeaf: async () => {} } }; }
+    async loadData() { return saved; }
+    async saveData(data) { writes.push(data); }
+    registerView(type, factory) { registrations.push(type); this.factory = factory; }
+    addRibbonIcon(icon) { icons.push(icon); }
+    addCommand(command) { commands.push(command.id); }
+    addSettingTab(tab) { this.settingTab = tab; }
+  }
+  class Setting {
+    constructor(element) { this.element = element; }
+    setName() { return this; }
+    setDesc() { return this; }
+    addText(callback) {
+      const control = { setValue() { return this; }, onChange(fn) { this.change = fn; return this; } };
+      callback(control); this.element.textControl = control; return this;
+    }
+    addButton(callback) {
+      const control = { setButtonText() { return this; }, onClick(fn) { this.click = fn; return this; } };
+      callback(control); this.element.buttonControl = control; return this;
+    }
+  }
+  class ItemView { constructor() { this.contentEl = new Element(); } }
+  const context = { URL, module: { exports: {} }, require: name => {
+    assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
+    return { Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+  } };
+  vm.runInNewContext(source, context);
+  const plugin = new context.module.exports();
+  await plugin.onload();
+  return { plugin, writes, registrations, icons, commands, leaf };
+}
+
+test('le plugin trading démarre sans IA et sans adresse inventée', async () => {
+  const f = await fixture();
+  const view = f.plugin.factory({}); await view.onOpen();
+  assert.equal(f.plugin.settings.endpoint, '');
+  assert.equal(view.frame, null);
+  assert.deepEqual(f.registrations, ['quant-trading-view']);
+  assert.deepEqual(f.commands, ['open-quant-trading']);
+  assert.deepEqual(f.icons, ['chart-candlestick']);
+  f.plugin.onunload();
+});
+
+test('FreqUI dans un onglet autonome ; aucun secret conservé dans les préférences', async () => {
+  const f = await fixture({ endpoint: 'http://192.168.2.132:8766', token: 'à ne pas reprendre' });
+  const view = f.plugin.factory({}); await view.onOpen();
+  assert.equal(view.frame.src, 'http://192.168.2.132:8766/');
+  assert.equal(view.frame.referrerpolicy, 'no-referrer');
+  assert.doesNotMatch(view.frame.sandbox, /top-navigation|popups/);
+  await f.plugin.applyEndpoint('http://pop-os.local:8766/');
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)), [{ endpoint: 'http://pop-os.local:8766/' }]);
+  assert.equal(view.frame.src, 'http://pop-os.local:8766/');
+  await f.plugin.activateView();
+  assert.equal(f.leaf.state.type, 'quant-trading-view');
+  const frame = view.frame;
+  f.plugin.onunload();
+  assert.equal(frame.src, 'about:blank');
+  assert.equal(f.plugin.views.size, 0);
+});
+
+test('adresses avec secret, script ou ancien chemin IA refusées', async () => {
+  const f = await fixture({ endpoint: 'http://localhost:8766/' });
+  for (const endpoint of ['javascript:alert(1)', 'file:///tmp/index.html',
+    'http://user:secret@localhost:8766/', 'http://localhost:8766/?token=secret',
+    'http://localhost:8765/ia/', 'https://example.com/#secret']) {
+    await assert.rejects(f.plugin.applyEndpoint(endpoint));
+  }
+  assert.equal(f.plugin.settings.endpoint, 'http://localhost:8766/');
+  assert.equal(f.writes.length, 0);
+});
+
+test('échec de sauvegarde : la vue et son ancienne adresse restent utilisables', async () => {
+  const f = await fixture({ endpoint: 'http://localhost:8766/' });
+  const view = f.plugin.factory({}); await view.onOpen();
+  f.plugin.saveData = async () => { throw new Error('Drive indisponible'); };
+  await assert.rejects(f.plugin.applyEndpoint('http://pop-os.local:8766/'), /Drive/);
+  assert.equal(view.frame.src, 'http://localhost:8766/');
+  assert.equal(f.plugin.settings.endpoint, 'http://localhost:8766/');
+  f.plugin.onunload();
+});
+
+test('réglages du plugin : adresse saisie, sauvegardée et appliquée à la vue', async () => {
+  const f = await fixture();
+  const view = f.plugin.factory({}); await view.onOpen();
+  f.plugin.settingTab.display();
+  const container = f.plugin.settingTab.containerEl;
+  container.textControl.change('http://localhost:8766/');
+  await container.buttonControl.click();
+  assert.equal(view.frame.src, 'http://localhost:8766/');
+  assert.equal(f.writes.length, 1);
+  assert.match(container.children[0].text, /Adresse enregistrée/);
+  f.plugin.onunload();
+});
