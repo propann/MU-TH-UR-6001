@@ -21,3 +21,17 @@ test('audit : inventaire sans modification et doublons',async()=>{
  const result=await auditVault(root);assert.equal(result.totals['fragment-compatible'],2);assert.equal(result.totals['google-doc-pointer'],1);assert.equal(result.duplicateContent.length,1);assert.equal(await readFile(join(dir,'a.md'),'utf8'),content);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('audit : guide historique non classé morceau, diagnostic de profil',()=>{
+ assert.equal(inspectNote(block('strudel','stack( ... )'),{path:'Strudel/CONVENTION.md'}).status,'document');
+ const row=inspectNote(block('strudel','n("0 2").scale("C:minor").s("triangle")'));
+ assert.equal(row.status,'review');assert.deepEqual(row.outsideProfile,['scale']);assert.ok(row.codeHash);
+});
+test('audit : doublons musicaux malgré métadonnées différentes',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'sonic-audit-'));
+ try{const dir=join(root,'Strudel');await mkdir(dir);
+ const p=newProject('note("c4")'),body=block('strudel',compileProject(p))+block('sonic-project',encodeProject(p));
+ await writeFile(join(dir,'a.md'),'---\ntitle: A\n---\n'+body);await writeFile(join(dir,'b.md'),'---\ntitle: B\n---\n'+body);
+ const result=await auditVault(root);assert.equal(result.duplicateContent.length,0);assert.equal(result.duplicateCode.length,1);assert.equal(result.duplicateProjects.length,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
