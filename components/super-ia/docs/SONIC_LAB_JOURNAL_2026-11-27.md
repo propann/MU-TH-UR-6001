@@ -28,3 +28,6 @@ Scénario Mother : batterie techno P01 ; basse acid P02 ; nappe sombre P03 ; har
 
 ## Jalons — 4/9 rapportés
 Développement, tests unitaires, compilation/CI, installation Linux acquis selon retour opérateur. Lecture audio réelle, composition Mother/Engineer, samples Azothwave, sauvegarde/restauration musicale et Windows ouverts. Windows après qualification Linux. Gel fonctionnel : uniquement correctifs bloquants, pas de nouvelles fonctionnalités. Licences, écoute, parité transpileur, qualification approfondie et revue PR restent ouvertes. Aucun accès au worktree local depuis ce journal ; modifications non poussées éventuelles à vérifier via git status.
+
+## Clôture Git et audit de fin de soirée
+Opérateur confirme worktree propre et synchronisé sur efd5151 ; modification locale de sélection onglet CDP archivée dans ~/sonic-browser-diagnostic.patch puis restaurée. Audit Native V4 5fa33cc, statique uniquement. Les risques et critères de sortie sont repris en roadmap V2 ; aucune qualification physique nouvelle. Passage à Mother distribuée sans promotion Sonic Lab.
