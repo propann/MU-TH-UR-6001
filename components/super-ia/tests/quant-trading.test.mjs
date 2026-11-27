@@ -111,3 +111,19 @@ test('réglages du plugin : adresse saisie, sauvegardée et appliquée à la vue
   assert.match(container.children[0].text, /Adresse enregistrée/);
   f.plugin.onunload();
 });
+
+test('Recherche locale et retour FreqUI sans nouvelle préférence ni privilège', async () => {
+  const f = await fixture({ endpoint: 'http://localhost:8766/' });
+  const view = f.plugin.factory({}); await view.onOpen();
+  const first = view.frame;
+  view.contentEl.children[0].children.find(el => el.text === 'Recherche · Lab').onclick();
+  assert.equal(first.src, 'about:blank');
+  assert.equal(view.frame.src, 'http://127.0.0.1:8787/');
+  assert.equal(view.frame.sandbox, 'allow-scripts allow-same-origin');
+  const research = view.frame;
+  view.contentEl.children[0].children.find(el => el.text === 'Trading · FreqUI').onclick();
+  assert.equal(research.src, 'about:blank');
+  assert.equal(view.frame.src, 'http://localhost:8766/');
+  assert.equal(f.writes.length, 0);
+  f.plugin.onunload();
+});
