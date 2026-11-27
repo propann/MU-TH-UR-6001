@@ -1,5 +1,8 @@
 # Qualification du corpus Drive
 
+État actuel : Native V3, 500/500 résultats audio positifs (480 rapides, 20 profonds), 56/56 tests locaux. Voir [gel](../../../../docs/SONIC_LAB_GEL_NATIVE_V3.md). Les mesures ci-dessous sont historiques, non représentatives de l'état actuel.
+
+
 Depuis sonic-repl : `node scripts/qualify-drive.mjs > /tmp/sonic-drive-qualification.json`. Analyse statique uniquement : grammaire du moteur, empreinte lexicale, doublons internes et catalogue, noms de sons non qualifiés. Les quatre oscillateurs de base sont la seule liste de sons considérés connus par ce filtre conservateur. Un statut audio-review n'est pas une validation sonore. Aucun code importé n'est évalué, aucun fichier du coffre modifié. Les licences restent à confirmer avant intégration.
 
 Inventaire : 500 lignes, 468 codes textuels distincts ; 32 répétitions exactes conservées. La déduplication lexicale peut produire davantage de rapprochements.

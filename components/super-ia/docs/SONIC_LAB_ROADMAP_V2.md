@@ -1,6 +1,6 @@
 # SONIC LAB — Feuille de route de référence
 
-Référence fonctionnelle 3ea4b79, 27 novembre 2026. L'ordre est proposé selon dépendances, pas un engagement de dates. Les éléments historiques restent dans SONIC_LAB_ROADMAP.md.
+Référence fonctionnelle installée rapportée 3ea4b79 ; corpus Native V3 qualifié, voir [gel](SONIC_LAB_GEL_NATIVE_V3.md), 27 novembre 2026. L'ordre est proposé selon dépendances, pas un engagement de dates. Les éléments historiques restent dans SONIC_LAB_ROADMAP.md.
 
 | Lot | Priorité | Travail | Critère de sortie |
 |---|---|---|---|
@@ -20,3 +20,7 @@ Fader master réponse directe ; faders de voix p95 inférieur à 150 ms sur mach
 
 ## Gouvernance
 Un lot par PR, code source Git, tests et docs liés au SHA, recettes de migration non destructrices, notes du coffre privées, aucune installation Windows ni fusion main automatique. Réviser cette roadmap après chaque qualification. 
+
+
+## Gel du 27 novembre
+La couverture audio positive des 500 recettes est acquise. R3 reste ouvert pour qualification logique, écoute, licences et activation. Ne pas démarrer un nouveau lot avant revue du [gel](SONIC_LAB_GEL_NATIVE_V3.md).

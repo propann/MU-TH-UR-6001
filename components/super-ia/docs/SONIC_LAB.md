@@ -1,5 +1,7 @@
 # Sonic Lab — studio musical local
 
+**Référence corpus Native V3 : 500/500 résultats audio positifs, 56/56 tests locaux.** Voir [gel Native V3](SONIC_LAB_GEL_NATIVE_V3.md). Version installée distincte.
+
 **Référence fonctionnelle récente : 3ea4b79**, branche feat/sonic-lab-finition, PR #4, CI 46003578941 verte, 52 tests locaux réussis et fonctionnement global Pop!_OS confirmé le 27 novembre. Voir [étude profonde](SONIC_LAB_ETUDE_PROFONDE_2026-11-27.md), [alignement du coffre](SONIC_LAB_COFFRE_ALIGNEMENT.md) et [roadmap de référence](SONIC_LAB_ROADMAP_V2.md). Les références antérieures ci-dessous sont historiques.
 
 **Référence fonctionnelle : c6d07687337b9ecf5d46fb121d1c2ec389aff5a8.** Qualification locale Pop!_OS : 46 tests unitaires, 38 recettes catalogue et signal audio ; CI [45825794345](https://github.com/propann/MU-TH-UR-6001/actions/runs/45825794345), deuxième tentative réussie. Installation et recette Obsidian confirmées globalement par l'utilisateur le 26 novembre 2026. Version candidate sur develop ; aucune fusion impliquée par cette documentation.
