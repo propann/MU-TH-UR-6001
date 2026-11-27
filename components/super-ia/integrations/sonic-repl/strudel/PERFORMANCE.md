@@ -1,0 +1,3 @@
+# Performance et interface
+
+Réutilisation des tableaux d'analyse audio, rafraîchissement du moniteur à 25 Hz en lecture et 5 Hz au repos, pas de dessin dans un document masqué. Piano roll et punchcard arrêtent leur boucle de rendu lorsqu'ils sont masqués ; collecte bornée à 1024 événements conservée pour l'affichage à la demande. Les commandes audio et leurs horloges ne sont pas modifiées par ce réglage graphique. Description catalogue limitée à deux lignes visuelles et boutons plus courts ; raccourcis documentés dans les infobulles. Les gains CPU/RAM doivent être mesurés dans Obsidian, aucune valeur de performance revendiquée sans mesure. Les visualisations restent actives pendant les auditions.

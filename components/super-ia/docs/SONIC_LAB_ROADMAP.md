@@ -1,3 +1,7 @@
+# Mise à jour du 27 novembre 2026
+
+La [roadmap de référence V2](SONIC_LAB_ROADMAP_V2.md) et l'[étude profonde](SONIC_LAB_ETUDE_PROFONDE_2026-11-27.md) priment sur les cases historiques ci-dessous. Le SHA 3ea4b79 est confirmé fonctionnel globalement sur Pop!_OS ; pas de qualification exhaustive.
+
 # Roadmap Sonic Lab — état V1 RC et suites
 
 ## V1 : périmètre stabilisé
@@ -106,3 +110,10 @@ Référence fonctionnelle : afa2947fbadc97dde76a93d327899d8e9b0192d6. [CI 458850
 - [ ] Favoris/presets, qualification de chaque entrée historique sample, licences, redistribution, MIDI et export audio : non clôturés par ce lot.
 
 Aucune promotion main, aucune modification des fichiers WAV ou du coffre par ce lot documentaire.
+
+## Journal — 27 novembre 2026, 20 h 30
+
+Native V4 247484b : installation Linux rapportée réussie, 98 tests et CI verte rapportés, 500 recettes intégrées. Test navigateur local non validé, recette Obsidian 0/10 contrôles confirmés. Voir [journal de livraison](SONIC_LAB_JOURNAL_2026-11-27.md). La roadmap V2 reste la référence ; aucune fusion main.
+
+## Audit Native V4 — suite
+[Étude profonde V4](SONIC_LAB_ETUDE_PROFONDE_NATIVE_V4_2026-11-27.md), priorités AUD-01/AUD-02/TEST-01 et SAVE-01/02 reportées en roadmap V2. Aucun test physique supplémentaire ni correction effectuée. Reprise Mother distribuée, Sonic Lab reste gelé.

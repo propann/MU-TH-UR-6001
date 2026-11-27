@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {nativeEdition} from '../scripts/native-edition.mjs';import {validateGeneratedCode} from '../src/compat.js';
+const {rows}=JSON.parse(await readFile(new URL('../strudel/imports/drive-candidates.json',import.meta.url),'utf8'));
+test('V4 explicite : 22 différences V3, 76 différences historiques',()=>{let changed=0,original=0;for(const row of rows){const a=nativeEdition(row),b=nativeEdition(row,'native-v4');validateGeneratedCode(b.code);if(a.code!==b.code)changed++;if(row.code!==b.code)original++;}assert.equal(changed,22);assert.equal(original,76);assert.throws(()=>nativeEdition(rows[0],'bad'));});

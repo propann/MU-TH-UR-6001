@@ -10,7 +10,14 @@ const samplerPatch={name:'azoth-local-buffers',enforce:'pre',transform(code,id){
  if(!code.includes(needle))throw Error('SuperDough sampler changed');
  return code.replace(needle,"  if (url.startsWith('azoth:')) { const buffer = globalThis.__azothBuffers?.get(url.slice(6)); if (!buffer) return Promise.reject(new Error('Sample local absent')); return Promise.resolve(buffer); }\n"+needle);
 }};
-await build({resolve:{alias:[{find:/^superdough$/,replacement:resolve('node_modules/superdough/index.mjs')}]},plugins:[samplerPatch],build:{outDir:out,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
+// Remplace uniquement shape, pas les autres effets AudioWorklet.
+const shapePatch={name:'sonic-native-shape',enforce:'pre',transform(code,id){
+ if(!id.replaceAll('\\\\','/').endsWith('/superdough/superdough.mjs'))return;
+ const needle="shape !== undefined && chain.push(getWorklet(ac, 'shape-processor', { shape }));";
+ if(code.split(needle).length!==2)throw Error('SuperDough shape changed');
+ return "import { createShapeNode } from "+JSON.stringify(resolve('src/shape-node.js'))+";\n"+code.replace(needle,"shape !== undefined && chain.push(createShapeNode(ac, shape));");
+}};
+await build({resolve:{alias:[{find:/^superdough$/,replacement:resolve('node_modules/superdough/index.mjs')}]},plugins:[samplerPatch,shapePatch],build:{outDir:out,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
 let html=await readFile(resolve(out,'index.html'),'utf8');
 for(const match of [...html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g)]){
  const code=await readFile(resolve(out,match[1].replace(/^\//,'')),'utf8');
