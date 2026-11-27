@@ -31,7 +31,7 @@ export function compileNativePattern(code,{mini,core}){
      const wave=take().text;take('.');take('range');take('(');const lo=number();take(',');const hi=number();take(')');
      let mod=call(core[wave],'range',[lo,hi]);if(peek()==='.'){take('.');const rate=take().text;take('(');mod=call(mod,rate,[number()]);take(')');}args=[mod];
     }else if(peek()==='rand'){take('rand');args=[core.rand];}
-    else args=[literal()];
+    else {const v=literal();args=[typeof v==='string'?mini.mini(v):v];}
    }
    take(')');steps.push({name,args});
   }
