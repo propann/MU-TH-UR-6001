@@ -1,5 +1,5 @@
 // Bus master unique du contexte Strudel ; analyse après gain.
-export function createMeter(root){
+export function createMeter(root,onVolume=()=>{}){
  const panel=document.createElement('section');panel.className='sonic-meter';
  const label=document.createElement('span');label.textContent='SIGNAL · SILENCE';
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=76;canvas.setAttribute('aria-label','Oscilloscope et spectre audio');
@@ -7,7 +7,7 @@ export function createMeter(root){
  const draw=canvas.getContext('2d');let analyser=null,context=null,master=null,frame=0,last=0,peak=0,volume=.65,muted=false,playing=false;
  const controls=document.createElement('div');const slider=document.createElement('input');slider.type='range';slider.min='0';slider.max='100';slider.value='65';slider.setAttribute('aria-label','Volume master');slider.id='master-volume';const muteButton=document.createElement('button');muteButton.id='master-mute';muteButton.textContent='MUTE';muteButton.setAttribute('aria-pressed','false');const level=document.createElement('span');level.textContent='65%';controls.append(slider,level,muteButton);controls.className='master-controls';document.querySelector('header').append(controls);
  function apply(){if(master){const t=context.currentTime;master.gain.cancelScheduledValues(t);if(!playing||muted||volume===0)master.gain.setValueAtTime(0,t);else master.gain.setTargetAtTime(volume,t,.008);}}
- slider.oninput=()=>{volume=Math.max(0,Math.min(1,Number(slider.value)/100));level.textContent=Math.round(volume*100)+'%';apply();};muteButton.onclick=()=>{muted=!muted;muteButton.setAttribute('aria-pressed',String(muted));apply();};
+ slider.oninput=()=>{volume=Math.max(0,Math.min(1,Number(slider.value)/100));level.textContent=Math.round(volume*100)+'%';apply();onVolume(volume);};muteButton.onclick=()=>{muted=!muted;muteButton.setAttribute('aria-pressed',String(muted));apply();};
  const native=AudioNode.prototype.connect,nativeDisconnect=AudioNode.prototype.disconnect;
  // Le tap est installé avant la création des synthétiseurs. Les connexions originales sont préservées.
  function connect(destination,...args){

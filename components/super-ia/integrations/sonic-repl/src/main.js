@@ -24,7 +24,7 @@ const read=()=>editor.value;
 let engine=null,evalError=null,diagnosticContext=null,diagnosticOscillator=null,diagnosticGeneration=0,meter=null,eventsView=null;
 const legacyViews=['_punchcard','_pianoroll','_scope','_spectrum'];
 let visualWarnings=new Set();
-try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
+try{meter=createMeter($('editor'),gain=>send('master-state',{gain}));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
 let samplesUI=null,previewContext=null;
 let auditionTimer=null,auditionButton=null;

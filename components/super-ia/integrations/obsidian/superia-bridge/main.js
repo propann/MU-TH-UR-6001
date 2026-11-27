@@ -1114,7 +1114,7 @@ class SonicLabView extends ItemView {
 }
 
 class IntegratedSonicView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.chatHistory=[];this.lastSnapshot=null;this.generation=0;this.requests=new Map();this.serial=0;this.ready=false;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.chatHistory=[];this.lastSnapshot=null;this.generation=0;this.requests=new Map();this.serial=0;this.ready=false;this.gainQueue=new Map();this.gainFlight=null;this.gainTimer=null;}
   getViewType(){return SONIC_VIEW_TYPE;}
   getDisplayText(){return 'Sonic Lab';}
   getIcon(){return 'audio-lines';}
@@ -1130,7 +1130,7 @@ class IntegratedSonicView extends ItemView {
     const top=side.createDiv({cls:'sonic-side-top'});
     top.createEl('strong',{text:'MOTHER'});
     this.voiceMixer=side.createDiv({cls:'sonic-side-mixer'});this.voiceMixer.hidden=true;this.voiceFaders=new Map();
-    for(const id of ['01','02','03','master']){const row=this.voiceMixer.createDiv({cls:'sonic-side-fader'}),label=row.createEl('span',{text:id==='master'?'MASTER':'P'+Number(id)}),slider=row.createEl('input',{attr:{type:'range',min:'0',max:'1',step:'0.01','aria-label':'Volume voix '+id}}),value=row.createEl('span',{text:'—'}),reset=row.createEl('button',{text:'↺',attr:{title:'Conserver le gain du code','aria-label':'Réinitialiser gain voix '+id}});slider.value=id==='master'?'0.65':'0.15';const paint=()=>{value.setText(Math.round(Number(slider.value)*100)+'%');row.style.setProperty('--knob-angle',String(-135+270*Number(slider.value))+'deg');};slider.oninput=paint;slider.onchange=()=>this.perform(id==='master'?'master-gain':'project-gain',{partitionId:id,gain:Number(slider.value)},()=>this.status.setText(id==='master'?'Master réglé':'Volume · UPDATE pour jouer'));reset.onclick=()=>this.perform(id==='master'?'master-gain':'project-gain',{partitionId:id,gain:id==='master'?.65:null},()=>this.status.setText('Gain réinitialisé'));paint();this.voiceFaders.set(id,{label,slider,value,reset,paint,row});}
+    for(const id of ['01','02','03','master']){const row=this.voiceMixer.createDiv({cls:'sonic-side-fader'}),label=row.createEl('span',{text:id==='master'?'MASTER':'P'+Number(id)}),slider=row.createEl('input',{attr:{type:'range',min:'0',max:'1',step:'0.01','aria-label':'Volume voix '+id}}),value=row.createEl('span',{text:'—'}),reset=row.createEl('button',{text:'↺',attr:{title:'Conserver le gain du code','aria-label':'Réinitialiser gain voix '+id}});slider.value=id==='master'?'0.65':'0.15';const paint=()=>{value.setText(Math.round(Number(slider.value)*100)+'%');row.style.setProperty('--knob-angle',String(-135+270*Number(slider.value))+'deg');};slider.oninput=()=>{paint();this.queueGain(id,Number(slider.value));};slider.onchange=()=>this.queueGain(id,Number(slider.value));reset.onclick=()=>{this.paintGain(id,id==='master'?.65:null);this.queueGain(id,id==='master'?.65:null);};paint();this.voiceFaders.set(id,{label,slider,value,reset,paint,row});}
     const memoryPanel=side.createEl('details',{cls:'sonic-fold'});
     memoryPanel.createEl('summary',{text:'Bibliothèque Strudel'});
     const memory=memoryPanel.createDiv({cls:'sonic-actions'});
@@ -1308,13 +1308,37 @@ class IntegratedSonicView extends ItemView {
     if(this.export)this.export.disabled=!this.ready||this.requests.size>0;
     if(this.importButton)this.importButton.disabled=!this.ready||this.requests.size>0||!!this.busy;
     const locked=!this.ready||this.requests.size>0||!!this.busy;
-    for(const f of this.voiceFaders?.values()||[]){f.slider.disabled=locked;f.reset.disabled=locked;}
+    for(const f of this.voiceFaders?.values()||[]){f.slider.disabled=!this.ready;f.reset.disabled=!this.ready;}
     if(this.musicInsert)this.musicInsert.disabled=locked||!this.musicEntries?.length;
     if(this.musicReplace)this.musicReplace.disabled=locked||!this.musicEntries?.length;
     if(this.musicSave)this.musicSave.disabled=locked||!!this.saving;
     if(this.cancel)this.cancel.hidden=!this.busy;
     if(this.proposalPanel)this.proposalPanel.hidden=!this.proposalBase;
   }
+  paintGain(id,gain){
+    const f=this.voiceFaders?.get(id);if(!f)return;
+    f.slider.value=String(gain??.15);f.paint();if(gain===null)f.value.setText('CODE');
+  }
+  gainPending(id){return this.gainQueue.has(id)||this.gainFlight?.channel===id;}
+  queueGain(id,gain){
+    if(this.closed||!this.ready||!['01','02','03','master'].includes(id)||!(gain===null&&id!=='master'||typeof gain==='number'&&Number.isFinite(gain)&&gain>=0&&gain<=1))return;
+    if(this.gainFlight?.channel===id&&this.gainFlight.gain===gain){this.gainQueue.delete(id);return;}
+    this.gainQueue.set(id,gain);this.scheduleGain();
+  }
+  scheduleGain(){
+    if(this.closed||!this.ready||this.gainFlight||this.gainTimer!==null||!this.gainQueue.size)return;
+    this.gainTimer=setTimeout(()=>{this.gainTimer=null;this.flushGain();},50);
+  }
+  flushGain(){
+    if(this.closed||!this.ready||this.gainFlight||!this.gainQueue.size)return;
+    const [channel,gain]=this.gainQueue.entries().next().value;this.gainQueue.delete(channel);
+    const id=String(++this.serial);
+    const timer=setTimeout(()=>{if(this.gainFlight?.id!==id)return;this.gainFlight=null;this.status.setText('Mixeur : délai moteur dépassé');this.scheduleGain();},5000);
+    this.gainFlight={id,channel,gain,timer};
+    try{this.frame.contentWindow.postMessage({channel:'sonic-v2',type:channel==='master'?'master-gain':'project-gain',id,partitionId:channel,gain},'*');}
+    catch(e){clearTimeout(timer);this.gainFlight=null;this.status.setText(e.message);this.scheduleGain();}
+  }
+  clearGains(){clearTimeout(this.gainTimer);this.gainTimer=null;if(this.gainFlight)clearTimeout(this.gainFlight.timer);this.gainFlight=null;this.gainQueue.clear();}
   perform(type,fields,done){
     if(this.closed||!this.ready||this.requests.size)return;
     const id=String(++this.serial);
@@ -1371,9 +1395,10 @@ class IntegratedSonicView extends ItemView {
     if(m.type==='ready'&&!this.ready){clearTimeout(this.readyTimer);this.ready=true;this.status.setText('Strudel chargé · lecture manuelle');this.refreshControls();
       if(this.recoverCode){const entry={code:this.recoverCode,project:this.recoverProject};this.recoverCode=null;this.recoverProject=null;this.perform('snapshot',{purpose:'import'},snapshot=>this.restoreMusic(entry,snapshot,()=>this.status.setText('Dernier snapshot restauré · lecture manuelle')));}
       return;}
-    if(m.type==='master-state'&&this.voiceFaders){const f=this.voiceFaders.get('master');if(f&&typeof m.gain==='number'&&Number.isFinite(m.gain)&&m.gain>=0&&m.gain<=1){f.slider.value=String(m.gain);f.paint();}return;}
-    if(m.type==='mix-state'&&this.voiceMixer){if(typeof m.enabled!=='boolean')return;this.voiceMixer.hidden=!m.enabled;if(m.enabled&&Array.isArray(m.channels)&&m.channels.length===3){for(const ch of m.channels){const f=this.voiceFaders.get(ch?.id);if(!f||typeof ch.name!=='string'||!(ch.gain===null||(typeof ch.gain==='number'&&Number.isFinite(ch.gain)&&ch.gain>=0&&ch.gain<=1)))continue;f.label.setText('P'+Number(ch.id));f.label.title=ch.name.slice(0,48);f.slider.value=String(ch.gain??.15);f.paint();f.value.setText(ch.gain===null?'CODE':Math.round(ch.gain*100)+'%');}}this.refreshControls();return;}
+    if(m.type==='master-state'&&this.voiceFaders){const f=this.voiceFaders.get('master');if(f&&typeof m.gain==='number'&&Number.isFinite(m.gain)&&m.gain>=0&&m.gain<=1){if(!this.gainPending('master'))this.paintGain('master',m.gain);}return;}
+    if(m.type==='mix-state'&&this.voiceMixer){if(typeof m.enabled!=='boolean')return;this.voiceMixer.hidden=!m.enabled;if(m.enabled&&Array.isArray(m.channels)&&m.channels.length===3){for(const ch of m.channels){const f=this.voiceFaders.get(ch?.id);if(!f||typeof ch.name!=='string'||!(ch.gain===null||(typeof ch.gain==='number'&&Number.isFinite(ch.gain)&&ch.gain>=0&&ch.gain<=1)))continue;f.label.setText('P'+Number(ch.id));f.label.title=ch.name.slice(0,48);if(!this.gainPending(ch.id))this.paintGain(ch.id,ch.gain);}}this.refreshControls();return;}
     if(typeof m.id!=='string')return;
+    if(this.gainFlight?.id===m.id&&m.type==='result'&&typeof m.ok==='boolean'){const flight=this.gainFlight;clearTimeout(flight.timer);this.gainFlight=null;if(m.ok){if(!this.gainQueue.has(flight.channel))this.paintGain(flight.channel,flight.gain);}else this.status.setText(typeof m.message==='string'?m.message.slice(0,300):'Erreur mixeur');this.scheduleGain();return;}
     const request=this.requests.get(m.id);if(!request)return;
     if(m.type!=='result'||typeof m.ok!=='boolean')return;
     clearTimeout(request.timer);this.requests.delete(m.id);
@@ -1407,7 +1432,7 @@ class IntegratedSonicView extends ItemView {
   }
   async restart(){
     if(this.closed||!this.engineHTML)return;
-    this.generation++;this.pending?.destroy(new Error('Moteur redémarré'));this.pending=null;this.busy=false;this.ready=false;this.proposalBase=undefined;
+    this.clearGains();this.generation++;this.pending?.destroy(new Error('Moteur redémarré'));this.pending=null;this.busy=false;this.ready=false;this.proposalBase=undefined;
     for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();clearTimeout(this.readyTimer);
     this.recoverCode=this.lastSnapshot;this.recoverProject=this.lastProject;if(this.voiceMixer)this.voiceMixer.hidden=true;
     const old=this.frame;const parent=old.parentElement;
@@ -1565,7 +1590,7 @@ class IntegratedSonicView extends ItemView {
     }catch(e){if(!this.closed)this.status.setText(e.message);}
     finally{this.saving=false;if(!this.closed)this.refreshControls();}
   }
-  onClose(){this.closed=true;this.generation++;this.ready=false;clearTimeout(this.readyTimer);for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
+  onClose(){this.clearGains();this.closed=true;this.generation++;this.ready=false;clearTimeout(this.readyTimer);for(const r of this.requests.values())clearTimeout(r.timer);this.requests.clear();this.pending?.destroy(new Error('Sonic Lab fermé'));this.win?.removeEventListener('message',this.listener);if(this.frame)this.frame.remove();this.plugin.sonicViews.delete(this);}
 }
 
 class SuperIABridge extends Plugin {

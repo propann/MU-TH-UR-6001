@@ -191,3 +191,15 @@ test('Morceau lié : deux partitions actives et identité dans la bibliothèque'
 
 test('Mother : catalogue intégré borné et désactivable, sans coffre',async()=>{const {v}=fixture();v.musicReferenceToggle={checked:true};const refs=[{source:'builtin:strudel/bass-sub',category:'Sons',code:'note("c2")',license:'AGPL-3.0-or-later'},{source:'Private/secret',category:'Sons',code:'x',license:'x'}];const found=await v.musicalReferences('basse',1500,v.generation,refs);assert.equal(found.length,1);assert.equal(found[0].source,refs[0].source);v.musicReferenceToggle.checked=false;assert.equal((await v.musicalReferences('basse',1500,v.generation,refs)).length,0);});
 test('Projet : tonalité restaurée seulement après confirmation moteur',async()=>{const {v,sent}=fixture();v.key={value:'C'};const p={format:'sonic-project-v1',bpm:132,active:'02',scores:['01','02','03'].map(id=>({id,name:'P'+id,code:'note("c4")',fx:{gain:.2}}))};const entry=v.parseMusicNote('---\nkey: "F mineur"\n---\n'+v.projectDocument('stack(note("c4"))',p));assert.equal(entry.key,'F mineur');v.restoreMusic(entry,{project:p,revision:'rev'},()=>{});assert.equal(v.key.value,'C');await v.receive({type:'result',id:sent[0].id,ok:true});assert.equal(v.key.value,'F mineur');});
+
+test('Faders live : dernière valeur conservée, indépendance de Mother et ACK corrélé',async()=>{
+ const {v,sent}=fixture();v.busy=true;
+ const tick=()=>{const id=v.gainTimer;assert.ok(id!==null);const fn=timers.get(id);timers.delete(id);fn();};
+ v.queueGain('01',.1);v.queueGain('01',.2);tick();assert.equal(sent[0].gain,.2);
+ v.queueGain('01',.3);v.queueGain('01',.4);v.queueGain('master',.7);
+ await v.receive({type:'result',id:'999',ok:true});assert.equal(sent.length,1);
+ await v.receive({type:'result',id:sent[0].id,ok:true});tick();assert.equal(sent[1].gain,.4);
+ await v.receive({type:'result',id:sent[1].id,ok:true});tick();assert.equal(sent[2].gain,.7);assert.equal(sent[2].type,'master-gain');
+ await v.receive({type:'result',id:sent[2].id,ok:true});assert.equal(v.gainQueue.size,0);assert.equal(v.gainFlight,null);
+ v.queueGain('02',.5);v.onClose();assert.equal(v.gainQueue.size,0);assert.equal(v.gainTimer,null);
+});
