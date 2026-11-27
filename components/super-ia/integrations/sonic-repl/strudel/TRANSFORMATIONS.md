@@ -1,0 +1,3 @@
+# Transformations — phase 1
+
+struct : littéral de masque limité à 254 caractères utiles, alphabet rythmique restreint. add : nombre signé entre -24 et 24, y compris fraction. Aucune expression libre ni callback. Ces limites ne garantissent pas le coût de chaque motif de mini notation ; une qualification de charge reste nécessaire. Tests unitaires et navigateur avec signal/STOP, pas encore de mesure exacte de rythme ou de hauteur. off/every/sometimes/rarely/lastOf restent interdits jusqu'à définition d'une sous-grammaire dédiée. Retour opérateur e6ef8bb : 69 tests, build et recette navigateur complète réussis avec WAV simulé. Aucun déploiement.
