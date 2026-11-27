@@ -4,6 +4,7 @@ import * as tonal from '@strudel/tonal';
 import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
+import {nativeFamilies,searchNative} from './native-library.js';
 import {sampleBrowser} from './sample-browser.js';
 import {requiredAliases,resolveAliases} from './instrument-aliases.js';
 import {sampleBank,sampleSoundName} from './sample-bank.js';
@@ -118,14 +119,19 @@ let category='Boucles',catalogIndex=0,searchTimer=null;
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Rechercher…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
 const buttons=[];
-for(const name of ['Tout',...categories]){
+for(const name of ['Tout','Native V4',...categories]){
  const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=name;catalogIndex=0;render();};nav.append(b);buttons.push([name,b]);
 }
+let nativeFamily='Toutes';const familyBar=document.createElement('div');familyBar.className='native-family-pills';const familyButtons=[];
+for(const name of ['Toutes',...nativeFamilies]){const b=document.createElement('button');b.type='button';b.textContent=({ 'Arpèges et mélodies':'Mélodies' })[name]||name;b.onclick=()=>{nativeFamily=name;catalogIndex=0;render();};familyButtons.push([name,b]);familyBar.append(b);}
+const nearTempo=document.createElement('button');nearTempo.textContent='BPM proche';nearTempo.setAttribute('aria-pressed','false');nearTempo.onclick=()=>{nearTempo.setAttribute('aria-pressed',String(nearTempo.getAttribute('aria-pressed')!=='true'));catalogIndex=0;render();};familyBar.append(nearTempo);nav.append(familyBar);
 const count=document.createElement('span'),previous=document.createElement('button'),next=document.createElement('button');previous.type=next.type='button';previous.textContent='‹';next.textContent='›';previous.setAttribute('aria-label','Page précédente');next.setAttribute('aria-label','Page suivante');previous.onclick=()=>{catalogIndex--;render();};next.onclick=()=>{catalogIndex++;render();};nav.append(previous,count,next);
 function render(){
  if(auditionButton){generation++;stop();status('STOP');}
  for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(category===name));
- drawer.replaceChildren();const page=catalogPage(searchCatalog(category,search.value),catalogIndex);catalogIndex=page.page;count.textContent=page.total+' fragments · '+(page.page+1)+'/'+page.pages;previous.disabled=page.page===0;next.disabled=page.page+1>=page.pages;
+ familyBar.hidden=category!=='Native V4';for(const [name,b] of familyButtons)b.setAttribute('aria-pressed',String(nativeFamily===name));search.hidden=category==='Samples';previous.hidden=next.hidden=count.hidden=category==='Samples';
+ if(category==='Samples'&&samplesUI){samplesUI.showInline(drawer);return;}samplesUI?.hideInline();
+ drawer.replaceChildren();const entries=category==='Native V4'?searchNative(nativeFamily,search.value,nearTempo.getAttribute('aria-pressed')==='true'?projectUI.snapshot().bpm:null):searchCatalog(category,search.value);const page=catalogPage(entries,catalogIndex);catalogIndex=page.page;count.textContent=page.total+' fragments · '+(page.page+1)+'/'+page.pages;previous.disabled=page.page===0;next.disabled=page.page+1>=page.pages;
  for(const entry of page.entries){
   const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
   title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
@@ -156,6 +162,7 @@ function render(){
   }
   add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode(),fragment=importScoreFragment(input.value);projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);
+  if(category==='Native V4'){input.readOnly=true;const replaceButton=document.createElement('button');replaceButton.textContent='Remplacer P'+projectUI.activeId;replaceButton.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');const id=projectUI.activeId,before=projectUI.activeCode();if(before.trim()&&!window.confirm('Remplacer uniquement la partition '+id+' ?'))return;projectUI.replaceActive(importScoreFragment(entry.code),before,id);status('Partition '+id+' remplacée · UPDATE');});row.append(replaceButton);}
   if(entry.kind==='track'&&!entry.requires.length){const listen=document.createElement('button');listen.type='button';listen.className='catalog-preview';listen.dataset.fragment=entry.id;listen.textContent='Écouter';listen.setAttribute('aria-label','Préécouter '+entry.title);listen.setAttribute('aria-pressed','false');listen.onclick=action(()=>audition(entry,listen));row.append(listen);}
   drawer.append(row);
  }
@@ -195,7 +202,7 @@ async function registerLocal(r){
  },{type:'sample',samples:bank,tag:'Azothwave'});
  return name;
 }
-samplesUI=sampleBrowser({send,context:()=>previewContext ||= new AudioContext(),status,insert:async(e,request)=>{
+samplesUI=sampleBrowser({send,canPreview:()=>!playing&&!pending&&!auditionButton,context:()=>previewContext ||= new AudioContext(),status,insert:async(e,request)=>{
  if(!ready||pending)throw Error('Moteur occupé');
  const before=projectUI.activeCode(),partition=projectUI.activeId;
  const id=await registerLocal(await request('read',{key:e.key,stamp:e.stamp}));
@@ -204,6 +211,7 @@ samplesUI=sampleBrowser({send,context:()=>previewContext ||= new AudioContext(),
  projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before,partition);
  status('Sample ajouté · UPDATE');
 }});
+if(category==='Samples')render();
 window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||e.data.channel!=='sonic-v2')return;
  const m=e.data;if(m.type==='sample-response'){samplesUI.receive(m);return;}if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
