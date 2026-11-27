@@ -12,4 +12,4 @@ Mother voit le projet entier, rédige uniquement les codes des partitions explic
 Vérifier projets à 1, 2 et 3 partitions, réouverture complète, récupération individuelle et retour au morceau parent via le titre commun. Tester export/import, Reset, refus de conflits et lots Mother. Ne pas fusionner main avant CI et recette Obsidian. Samples distants interdits ; alias locaux qualifiés sur le poste de référence. Corpus 500 en staging privé.
 
 
-Profil actif et limites : [gel Native V3](../components/super-ia/docs/SONIC_LAB_GEL_NATIVE_V3.md). Le mode historique compose retourne du code brut à relire ; music-chat historique retourne message/code, code null pour discussion. Le projet retourne message/changes.
+Profil actif et limites : [gel Native V4](../components/super-ia/docs/SONIC_LAB_GEL_NATIVE_V4.md). Le mode historique compose retourne du code brut à relire ; music-chat historique retourne message/code, code null pour discussion. Le projet retourne message/changes.

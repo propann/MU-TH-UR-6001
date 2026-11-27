@@ -1,5 +1,7 @@
 # Sonic Lab — gel Native V3 — 27 novembre 2026
 
+Archive historique : remplacée pour la rédaction par [Native V4](SONIC_LAB_GEL_NATIVE_V4.md).
+
 Référence corpus : 51b12479c2de8acae318f6309cff13b554270e2a, CI 46026344349 succès. 56/56 tests locaux ; 480 quick-pass et 20 signal-pass sur 500 recettes, trois anciennes empreintes rejetées. Les rapports locaux ne sont pas dans Git. Le plugin installé précédemment reste distinct (3ea4b79 rapporté). Ni fusion, ni déploiement, ni certification musicale exhaustive.
 
 ## Contrat actif

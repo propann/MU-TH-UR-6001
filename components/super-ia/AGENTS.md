@@ -12,4 +12,4 @@
 10. Préserver les changements existants de l'utilisateur.
 
 ## Gel Sonic Lab
-Avant toute modification musicale, lire `docs/SONIC_LAB_GEL_NATIVE_V3.md` et `docs/STRUDEL_CONVENTION_V1.md`. Maintenir le profil système, le bridge et compat.js alignés ; exécuter les tests du contrat. Aucune promotion de corpus, mutation du coffre musical, fusion ou installation automatique. Distinguer preuves rapides, profondes et recette physique. Les archives restent datées.
+Avant toute modification musicale, lire `docs/SONIC_LAB_GEL_NATIVE_V4.md` et `docs/STRUDEL_CONVENTION_V1.md`. Maintenir le profil système, le bridge et compat.js alignés ; exécuter les tests du contrat. Aucune promotion de corpus, mutation du coffre musical, fusion ou installation automatique. Distinguer preuves rapides, profondes et recette physique. Les archives restent datées.
