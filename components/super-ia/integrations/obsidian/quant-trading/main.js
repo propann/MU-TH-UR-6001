@@ -2,6 +2,11 @@ const { ItemView, Plugin, PluginSettingTab, Setting } = require('obsidian');
 
 const VIEW_TYPE = 'quant-trading-view';
 const RESEARCH_URL = 'http://127.0.0.1:8787/';
+const RESEARCH_SECTIONS = [['research','Recherche · Lab',''],['market','Marché / Mother','market'],['data','Données','data-lab'],['experiments','Expériences','experiments-lab'],['compare','Comparateur','compare'],['strategies','Stratégies','strategies-lab'],['backtest','Backtesting','backtest'],['hyperopt','Hyperopt','hyperopt'],['indicators','Indicateurs','indicators']];
+function sectionUrl(tab) {
+  const entry = RESEARCH_SECTIONS.find(x => x[0] === tab);
+  return entry ? RESEARCH_URL + (entry[2] ? '#section-' + entry[2] : '') : null;
+}
 
 function normalizeEndpoint(value) {
   const url = new URL(String(value).trim());
@@ -25,16 +30,17 @@ class TradingView extends ItemView {
     this.contentEl.addClass('quant-trading-view');
     const tools = this.contentEl.createDiv({ cls: 'quant-trading-toolbar' });
     tools.createEl('strong', { text: 'AZOTH · QUANTCORE' });
-    for (const [id, label] of [['trading', 'Trading · FreqUI'], ['research', 'Recherche · Lab']]) {
+    for (const [id, label] of [['trading', 'Trading · FreqUI'], ...RESEARCH_SECTIONS]) {
       const button = tools.createEl('button', { text: label, cls: 'quant-trading-tab', attr: { type: 'button', 'aria-pressed': String(this.tab === id) } });
       button.onclick = () => { if (this.tab !== id) { this.tab = id; this.render(); } };
     }
     const reload = tools.createEl('button', { text: 'Actualiser', type: 'button' });
     reload.onclick = () => this.render();
-    if (this.tab === 'research') {
+    const researchUrl = sectionUrl(this.tab);
+    if (researchUrl) {
       this.contentEl.createEl('p', { text: 'Laboratoire local · données, indicateurs, audits, expériences et Mother. Simulation uniquement ; lancement de calcul si le Studio local est activé. Aucun ordre réel.', cls: 'quant-trading-hint' });
       this.frame = this.contentEl.createEl('iframe', { attr: {
-        src: RESEARCH_URL, title: 'QuantCore Research — laboratoire local',
+        src: researchUrl, title: 'QuantCore Research — laboratoire local',
         sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer',
       } });
       return;
@@ -89,6 +95,8 @@ class QuantTrading extends Plugin {
     this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
     this.addRibbonIcon('chart-candlestick', 'Ouvrir Trading · FreqUI', () => this.activateView());
     this.addCommand({ id: 'open-quant-trading', name: 'Ouvrir Trading · FreqUI', callback: () => this.activateView() });
+    this.addCommand({ id: 'open-quant-research', name: 'Ouvrir QuantCore · Recherche', callback: () => this.activateView('research') });
+    this.addCommand({ id: 'open-quant-indicators', name: 'Ouvrir QuantCore · Indicateurs', callback: () => this.activateView('indicators') });
     this.addSettingTab(new TradingSettings(this.app, this));
   }
   async applyEndpoint(input) {
@@ -97,11 +105,15 @@ class QuantTrading extends Plugin {
     this.settings = next;
     for (const view of this.views) view.render();
   }
-  async activateView() {
+  async activateView(tab) {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
     if (!leaf) {
       leaf = this.app.workspace.getLeaf('tab');
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
+    if (tab && sectionUrl(tab) && leaf.view instanceof TradingView) {
+      leaf.view.tab = tab;
+      leaf.view.render();
     }
     await this.app.workspace.revealLeaf(leaf);
   }
