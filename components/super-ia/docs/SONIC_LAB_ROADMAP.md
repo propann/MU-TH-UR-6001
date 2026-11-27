@@ -114,3 +114,6 @@ Aucune promotion main, aucune modification des fichiers WAV ou du coffre par ce 
 ## Journal — 27 novembre 2026, 20 h 30
 
 Native V4 247484b : installation Linux rapportée réussie, 98 tests et CI verte rapportés, 500 recettes intégrées. Test navigateur local non validé, recette Obsidian 0/10 contrôles confirmés. Voir [journal de livraison](SONIC_LAB_JOURNAL_2026-11-27.md). La roadmap V2 reste la référence ; aucune fusion main.
+
+## Audit Native V4 — suite
+[Étude profonde V4](SONIC_LAB_ETUDE_PROFONDE_NATIVE_V4_2026-11-27.md), priorités AUD-01/AUD-02/TEST-01 et SAVE-01/02 reportées en roadmap V2. Aucun test physique supplémentaire ni correction effectuée. Reprise Mother distribuée, Sonic Lab reste gelé.
