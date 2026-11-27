@@ -102,7 +102,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/indicators":
                 data = indicators.catalogue()
             elif route.path == "/api/indicator-series":
-                data = indicators.evaluate(pair, q.get("name", ["RSI"])[0])
+                raw = q.get("parameters", ["{}"])
+                if len(raw) != 1 or len(raw[0]) > 2048:
+                    raise ValueError("Invalid parameters")
+                params = json.loads(raw[0])
+                if not isinstance(params, dict):
+                    raise ValueError("Invalid parameters")
+                data = indicators.evaluate(pair, q.get("name", ["RSI"])[0], params)
             elif self.path == "/api/hyperopt/history":
                 data = hyperopt.history()
             elif route.path == "/api/compare":
