@@ -15,3 +15,7 @@ Projet sonic-project-v1 : trois emplacements 01–03, une à trois partitions no
 - Consolidation --v4 des rapports audio et logiques par empreinte ; distinguer rapide et profond, versions de bundle et alias.
 - Fidélité du compilateur logique au transpileur, écoute des 21 interprétations chromatiques et licences.
 - Recette Obsidian réelle, serveur compatible puis décision humaine. Aucune fusion ni installation automatique. Corpus privé, valide:false, pas de promotion Mother.
+
+## Consolidation opérateur — 27 novembre 2026
+
+Sur de476b4 : 500 recettes, audio 462 quick-pass et 38 signal-pass ; logique 500 pattern-pass. 50 entrées de rapports rejetées par le contrôle identité/empreinte ; détail des rejets non fourni, anciennes versions attendues. Aucun untested ni statut de revue retenu. CI 46035344236 réussie en deuxième tentative (première : démarrage Chrome hors délai). Les preuves sont rapportées par l'opérateur, fichiers locaux non joints ; plusieurs empreintes de bundle, pas de certification profonde uniforme. Les 500 codes/BPM distants sont conformes ; écoute, licences, parité transpileur et recette physique restent ouvertes.

@@ -79,3 +79,7 @@ Sondes transposition-v2 : note add(7) conserve c4/e4 ; transpose(7) et transpose
 ## Sondes semantic-v3 — retour opérateur 5397b57
 
 Les objets add({note:7}), -7, 12 après scale donnent respectivement MIDI 67/70, 53/56, 72/75 sur C4/Eb4. Après note, .15 donne 60.15/64.15. off conserve les voix originales et transpose la copie ; every et sometimes produisent les variantes attendues dans la fenêtre observée. Le gain après stack remplace chaque gain par .8 : le test par voix conserve .88/.72/.4/.56/.4/.64. Les 22 candidats isolés de semantic-candidates.mjs (21 transpositions et Motorik) ne sont pas activés ; les intervalles sont interprétés chromatiquement, choix artistique à écouter. Le profil Mother V3 refuse toujours les objets. Avant V4 : autoriser uniquement l'objet littéral note borné, tester le transpileur réel, qualifier événements et audio des candidats, aligner contrats et empreintes. Aucun changement de moteur ni de corpus actif.
+
+## Native V4 — consolidation opérateur
+
+27 novembre 2026, HEAD de476b4 : 500/500 couverture audio positive (462 quick-pass, 38 signal-pass), 500/500 pattern-pass, 50 entrées rejetées par identité/empreinte. 22 candidats V4 qualifiés sur huit cycles, 60 tests locaux au HEAD 4694154, 88 tests CI au HEAD de476b4 ; CI verte en deuxième tentative. Les rapports locaux ne sont pas joints ; pas de certification artistique ou profonde uniforme. V4 explicite via --v4 ; V3 et sources conservées. Pas de déploiement.
