@@ -28,7 +28,7 @@ tests(){
   node --check components/super-ia/integrations/obsidian/quant-trading/main.js
   node --check components/super-ia/scripts/mother-mcp.mjs
   (cd components/super-ia && npm run build)
-  node --test components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
+  node --test components/super-ia/tests/mother-identity.test.mjs components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
   (cd components/freqtrade && python3 -m unittest discover -s tests -p test_strategy_studio.py)
 }
 idle(){
@@ -38,6 +38,18 @@ case "$MODE" in
   status) status;;
   check) tests;;
   bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
+  ai-deploy)
+    [[ "$(git branch --show-current)" == develop ]] || { echo "Branche develop requise"; exit 1; }
+    [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "Modifications Git locales : arrêt"; exit 1; }
+    exec 9>"$STATE/deploy.lock"; flock -n 9 || exit 1
+    git pull --ff-only origin develop
+    tests
+    systemctl --user restart superia-web.service
+    ready=0
+    for i in $(seq 1 30); do if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3210/api/chat/models; then ready=1; break; fi; sleep 1; done
+    [[ "$ready" == 1 ]] || { echo "Mother indisponible après redémarrage"; exit 1; }
+    echo "Mother mise à jour : $(git rev-parse --short HEAD) ; Docker et plugins inchangés."
+    ;;
   ai-status) journalctl --user -u superia-web.service -n 500 --no-pager -o cat | grep MOTHER_TIMING | tail -n 10 || true;;
   doctor) bash components/super-ia/scripts/recette-integration.sh;;
   deploy)
@@ -73,5 +85,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|ai-deploy|deploy}"; exit 2;;
 esac
