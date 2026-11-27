@@ -9,6 +9,7 @@ import pandas as pd
 import research_indicator_audit as inspector
 import mother_quant
 import research_jobs as jobs
+import research_compare
 import secrets
 
 import hyperliquid_research as lab
@@ -95,7 +96,9 @@ class Handler(BaseHTTPRequestHandler):
         pair = q.get("pair", [lab.PAIRS[0]])[0]
         strategy = q.get("strategy", ["IchiV1Research"])[0]
         try:
-            if self.path == "/api/backtest/status":
+            if route.path == "/api/compare":
+                data = research_compare.compare(q.get("id", []))
+            elif self.path == "/api/backtest/status":
                 data = {"enabled": jobs.enabled(), **jobs.status()}
             elif self.path == "/api/backtest/session":
                 data = {"enabled": jobs.enabled(), "token": jobs.TOKEN if jobs.enabled() else None}
