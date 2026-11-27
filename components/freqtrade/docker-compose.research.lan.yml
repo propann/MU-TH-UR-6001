@@ -3,6 +3,8 @@
 services:
   dashboard:
     restart: unless-stopped
+    environment:
+      QUANT_LAN_RESEARCH_KEY: "${QUANT_LAN_RESEARCH_KEY:-}"
   lan-gateway:
     profiles: ["dashboard"]
     image: quant-core/frequi-azoth:local

@@ -15,7 +15,7 @@ class Element {
   getContext(){if(this.tag!=='canvas')return null;const el=this;el.draws=0;return {beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){},fillRect(){el.draws++;}};}
 }
 
-async function fixture(saved) {
+async function fixture(saved, lanSubmit=false) {
   const writes = [], registrations = [], icons = [], commands = [], requests=[];
   const leaf = { setViewState: async value => { leaf.state = value; leaf.view = plugin.factory(leaf); await leaf.view.onOpen(); } };
   const startup = [], revealed = [], existing = []; let created = 0;
@@ -44,7 +44,7 @@ async function fixture(saved) {
   class ItemView { constructor() { this.contentEl = new Element(); } }
   const context = { URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url,method})=>{requests.push({url,method});const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url,method,headers,body})=>{requests.push({url,method,headers,body});if(method==='POST')return {status:202,json:{status:'queued'}};const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle',lan_submit:lanSubmit},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -181,5 +181,16 @@ test('Composer : ajout de bloc et envoi du graphe au serveur',async()=>{
  await controls.children.find(x=>x.text==='Calculer la composition').onclick();
  const request=f.requests.filter(x=>x.url.includes('/composer/series?')).at(-1);
  assert.equal(JSON.parse(new URL(request.url).searchParams.get('nodes')).length,3);
+ f.plugin.onunload();
+});
+
+test('calcul distant opt-in : clé en mémoire uniquement, POST limité à la simulation',async()=>{
+ const f=await fixture({endpoint:'http://192.168.2.132:8766/'},true);
+ const v=f.plugin.factory({});await v.onOpen();v.tab='backtest';v.render();await new Promise(r=>setImmediate(r));
+ const controls=v.contentEl.children[1].children[2];
+ const launch=controls.children.find(x=>x.text==='Lancer la simulation');assert.equal(launch.disabled,false);
+ const key=controls.children.flatMap(x=>x.children).find(x=>x.type==='password');key.value='x'.repeat(32);
+ await launch.onclick();
+ const post=f.requests.find(x=>x.method==='POST');assert.equal(post.url,'http://192.168.2.132:8787/api/backtest');assert.equal(post.headers['X-Quant-Key'],'x'.repeat(32));assert.equal(f.writes.length,0);
  f.plugin.onunload();
 });

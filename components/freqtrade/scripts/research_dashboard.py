@@ -14,11 +14,17 @@ import research_indicator_catalog as indicators
 import research_indicator_composer as composer
 import research_hyperopt as hyperopt
 import secrets
+import os
 
 import hyperliquid_research as lab
 
 PAGE = Path(__file__).with_name("research_dashboard.html")
 PORT = 8787
+
+def lan_key():
+    value = os.environ.get('QUANT_LAN_RESEARCH_KEY', '')
+    return value if len(value) >= 32 and value.isascii() else ''
+
 
 def experiments():
     path = lab.DATA / "experiments.sqlite3"
@@ -69,10 +75,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in {"/api/backtest", "/api/hyperopt"} or not jobs.enabled():
             return self.json_response({"error":"Studio disabled or unknown route"}, 403)
         host = self.headers.get("Host")
-        if host not in {"localhost:8787", "127.0.0.1:8787"} or self.headers.get("Origin") != "http://" + host:
-            return self.json_response({"error":"Forbidden origin"}, 403)
-        if not secrets.compare_digest(self.headers.get("X-Quant-Token", ""), jobs.TOKEN):
-            return self.json_response({"error":"Invalid token"}, 403)
+        if host not in {"localhost:8787", "127.0.0.1:8787"}:
+            return self.json_response({"error":"Forbidden host"}, 403)
+        origin = self.headers.get("Origin")
+        local = origin == "http://" + host and secrets.compare_digest(self.headers.get("X-Quant-Token", ""), jobs.TOKEN)
+        key = lan_key()
+        remote = bool(key) and self.headers.get("X-Quant-LAN") == "1" and secrets.compare_digest(self.headers.get("X-Quant-Key", "").encode(), key.encode())
+        if not (local or remote):
+            return self.json_response({"error":"Unauthorized research submission"}, 403)
         if self.headers.get("Content-Type") != "application/json":
             return self.json_response({"error":"JSON required"}, 415)
         try:
@@ -122,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             elif route.path == "/api/compare":
                 data = research_compare.compare(q.get("id", []))
             elif self.path == "/api/backtest/status":
-                data = {"enabled": jobs.enabled(), **jobs.status()}
+                data = {"enabled": jobs.enabled(), "lan_submit": bool(lan_key()) and jobs.enabled(), **jobs.status()}
             elif self.path == "/api/backtest/session":
                 data = {"enabled": jobs.enabled(), "token": jobs.TOKEN if jobs.enabled() else None}
             elif route.path == "/api/series":

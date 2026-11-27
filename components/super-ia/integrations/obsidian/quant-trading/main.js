@@ -295,22 +295,29 @@ class TradingView extends ItemView {
     }
     if(tab==='backtest'||tab==='hyperopt'){
       const strategy=select('Stratégie',strategies),pair=select('Marché',pairs),start=input('Début','2026-11-01','date'),end=input('Fin exclue','2026-11-22','date'),fee=input('Frais %','0.05','number');
+      const secret=local?null:input('Clé de calcul (non enregistrée)','','password');
       const epochs=tab==='hyperopt'?input('Époques',50,'number'):null;
       const workers=tab==='hyperopt'?select('Workers',[['1','1'],['2','2']]):null;
-      const load=async()=>{const j=await read('backtest/status');table(['Studio','Calcul','Type','Erreur'],[[j.enabled&&local?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','État'],(await read('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.status]));};
+      let allowed=false;
+      const load=async()=>{const j=await read('backtest/status');allowed=!!j.enabled&&(local||j.lan_submit===true);if(live())launch.disabled=!allowed||['queued','running'].includes(j.status);table(['Studio','Calcul','Type','Erreur'],[[allowed?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','État'],(await read('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.status]));};
       button('Actualiser état',load);
       const launch=button('Lancer la simulation',async()=>{
-        if(!local)throw Error('Lancement à distance désactivé sur le réseau local');
+        if(!allowed)throw Error('Lancement non activé sur le serveur');
+        if(!local&&secret.value.length<32)throw Error('Clé de calcul requise');
         const body={strategy:strategy.value,pairs:[pair.value],timerange:start.value.replaceAll('-','')+'-'+end.value.replaceAll('-',''),fee:Number(fee.value)/100};
         if(!start.value||!end.value||start.value>=end.value||!fee.value||!Number.isFinite(body.fee)||body.fee<0||body.fee>0.01)throw Error('Paramètres invalides');
         if(tab==='hyperopt'){const n=Number(epochs.value);if(!Number.isInteger(n)||n<1||n>500)throw Error('Époques : 1 à 500');Object.assign(body,{epochs:n,workers:Number(workers.value),spaces:['roi','stoploss'],loss:'MultiMetricHyperOptLoss',seed:42});}
-        const session=await read('backtest/session');if(!session.enabled||!session.token)throw Error('Studio désactivé');
-        const response=await requestUrl({url:base+'api/'+tab,method:'POST',contentType:'application/json',headers:{Origin:base.slice(0,-1),'X-Quant-Token':session.token},body:JSON.stringify(body),throw:false});
+        let headers;
+        if(local){const session=await read('backtest/session');if(!session.enabled||!session.token)throw Error('Studio désactivé');headers={Origin:base.slice(0,-1),'X-Quant-Token':session.token};}
+        else headers={'X-Quant-Key':secret.value};
+        if(!live())return;
+        launch.disabled=true;
+        const response=await requestUrl({url:base+'api/'+tab,method:'POST',contentType:'application/json',headers,body:JSON.stringify(body),throw:false});
         if(response.status!==202)throw Error(response.json?.error||'HTTP '+response.status);
         await load();
       });
-      launch.disabled=!local;
-      if(!local)page.createEl('p',{text:'Réseau local : consultation et calculs d’indicateurs disponibles. Lancement de backtests et Hyperopt réservé au serveur.'});
+      launch.disabled=true;
+      if(!local)page.createEl('p',{text:'Réseau local : lancement disponible si activé sur le serveur avec une clé de calcul. Clé non sauvegardée ; HTTP non chiffré, réseau de confiance uniquement.'});
       page.createEl('p',{text:'Simulation historique uniquement. Hyperopt natif : ROI et stoploss, 1–2 workers. Les options avancées restent dans le Studio web.'});
       void run(load);return;
     }
@@ -327,7 +334,7 @@ class TradingView extends ItemView {
       ['experiments','Expériences',data=>{if(!Array.isArray(data))throw Error('Format invalide');return data.filter(x=>x.status==='completed').length+' terminées';}],
       ['indicators','Indicateurs',data=>data.indicators.length+' fonctions '+data.library],
       ['strategies','Stratégies',data=>data.length+' disponibles'],
-      ['backtest/status','Calculs',data=>data.enabled&&isLoopback(base)?String(data.status):'Lecture seule · '+String(data.status)]
+      ['backtest/status','Calculs',data=>data.enabled&&(isLoopback(base)||data.lan_submit===true)?String(data.status):'Lecture seule · '+String(data.status)]
     ];
     const tasks=cards.map(async ([route,label,format])=>{
       const card=metrics.createDiv({cls:'quant-native-metric'});
