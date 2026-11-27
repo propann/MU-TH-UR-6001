@@ -37,6 +37,8 @@ idle(){
 case "$MODE" in
   status) status;;
   check) tests;;
+  quant-tools) shift; bash components/super-ia/scripts/mother-quant-control.sh "$@";;
+  ai-catalog) shift; node components/super-ia/scripts/mother-catalog.mjs "$@";;
   bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
   ai-deploy|ai-release)
     [[ "$(git branch --show-current)" == develop ]] || { echo "Branche develop requise"; exit 1; }
@@ -95,5 +97,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-catalog|quant-tools|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
 esac
