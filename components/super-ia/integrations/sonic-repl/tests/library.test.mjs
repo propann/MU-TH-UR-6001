@@ -45,3 +45,5 @@ test('Profil harmonique : gamme et accords littéraux uniquement',()=>{
  for(const code of ['n("0 2 4 7").scale("C4:minor").s("triangle")','chord("<Cm7 Fm7 G7>").voicing().s("triangle")','stack(chord("Cm7").voicing(),n("0 2").scale("C:minor"))'])assert.equal(validateGeneratedCode(code),code);
  for(const code of ['chord(fetch("x")).voicing()','n("0").scale(globalThis.x)','n("0").scale(7)','chord("Cm7").voicing(x=>x)','chord("Cm7").voicing().constructor("x")','note("c4").every(4,"ply 2")'])assert.throws(()=>validateGeneratedCode(code));
 });
+
+test('Profil rythmique : arp, ply, dec et cut sans callbacks',()=>{for(const code of ['note("[c4,e4,g4]").arp("0 1 2 1").s("triangle")','note("c4").ply(4).dec(.1).cut(1)'])assert.equal(validateGeneratedCode(code),code);for(const code of ['note("c4").arp(x=>x)','note("c4").ply(1000000)','note("c4").cut(1.5)','note("c4").every(4,"ply 2")'])assert.throws(()=>validateGeneratedCode(code));});
