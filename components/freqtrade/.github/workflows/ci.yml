@@ -13,6 +13,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Dépendances recherche
+        run: python -m pip install --only-binary=:all: -r requirements-research.txt
       - name: Lint
         run: |
           python -m compileall scripts strategies

@@ -1,0 +1,5 @@
+# Dépendances des tests et outils de recherche, sans démarrage du moteur.
+numpy>=2.0,<3
+pandas>=2.2,<3
+TA-Lib>=0.6.5,<0.7
+requests>=2.32,<3
