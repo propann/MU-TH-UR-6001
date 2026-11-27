@@ -62,5 +62,31 @@ class IndicatorTests(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 catalog.evaluate("BTC/USDC:USDC","RSI")
 
+    def test_custom_period(self):
+        for period in (7, 42):
+            result=catalog.evaluate("BTC/USDC:USDC","SMA",{"timeperiod":period})
+            self.assertEqual(result["parameters"]["timeperiod"],period)
+            self.assertEqual(result["lookback"],period-1)
+            key=result["outputs"][0]
+            self.assertAlmostEqual(result["rows"][-1]["values"][key],
+                                   self.frame.close.rolling(period).mean().iloc[-1],places=8)
+        self.assertEqual(catalog.evaluate("BTC/USDC:USDC","SMA")["parameters"]["timeperiod"],30)
+
+    def test_invalid_parameters(self):
+        for params in ({"timeperiod":0},{"timeperiod":501},{"timeperiod":True},
+                       {"timeperiod":3.5},{"timeperiod":float("inf")},{"unknown":2},[],{"timeperiod":"14"}):
+            with self.subTest(params=params),self.assertRaises(ValueError):
+                catalog.evaluate("BTC/USDC:USDC","SMA",params)
+
+    def test_custom_bbands(self):
+        result=catalog.evaluate("BTC/USDC:USDC","BBANDS",{"timeperiod":20,"nbdevup":2.5,"nbdevdn":1.5})
+        self.assertEqual(result["parameters"]["nbdevup"],2.5)
+        self.assertEqual(len(result["outputs"]),3)
+        mean=self.frame.close.iloc[-20:].mean()
+        std=self.frame.close.iloc[-20:].std(ddof=0)
+        values=result["rows"][-1]["values"]
+        self.assertAlmostEqual(values["upperband"],mean+2.5*std,places=7)
+        self.assertAlmostEqual(values["lowerband"],mean-1.5*std,places=7)
+
 if __name__=="__main__":
     unittest.main()
