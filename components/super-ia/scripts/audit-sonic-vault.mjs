@@ -19,7 +19,7 @@ export function inspectNote(text,{path=''}={}){
  const code=blocks[0][1].trim();if(!code||code.length>12000)return {...result,status:'review',reason:'Code vide ou trop long'};
  const tokens=scan(code).filter(t=>!['comment','space'].includes(t.type));
  const calls=[...new Set(tokens.filter((t,i)=>t.type==='word'&&tokens[i+1]?.text==='(').map(t=>t.text))];
- const known=new Set(['note','n','s','sound','stack','setcps','setcpm','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','chord','scale','voicing','arp','dec','cut','ply']);
+ const known=new Set(['note','n','s','sound','stack','setcps','setcpm','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','chord','scale','voicing','arp','dec','cut','ply','range']);
  const outsideProfile=calls.filter(name=>!known.has(name));
  const codeHash=hash(code);
  try{

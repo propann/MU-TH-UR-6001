@@ -75,6 +75,15 @@ export function validateGeneratedCode(source){
   if(t?.type==='number'&&Number.isFinite(Number(t.text)))return;
   throw Error('Mother : argument littéral requis');
  }
+ // Sous-grammaire LFO : ni callback, ni accès aux objets, ni expression JavaScript libre.
+ const modulationRanges={gain:[0,1],pan:[0,1],lpf:[50,12000],hpf:[20,8000],room:[0,1],delay:[0,.9]};
+ function numeric(min,max){const t=ts[i];if(t?.type!=='number'||!Number.isFinite(Number(t.text))||Number(t.text)<min||Number(t.text)>max)throw Error('Mother : modulation hors limites');i++;return Number(t.text);}
+ function modulation(method){
+  const [min,max]=modulationRanges[method];
+  const wave=ts[i++]?.text;if(!['sine','cosine'].includes(wave))throw Error('Mother : oscillateur non autorisé');
+  take('.');take('range');take('(');const lo=numeric(min,max);take(',');const hi=numeric(min,max);if(lo>hi)throw Error('Mother : plage inversée');take(')');
+  take('.');const rate=ts[i++]?.text;if(!['slow','fast'].includes(rate))throw Error('Mother : vitesse LFO requise');take('(');numeric(.125,32);take(')');
+ }
  function pattern(depth=0){
   if(depth>24)throw Error('Mother : profondeur excessive');
   const root=ts[i++]?.text;if(!roots.has(root))throw Error('Mother : pattern inconnu');
@@ -84,7 +93,7 @@ export function validateGeneratedCode(source){
   take(')');
   while(ts[i]?.text==='.'){
    i++;const method=ts[i++]?.text;if(!methods.has(method))throw Error('Mother : effet non autorisé');
-   take('(');if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(!['rev','voicing'].includes(method))literal();take(')');
+   take('(');if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(!['rev','voicing'].includes(method))literal();take(')');
   }
  }
  pattern();if(i!==ts.length)throw Error('Mother : expression supplémentaire');
