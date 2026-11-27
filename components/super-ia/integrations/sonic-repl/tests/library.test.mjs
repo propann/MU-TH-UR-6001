@@ -40,3 +40,8 @@ test('pagination bornée même avec 100000 fragments',()=>{const entries=Array.f
 
 import {catalogReferences} from '../src/library.js';
 test('références Mother : recherche française, provenance, budget et exclusion samples',()=>{const refs=catalogReferences('Ajoute une basse acid',1500);assert.ok(refs.some(r=>r.source.includes('bass-acid')));assert.ok(refs.length<=3);assert.ok(refs.every(r=>r.license&&r.source.startsWith('builtin:strudel/')));assert.deepEqual(catalogReferences('zzzz'),[]);assert.deepEqual(catalogReferences('basse',100),[]);});
+
+test('Profil harmonique : gamme et accords littéraux uniquement',()=>{
+ for(const code of ['n("0 2 4 7").scale("C4:minor").s("triangle")','chord("<Cm7 Fm7 G7>").voicing().s("triangle")','stack(chord("Cm7").voicing(),n("0 2").scale("C:minor"))'])assert.equal(validateGeneratedCode(code),code);
+ for(const code of ['chord(fetch("x")).voicing()','n("0").scale(globalThis.x)','n("0").scale(7)','chord("Cm7").voicing(x=>x)','chord("Cm7").voicing().constructor("x")','note("c4").every(4,"ply 2")'])assert.throws(()=>validateGeneratedCode(code));
+});

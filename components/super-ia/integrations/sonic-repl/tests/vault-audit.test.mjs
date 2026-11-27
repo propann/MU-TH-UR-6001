@@ -24,8 +24,8 @@ test('audit : inventaire sans modification et doublons',async()=>{
 
 test('audit : guide historique non classé morceau, diagnostic de profil',()=>{
  assert.equal(inspectNote(block('strudel','stack( ... )'),{path:'Strudel/CONVENTION.md'}).status,'document');
- const row=inspectNote(block('strudel','n("0 2").scale("C:minor").s("triangle")'));
- assert.equal(row.status,'review');assert.deepEqual(row.outsideProfile,['scale']);assert.ok(row.codeHash);
+ const row=inspectNote(block('strudel','n("0 2").scale("C:minor").s("triangle").every(4,"ply 2")'));
+ assert.equal(row.status,'review');assert.deepEqual(row.outsideProfile,['every']);assert.ok(row.codeHash);
 });
 test('audit : doublons musicaux malgré métadonnées différentes',async()=>{
  const root=await mkdtemp(join(tmpdir(),'sonic-audit-'));

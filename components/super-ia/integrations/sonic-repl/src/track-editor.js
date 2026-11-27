@@ -9,7 +9,7 @@ export function tracks(source){
  const ts=scan(source).filter(t=>!['comment','space'].includes(t.type));const out=[];
  function close(i){let depth=0;for(let j=i;j<ts.length;j++){if(ts[j].type!=='punct')continue;if(ts[j].text==='(')depth++;if(ts[j].text===')'&&--depth===0)return j;}return -1;}
  for(let i=0;i<ts.length;i++){
-  if(ts[i].type!=='word'||!['note','n','s','sound'].includes(ts[i].text)||ts[i+1]?.text!=='('||ts[i-1]?.text==='.')continue;
+  if(ts[i].type!=='word'||!['note','n','s','sound','chord'].includes(ts[i].text)||ts[i+1]?.text!=='('||ts[i-1]?.text==='.')continue;
   let j=close(i+1);if(j<0)continue;const effects=[];
   while(ts[j+1]?.text==='.'&&ts[j+2]?.type==='word'&&ts[j+3]?.text==='('){
    const k=close(j+3);if(k<0)break;const name=ts[j+2].text,arg=ts.slice(j+4,k);

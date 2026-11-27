@@ -113,6 +113,13 @@ try{
  await command('stop');await quiet();
  console.log('Assemblage moderne et historique : signal mesuré');
  await command('project-tabs');await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');await command('stop');await quiet();await command('project-return');assert.deepEqual(await evaluate('window.errors'),[]);console.log('Trois onglets : conservation du code et lecture du projet');
+ for(const code of ['n("0 2 4 7").scale("C4:minor").s("triangle").gain(.12)','chord("<Cm7 Fm7 G7>").voicing().s("triangle").gain(.08)']){
+  await command('stop');await quiet();
+  await evaluate('window.samples=[];document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code})+', "*");true');
+  await until('window.samples.some(s=>s.code==='+JSON.stringify(code)+'&&s.status?.includes("code évalué")&&s.peak>0.001)');
+  await command('stop');await quiet();
+  console.log('PASS harmonie '+code);
+ }
  const failures=[];
  for(const entry of catalog.filter(e=>!e.requires.length)){
   const code=entry.category==='Visuels'?'note("c4 e4 g4 c5").s("triangle").gain(.15)':entry.kind==='modifier'?'note("c4 e4 g4 c5").s("triangle").gain(.15)'+entry.code:importScoreFragment(entry.code);

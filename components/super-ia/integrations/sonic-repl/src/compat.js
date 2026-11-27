@@ -28,7 +28,7 @@ function assemblyParts(source){
  const tempo=normalized.match(/^setcp[ms]\(\s*\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?\s*\);?[ \t]*\r?\n/);
  const body=(tempo?normalized.slice(tempo[0].length):normalized).trim();
  const tokens=scan(body).filter(t=>!['space','comment'].includes(t.type));
- if(!['note','n','s','sound','stack'].includes(tokens[0]?.text)||tokens[1]?.text!=='(')throw Error('Expression musicale autonome requise');
+ if(!['note','n','s','sound','stack','chord'].includes(tokens[0]?.text)||tokens[1]?.text!=='(')throw Error('Expression musicale autonome requise');
  let i=1,last=0;
  function call(){
   const brackets=[];const pairs={')':'(',']':'[','}':'{'};
@@ -65,8 +65,8 @@ export function validateGeneratedCode(source){
  const {body}=assemblyParts(source);
  if(/^\s*\$:/m.test(source))throw Error('Mother : utiliser stack, pas les labels historiques');
  const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
- const roots=new Set(['note','n','s','sound','stack']);
- const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release']);
+ const roots=new Set(['note','n','s','sound','stack','chord']);
+ const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing']);
  let i=0;
  function take(s){if(ts[i]?.text!==s)throw Error('Mother : attendu '+s);i++;}
  function literal(){
@@ -84,7 +84,7 @@ export function validateGeneratedCode(source){
   take(')');
   while(ts[i]?.text==='.'){
    i++;const method=ts[i++]?.text;if(!methods.has(method))throw Error('Mother : effet non autorisé');
-   take('(');if(method!=='rev')literal();take(')');
+   take('(');if(method==='scale'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(!['rev','voicing'].includes(method))literal();take(')');
   }
  }
  pattern();if(i!==ts.length)throw Error('Mother : expression supplémentaire');

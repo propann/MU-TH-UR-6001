@@ -1,0 +1,3 @@
+# Profil harmonique — qualification progressive
+
+Extension candidate : n(...).scale("C4:minor") et chord(...).voicing(), avec arguments littéraux uniquement. Le moteur importe déjà @strudel/tonal ; les deux chemins sont testés dans le navigateur par signal réel avec triangle. Cela ne qualifie pas tous les sons (piano, bd, wind, supersaw, 808, bell, cr), ni toutes les gammes. every, arp, cut, dec, hush et tempo chaîné ne sont pas ajoutés dans ce lot. Les notes du coffre sont inchangées. Le profil de rédaction et les instructions Mother doivent être alignés après qualification, pas d'auto-exécution.
