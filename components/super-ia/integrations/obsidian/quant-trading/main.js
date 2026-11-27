@@ -2,7 +2,7 @@ const { ItemView, Plugin, PluginSettingTab, Setting } = require('obsidian');
 
 const VIEW_TYPE = 'quant-trading-view';
 const RESEARCH_URL = 'http://127.0.0.1:8787/';
-const RESEARCH_SECTIONS = [['research','Recherche · Lab',''],['market','Marché / Mother','market'],['data','Données','data-lab'],['experiments','Expériences','experiments-lab'],['compare','Comparateur','compare'],['strategies','Stratégies','strategies-lab'],['backtest','Backtesting','backtest'],['hyperopt','Hyperopt','hyperopt'],['indicators','Indicateurs','indicators']];
+const RESEARCH_SECTIONS = [['research','Recherche · Lab',''],['market','Marché / Mother','market'],['data','Données','data-lab'],['experiments','Expériences','experiments-lab'],['compare','Comparateur','compare'],['strategies','Stratégies','strategies-lab'],['backtest','Backtesting','backtest'],['hyperopt','Hyperopt','hyperopt'],['indicators','Indicateurs','indicators'],['composer','Composer','composer']];
 function sectionUrl(tab) {
   const entry = RESEARCH_SECTIONS.find(x => x[0] === tab);
   return entry ? RESEARCH_URL + (entry[2] ? '#section-' + entry[2] : '') : null;
