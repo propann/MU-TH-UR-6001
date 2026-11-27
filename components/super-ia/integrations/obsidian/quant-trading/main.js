@@ -98,12 +98,25 @@ class QuantTrading extends Plugin {
     this.addCommand({ id: 'open-quant-research', name: 'Ouvrir QuantCore · Recherche', callback: () => this.activateView('research') });
     this.addCommand({ id: 'open-quant-indicators', name: 'Ouvrir QuantCore · Indicateurs', callback: () => this.activateView('indicators') });
     this.addSettingTab(new TradingSettings(this.app, this));
+    this.startupCancelled = false;
+    this.app.workspace.onLayoutReady(() => {
+      if (!this.startupCancelled) this.openAtStartup().catch(error => console.error('[QuantCore] Startup:', error));
+    });
   }
   async applyEndpoint(input) {
     const next = { endpoint: normalizeEndpoint(input) };
     await this.saveData(next);
     this.settings = next;
     for (const view of this.views) view.render();
+  }
+  async openAtStartup() {
+    if (this.startupCancelled) return;
+    // Reuse a restored workspace tab rather than creating a duplicate.
+    if (this.app.workspace.getLeavesOfType(VIEW_TYPE).length) {
+      await this.app.workspace.revealLeaf(this.app.workspace.getLeavesOfType(VIEW_TYPE)[0]);
+      return;
+    }
+    await this.activateView('research');
   }
   async activateView(tab) {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
@@ -118,6 +131,7 @@ class QuantTrading extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
   onunload() {
+    this.startupCancelled = true;
     for (const view of [...this.views]) view.onClose();
   }
 }
