@@ -21,3 +21,9 @@ Les documents de ce dossier décrivent le code de référence et les observation
 ## Preuve de validation reçue le 27 novembre 2026
 
 Journal opérateur : 111 tests JavaScript, 109 réussis, 0 échec, 2 ignorés ; 4 tests Python réussis. La compilation a atteint la phase de tests. Après redémarrage, curl 7 puis 28 puis 404 ; le script ai-release ne montre pas de confirmation d’installation du plugin. Audit du code : les routes GET /api/ai/nodes et /api/ai/metrics existaient côté privé mais manquaient dans l’allowlist LAN. Correctif ajouté et test de non-régression ; nouvelle recette nécessaire. Le retour utilisateur positif ne suffit pas à confirmer la version installée du plugin.
+
+## Livraison serveur réussie — 27 novembre 2026
+
+Référence de code : `42a1409b79c6b8f8b5e3df9873ea344240487d83`. Journal opérateur : compilation TypeScript réussie, 115 tests JavaScript (113 réussis, 0 échec, 2 ignorés), 4 tests Python réussis. Les quatre sondes nodes/metrics privées et LAN passent. Les erreurs curl 7 et 28 transitoires au démarrage n'ont pas bloqué la livraison. Installation du bridge confirmée par le script, sauvegarde créée, Docker inchangé. La synchronisation Drive et la réactivation effective du plugin sur chaque client restent à vérifier.
+
+Inventaire post-déploiement : Pop!_OS en ligne, configuré, sept modèles autorisés, aucun modèle chargé à cet instant ; Windows hors ligne et non configuré. Routeur local, mode automatique annoncé disponible, RAG lexical, budget documentaire 5000 ms, quantTools=0 (registre QuantCore supplémentaire non activé), métriques sans échantillon depuis redémarrage. Ces valeurs sont une observation datée, pas un état permanent. Aucun benchmark GPU ni nouvelle recette manuelle complète après cette installation n'est fourni.
