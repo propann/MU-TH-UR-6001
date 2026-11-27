@@ -4,7 +4,7 @@ import * as tonal from '@strudel/tonal';
 import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
-import {nativeFamilies,searchNative} from './native-library.js';
+import {nativeFamilies,searchNative,nativeReferences} from './native-library.js';
 import {sampleBrowser} from './sample-browser.js';
 import {requiredAliases,resolveAliases} from './instrument-aliases.js';
 import {sampleBank,sampleSoundName} from './sample-bank.js';
@@ -218,8 +218,9 @@ window.addEventListener('message',e=>{
  try{
   if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose)){
    const examples=m.purpose==='compose'&&typeof m.query==='string'?catalogReferences(m.query,1500):[];
-   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project),examples});}
-   else send('result',{id:m.id,ok:true,code:read(),examples});
+   const privateExamples=m.purpose==='compose'&&m.privateReferences===true&&typeof m.query==='string'?nativeReferences(m.query,projectUI.enabled?projectUI.snapshot().bpm:null,1500):[];
+   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project),examples:[...privateExamples,...examples]});}
+   else send('result',{id:m.id,ok:true,code:read(),examples:[...privateExamples,...examples]});
   }
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
