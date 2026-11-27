@@ -36,3 +36,6 @@ P2 SL-A12 : 43 fragments embarqués vs 500 annoncés dans le coffre ; qualifier 
 
 ## Qualification de sortie
 CI verte sur le SHA candidat, revue humaine PR #4, recette Obsidian Pop!_OS : PLAY/UPDATE/STOP, tous sliders/racks, faders pendant Mother, mute/solo, préécoute, 3 partitions, sauvegarde/reload exact, sample réel après redémarrage, fermeture silencieuse ; puis Windows après accord séparé. Relever OS/version Obsidian/hash plugin, mesures et anomalies. Aucun merge ni déploiement par cet audit.
+
+## Suivi R0 — barrière de commandes
+Correctif : avant toute requête corrélée, vider la file de gains et attendre les ACK. Pendant la barrière et les requêtes moteur, faders verrouillés ; pendant la génération IA (sans requête moteur), ils restent actifs. En cas d'échec ou timeout gain, annuler l'opération en attente et demander vérification des gains. Tests de sauvegarde et refus de restauration ajoutés. La concurrence avec l'éditeur interne reste protégée par les empreintes de révision ; recette Electron à faire.

@@ -1114,7 +1114,7 @@ class SonicLabView extends ItemView {
 }
 
 class IntegratedSonicView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.chatHistory=[];this.lastSnapshot=null;this.generation=0;this.requests=new Map();this.serial=0;this.ready=false;this.gainQueue=new Map();this.gainFlight=null;this.gainTimer=null;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=false;this.pending=null;this.history=[];this.chatHistory=[];this.lastSnapshot=null;this.generation=0;this.requests=new Map();this.serial=0;this.ready=false;this.gainQueue=new Map();this.gainFlight=null;this.gainTimer=null;this.gainBarrier=null;}
   getViewType(){return SONIC_VIEW_TYPE;}
   getDisplayText(){return 'Sonic Lab';}
   getIcon(){return 'audio-lines';}
@@ -1307,8 +1307,9 @@ class IntegratedSonicView extends ItemView {
     if(this.cancel)this.cancel.disabled=!this.busy;
     if(this.export)this.export.disabled=!this.ready||this.requests.size>0;
     if(this.importButton)this.importButton.disabled=!this.ready||this.requests.size>0||!!this.busy;
-    const locked=!this.ready||this.requests.size>0||!!this.busy;
-    for(const f of this.voiceFaders?.values()||[]){f.slider.disabled=!this.ready;f.reset.disabled=!this.ready;}
+    const locked=!this.ready||this.requests.size>0||!!this.busy||!!this.gainBarrier;
+    for(const f of this.voiceFaders?.values()||[]){f.slider.disabled=!this.ready||!!this.gainBarrier||this.requests.size>0;f.reset.disabled=f.slider.disabled;}
+    if(this.gainBarrier){this.ask.disabled=true;this.save.disabled=true;this.apply.disabled=true;if(this.export)this.export.disabled=true;if(this.importButton)this.importButton.disabled=true;}
     if(this.musicInsert)this.musicInsert.disabled=locked||!this.musicEntries?.length;
     if(this.musicReplace)this.musicReplace.disabled=locked||!this.musicEntries?.length;
     if(this.musicSave)this.musicSave.disabled=locked||!!this.saving;
@@ -1321,7 +1322,7 @@ class IntegratedSonicView extends ItemView {
   }
   gainPending(id){return this.gainQueue.has(id)||this.gainFlight?.channel===id;}
   queueGain(id,gain){
-    if(this.closed||!this.ready||!['01','02','03','master'].includes(id)||!(gain===null&&id!=='master'||typeof gain==='number'&&Number.isFinite(gain)&&gain>=0&&gain<=1))return;
+    if(this.closed||!this.ready||this.gainBarrier||this.requests.size||!['01','02','03','master'].includes(id)||!(gain===null&&id!=='master'||typeof gain==='number'&&Number.isFinite(gain)&&gain>=0&&gain<=1))return;
     if(this.gainFlight?.channel===id&&this.gainFlight.gain===gain){this.gainQueue.delete(id);return;}
     this.gainQueue.set(id,gain);this.scheduleGain();
   }
@@ -1333,14 +1334,20 @@ class IntegratedSonicView extends ItemView {
     if(this.closed||!this.ready||this.gainFlight||!this.gainQueue.size)return;
     const [channel,gain]=this.gainQueue.entries().next().value;this.gainQueue.delete(channel);
     const id=String(++this.serial);
-    const timer=setTimeout(()=>{if(this.gainFlight?.id!==id)return;this.gainFlight=null;this.status.setText('Mixeur : délai moteur dépassé');this.scheduleGain();},5000);
+    const timer=setTimeout(()=>{if(this.gainFlight?.id!==id)return;this.gainFlight=null;this.failGainBarrier('Mixeur : délai moteur dépassé');},5000);
     this.gainFlight={id,channel,gain,timer};
     try{this.frame.contentWindow.postMessage({channel:'sonic-v2',type:channel==='master'?'master-gain':'project-gain',id,partitionId:channel,gain},'*');}
-    catch(e){clearTimeout(timer);this.gainFlight=null;this.status.setText(e.message);this.scheduleGain();}
+    catch(e){clearTimeout(timer);this.gainFlight=null;this.failGainBarrier(e.message);}
   }
-  clearGains(){clearTimeout(this.gainTimer);this.gainTimer=null;if(this.gainFlight)clearTimeout(this.gainFlight.timer);this.gainFlight=null;this.gainQueue.clear();}
+  clearGains(){clearTimeout(this.gainTimer);this.gainTimer=null;if(this.gainFlight)clearTimeout(this.gainFlight.timer);this.gainFlight=null;this.gainQueue.clear();this.gainBarrier=null;}
+  failGainBarrier(message){this.clearGains();this.status.setText(message+' · opération annulée, vérifier les gains');this.refreshControls();}
+  resumeGainBarrier(){
+    if(this.gainFlight||this.gainQueue.size){this.scheduleGain();return;}
+    const barrier=this.gainBarrier;if(!barrier)return;this.gainBarrier=null;this.perform(barrier.type,barrier.fields,barrier.done);
+  }
   perform(type,fields,done){
-    if(this.closed||!this.ready||this.requests.size)return;
+    if(this.closed||!this.ready||this.requests.size||this.gainBarrier)return;
+    if(this.gainFlight||this.gainQueue.size){this.gainBarrier={type,fields,done};this.refreshControls();clearTimeout(this.gainTimer);this.gainTimer=null;this.flushGain();return;}
     const id=String(++this.serial);
     const timer=setTimeout(()=>{this.requests.delete(id);if(!this.closed){this.status.setText('Délai moteur dépassé. Réessayer ou rouvrir Sonic Lab.');this.refreshControls();}},5000);
     this.requests.set(id,{type,done,timer});this.refreshControls();
@@ -1398,7 +1405,7 @@ class IntegratedSonicView extends ItemView {
     if(m.type==='master-state'&&this.voiceFaders){const f=this.voiceFaders.get('master');if(f&&typeof m.gain==='number'&&Number.isFinite(m.gain)&&m.gain>=0&&m.gain<=1){if(!this.gainPending('master'))this.paintGain('master',m.gain);}return;}
     if(m.type==='mix-state'&&this.voiceMixer){if(typeof m.enabled!=='boolean')return;this.voiceMixer.hidden=!m.enabled;if(m.enabled&&Array.isArray(m.channels)&&m.channels.length===3){for(const ch of m.channels){const f=this.voiceFaders.get(ch?.id);if(!f||typeof ch.name!=='string'||!(ch.gain===null||(typeof ch.gain==='number'&&Number.isFinite(ch.gain)&&ch.gain>=0&&ch.gain<=1)))continue;f.label.setText('P'+Number(ch.id));f.label.title=ch.name.slice(0,48);if(!this.gainPending(ch.id))this.paintGain(ch.id,ch.gain);}}this.refreshControls();return;}
     if(typeof m.id!=='string')return;
-    if(this.gainFlight?.id===m.id&&m.type==='result'&&typeof m.ok==='boolean'){const flight=this.gainFlight;clearTimeout(flight.timer);this.gainFlight=null;if(m.ok){if(!this.gainQueue.has(flight.channel))this.paintGain(flight.channel,flight.gain);}else this.status.setText(typeof m.message==='string'?m.message.slice(0,300):'Erreur mixeur');this.scheduleGain();return;}
+    if(this.gainFlight?.id===m.id&&m.type==='result'&&typeof m.ok==='boolean'){const flight=this.gainFlight;clearTimeout(flight.timer);this.gainFlight=null;if(m.ok){if(!this.gainQueue.has(flight.channel))this.paintGain(flight.channel,flight.gain);}else{this.failGainBarrier(typeof m.message==='string'?m.message.slice(0,300):'Erreur mixeur');return;}this.resumeGainBarrier();return;}
     const request=this.requests.get(m.id);if(!request)return;
     if(m.type!=='result'||typeof m.ok!=='boolean')return;
     clearTimeout(request.timer);this.requests.delete(m.id);

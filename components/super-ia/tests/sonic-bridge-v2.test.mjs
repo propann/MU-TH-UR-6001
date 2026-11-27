@@ -203,3 +203,23 @@ test('Faders live : dernière valeur conservée, indépendance de Mother et ACK 
  await v.receive({type:'result',id:sent[2].id,ok:true});assert.equal(v.gainQueue.size,0);assert.equal(v.gainFlight,null);
  v.queueGain('02',.5);v.onClose();assert.equal(v.gainQueue.size,0);assert.equal(v.gainTimer,null);
 });
+
+test('Barrière snapshot : toutes les valeurs antérieures sont confirmées avant sauvegarde',async()=>{
+ const {v,sent}=fixture();let saved=0;
+ v.queueGain('01',.2);v.queueGain('02',.4);
+ v.perform('snapshot',{purpose:'save'},()=>saved++);
+ assert.equal(sent.length,1);assert.equal(sent[0].type,'project-gain');assert.ok(v.gainBarrier);
+ v.queueGain('01',.9);assert.equal(v.gainQueue.has('01'),false);
+ await v.receive({type:'result',id:sent[0].id,ok:true});
+ const timer=v.gainTimer;const fn=timers.get(timer);timers.delete(timer);fn();
+ assert.equal(sent[1].gain,.4);
+ await v.receive({type:'result',id:sent[1].id,ok:true});
+ assert.equal(sent[2].type,'snapshot');assert.equal(v.gainBarrier,null);
+ await v.receive({type:'result',id:sent[2].id,ok:true,code:'note("c4")'});assert.equal(saved,1);
+});
+test('Barrière restauration : erreur de gain annule le chargement',async()=>{
+ const {v,sent,status}=fixture();
+ v.queueGain('01',.2);v.perform('project-load',{project:{}},()=>assert.fail('chargement inattendu'));
+ await v.receive({type:'result',id:sent[0].id,ok:false,message:'gain refusé'});
+ assert.equal(sent.length,1);assert.equal(v.gainBarrier,null);assert.match(status.at(-1),/opération annulée/);
+});
