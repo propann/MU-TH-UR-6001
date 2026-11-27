@@ -15,16 +15,16 @@ export function configuredChatTargets(raw:string|undefined):ChatTarget[]{
 }
 export class ChatNodePool{
   private busy=new Set<number>();
-  constructor(private readonly targets:readonly ChatTarget[]){}
+  constructor(private readonly targets:readonly ChatTarget[],private readonly preferGpu=process.env.MOTHER_PREFER_WINDOWS_GPU==="1",private readonly verifyTarget=(t:ChatTarget)=>new LocalOllama(t.port).verify(t.model,t.digest,"completion")){}
   models(){return [...new Set(this.targets.map(t=>t.model))].map(name=>({name}));}
   async acquire(model:string,signal:AbortSignal){
-    const choices=this.targets.filter(t=>t.model===model).sort((a,b)=>a.port-b.port);
+    const choices=this.targets.filter(t=>t.model===model).sort((a,b)=>this.preferGpu?b.port-a.port:a.port-b.port);
     for(const t of choices){
       if(signal.aborted)throw Error("Requête annulée.");
       if(this.busy.has(t.port))continue;
       this.busy.add(t.port);
       try{
-        await new LocalOllama(t.port).verify(t.model,t.digest,"completion");
+        await this.verifyTarget(t);
         if(signal.aborted)throw Error("Requête annulée.");
         let released=false;
         return {url:"http://127.0.0.1:"+t.port+"/api/chat",node:t.port===11434?"pop-os":"windows",release:()=>{if(!released){released=true;this.busy.delete(t.port);}}};

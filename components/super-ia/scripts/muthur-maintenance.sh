@@ -28,7 +28,7 @@ tests(){
   node --check components/super-ia/integrations/obsidian/quant-trading/main.js
   node --check components/super-ia/scripts/mother-mcp.mjs
   (cd components/super-ia && npm run build)
-  node --test components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
+  node --test components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
   (cd components/freqtrade && python3 -m unittest discover -s tests -p test_strategy_studio.py)
 }
 idle(){
@@ -37,6 +37,7 @@ idle(){
 case "$MODE" in
   status) status;;
   check) tests;;
+  bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
   ai-status) journalctl --user -u superia-web.service -n 500 --no-pager -o cat | grep MOTHER_TIMING | tail -n 10 || true;;
   doctor) bash components/super-ia/scripts/recette-integration.sh;;
   deploy)
@@ -72,5 +73,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|ai-status|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-status|deploy}"; exit 2;;
 esac

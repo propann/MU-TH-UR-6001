@@ -946,7 +946,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const policy=chatPolicy(question,model,{musical,think:parsed.think,maxTokens:parsed.maxTokens,vaultContext:parsed.vaultContext,memoryContext:parsed.memoryContext,history:messages.filter(m=>m.role==="user"||m.role==="assistant").length>1});
         const contextStarted=Date.now();
         const sources = provider === "ollama" && policy.vault
-          ? await (await knowledge()).search(configuredVault(), question)
+          ? await (await knowledge()).search(configuredVault(), question, process.env.MOTHER_RAG_LEXICAL_ONLY==="1")
           : [];
         const useMemory = provider === "ollama" && policy.memory;
         const memories = useMemory ? (await knowledge()).recall(question) : [];
@@ -1034,7 +1034,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               if (name === "memory_search") result = JSON.stringify((await knowledge()).recall(String(args?.query ?? "")));
               else if (name === "memory_propose") result = JSON.stringify((await knowledge()).remember({ content: args?.content, kind: args?.kind, model, sources: [...citedPaths] }));
               else if (name === "vault_search") {
-                const found = await (await knowledge()).search(configuredVault(), String(args?.query ?? args?.pattern ?? ""));
+                const found = await (await knowledge()).search(configuredVault(), String(args?.query ?? args?.pattern ?? ""), process.env.MOTHER_RAG_LEXICAL_ONLY==="1");
                 found.forEach(item => citedPaths.add(item.path));
                 result = JSON.stringify(found);
                 if (stream) writeChatEvent(response, { type: "sources", sources: [...citedPaths] });

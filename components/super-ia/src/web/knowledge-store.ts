@@ -155,7 +155,7 @@ export class KnowledgeStore {
     if (!Array.isArray(vectors) || vectors.length !== texts.length || vectors.some(v => !Array.isArray(v) || !v.length || v.length > 8192 || v.some(x => !Number.isFinite(x)) || !v.some(x => x !== 0)) || vectors.some(v => v.length !== vectors[0].length)) throw new Error("Vecteurs locaux invalides.");
     return vectors;
   }
-  async search(vault: string, query: string): Promise<Array<{ path: string; excerpt: string; section?: string; startLine?: number; endLine?: number; sha256?: string }>> {
+  async search(vault: string, query: string, lexicalOnly = false): Promise<Array<{ path: string; excerpt: string; section?: string; startLine?: number; endLine?: number; sha256?: string }>> {
     if (!query.trim()) return [];
     const rawScopes=process.env.SUPERIA_RAG_SCOPES;
     if(rawScopes){
@@ -171,7 +171,7 @@ export class KnowledgeStore {
       const hits=await pending;
       // Fusion sémantique bornée sur les extraits autorisés uniquement.
       let vectorScores=new Map<number,number>();
-      if(this.embed&&hits.length&&Date.now()>=this.semanticRetryAt){
+      if(!lexicalOnly&&this.embed&&hits.length&&Date.now()>=this.semanticRetryAt){
         try{
           const [q,...vectors]=await this.vectors([query.slice(0,2000),...hits.map(h=>h.excerpt.slice(0,2000))]);
           vectorScores=new Map(vectors.map((v,i)=>[i,v.reduce((sum,x,j)=>sum+x*q[j],0)/(Math.hypot(...v)*Math.hypot(...q))]));
@@ -181,7 +181,7 @@ export class KnowledgeStore {
     }
     await this.refresh(vault);
     let vector: number[] | undefined;
-    if (this.embed && Date.now() >= this.semanticRetryAt) {
+    if (!lexicalOnly && this.embed && Date.now() >= this.semanticRetryAt) {
       try { [vector] = await this.vectors([query.slice(0, 2000)]); }
       catch { this.semanticState = "indisponible · recherche par mots active"; this.semanticRetryAt = Date.now() + 60_000; }
     }
