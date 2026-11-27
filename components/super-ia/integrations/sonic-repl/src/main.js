@@ -95,14 +95,14 @@ if(!valid(code))throw Error('Code vide ou invalide');
  }catch(e){if(ticket===generation){cancelLive();status('Audio : '+(e.message||e));}}
  finally{inFlightCode=null;pending=false;controls();}
 }
-$('play').onclick=play;
+$('play').onclick=play;$('play').title='Démarrer la composition';$('update').title='Appliquer les modifications de code · Ctrl+Entrée';$('stop').title='Arrêt immédiat · Ctrl+.';
 $('update').onclick=play;
 $('stop').onclick=action(async()=>{explicitlyStopped=true;generation++;await stop();status('STOP');});
 controls();
 $('undo').onclick=action(()=>{cancelLive();if(textTools?.undo())status('Modification annulée · UPDATE pour jouer');else status('Aucune modification à annuler');});
 let category='Boucles',catalogIndex=0,searchTimer=null;
 const nav=$('categories'),drawer=$('drawer');
-const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
+const search=document.createElement('input');search.placeholder='Rechercher…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
 const buttons=[];
 for(const name of ['Tout',...categories]){
  const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=name;catalogIndex=0;render();};nav.append(b);buttons.push([name,b]);
@@ -115,7 +115,7 @@ function render(){
  for(const entry of page.entries){
   const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
   title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
-  add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter au morceau';
+  add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter';add.setAttribute('aria-label',entry.kind==='modifier'?'Choisir une piste pour '+entry.title:'Ajouter '+entry.title);
   if(entry.category==='Visuels'){
    input.remove();add.textContent='Non disponible';add.disabled=true;
    if(['scope','spectrum'].includes(entry.id)){add.textContent='Afficher le moniteur';add.disabled=!meter;add.onclick=()=>projectUI.focusActive();desc.textContent='Analyse du signal réel, sans modifier le code.';row.append(title,desc,add);drawer.append(row);continue;}
@@ -147,7 +147,7 @@ function render(){
  }
 }
 search.oninput=()=>{catalogIndex=0;clearTimeout(searchTimer);searchTimer=setTimeout(render,100);};render();
-const diagnostic=document.createElement('button');diagnostic.id='diagnostic-audio';diagnostic.textContent='TEST AUDIO';$('stop').after(diagnostic);
+const diagnostic=document.createElement('button');diagnostic.id='diagnostic-audio';diagnostic.textContent='TEST AUDIO';diagnostic.title='Diagnostic du périphérique audio : signal 440 Hz';$('stop').after(diagnostic);
 diagnostic.onclick=action(async()=>{
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
  if(!AudioContextClass)throw Error('Web Audio indisponible');

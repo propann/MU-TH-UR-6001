@@ -59,3 +59,6 @@ header{grid-template-columns:repeat(7,max-content) minmax(0,1fr)}header>#samples
 #drawer .catalog-preview{color:#8bd8e2}#drawer .catalog-preview[aria-pressed=true]{background:#24404a;color:#e3f9ff}
 
 .sonic-rack-controls input[type=range]{width:clamp(70px,12vw,135px);accent-color:#a7e88b}.sonic-rack-controls output{min-width:36px;font-variant-numeric:tabular-nums}#categories>button:disabled{opacity:.35}
+
+/* Le texte reste prioritaire sur les visualisations et les commandes gardent leur place. */
+#status{min-width:0;max-width:100%;text-overflow:ellipsis}#drawer article small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#drawer article textarea{resize:vertical;max-height:160px}#drawer article button{min-height:26px}#categories>span{flex-shrink:0}header button:focus-visible,#categories button:focus-visible{outline-offset:-2px}
