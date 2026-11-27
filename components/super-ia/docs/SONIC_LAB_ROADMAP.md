@@ -1,3 +1,7 @@
+# Mise à jour du 27 novembre 2026
+
+La [roadmap de référence V2](SONIC_LAB_ROADMAP_V2.md) et l'[étude profonde](SONIC_LAB_ETUDE_PROFONDE_2026-11-27.md) priment sur les cases historiques ci-dessous. Le SHA 3ea4b79 est confirmé fonctionnel globalement sur Pop!_OS ; pas de qualification exhaustive.
+
 # Roadmap Sonic Lab — état V1 RC et suites
 
 ## V1 : périmètre stabilisé
