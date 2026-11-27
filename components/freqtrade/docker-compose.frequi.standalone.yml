@@ -1,0 +1,18 @@
+# Standalone local UI: no interpolation of engine credentials, no engine restart.
+# Existing engine must be attached to the named Docker network.
+services:
+  freqtrade-ui:
+    image: quant-core/frequi-azoth:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8766:8080"
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 100
+    networks:
+      - trading
+
+networks:
+  trading:
+    external: true
+    name: ${FREQUI_ENGINE_NETWORK:-freqtrade_default}
