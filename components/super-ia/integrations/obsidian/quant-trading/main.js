@@ -3,12 +3,12 @@ const { ItemView, Plugin, PluginSettingTab, Setting, requestUrl } = require('obs
 const VIEW_TYPE = 'quant-trading-view';
 const RESEARCH_URL = 'http://127.0.0.1:8787/';
 const HOME = 'home';
-const READ_ROUTES = ['inventory','experiments','indicators','strategies','backtest/status'];
-async function readLocal(route) {
+const READ_ROUTES = ['inventory','experiments','indicators','strategies','backtest/status','series','indicator-audit','market','indicator-series','composer/catalog','composer/series','compare','hyperopt/history','backtest/session'];
+async function readLocal(route, query) {
   if (!READ_ROUTES.includes(route)) throw new Error('Route non autorisée');
   let timer;
   try {
-    const response = await Promise.race([requestUrl({url: RESEARCH_URL+'api/'+route, method:'GET', throw:false}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Délai dépassé')),8000);})]);
+    const response = await Promise.race([requestUrl({url: RESEARCH_URL+'api/'+route+(query?'?'+query.toString():''), method:'GET', throw:false}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Délai dépassé')),8000);})]);
     if (response.status !== 200) throw new Error('HTTP '+response.status);
     return response.json;
   } finally { clearTimeout(timer); }
@@ -32,7 +32,7 @@ class TradingView extends ItemView {
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return 'QuantCore · Studio'; }
   getIcon() { return 'chart-candlestick'; }
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.tab = 'trading'; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.tab = HOME; }
   async onOpen() { this.plugin.views.add(this); this.render(); }
   render() {
     const generation = this.generation = (this.generation || 0)+1;
@@ -52,29 +52,132 @@ class TradingView extends ItemView {
       this.renderHome(generation);
       return;
     }
-    const researchUrl = sectionUrl(this.tab);
-    if (researchUrl) {
-      this.contentEl.createEl('p', { text: 'Laboratoire local · données, indicateurs, audits, expériences et Mother. Simulation uniquement ; lancement de calcul si le Studio local est activé. Aucun ordre réel.', cls: 'quant-trading-hint' });
-      this.frame = this.contentEl.createEl('iframe', { attr: {
-        src: researchUrl, title: 'QuantCore Research — laboratoire local',
-        sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer',
-      } });
+    this.renderModule(generation);
+  }
+  renderModule(generation) {
+    const page=this.contentEl.createDiv({cls:'quant-native-home'});
+    const tab=this.tab, live=()=>this.generation===generation;
+    const label=RESEARCH_SECTIONS.find(x=>x[0]===tab)?.[1]||'Trading · FreqUI';
+    page.createEl('h2',{text:label});
+    const status=page.createEl('p',{text:'Prêt',attr:{role:'status'}});
+    const controls=page.createDiv({cls:'quant-native-controls'});
+    const output=page.createDiv({cls:'quant-native-output'});
+    const link=(text,url)=>controls.createEl('a',{text,attr:{href:url,target:'_blank',rel:'noopener noreferrer'}});
+    if(tab==='trading'){
+      const url=this.plugin.settings.endpoint;
+      if(url)link('Ouvrir FreqUI dans le navigateur',url);
+      else status.setText('Adresse FreqUI à renseigner dans les réglages Quant Trading.');
+      page.createEl('p',{text:'Le moteur existant est conservé. La connexion et les fonctions authentifiées restent dans FreqUI.'});
+      if(url) requestUrl({url:new URL('api/v1/ping',url).href,method:'GET',throw:false}).then(r=>{if(live())status.setText(r.status===200&&r.json?.status==='pong'?'FreqUI : moteur accessible':'FreqUI : HTTP '+r.status);}).catch(e=>{if(live())status.setText('FreqUI indisponible : '+e.message);});
       return;
     }
-    if (!this.plugin.settings.endpoint) {
-      this.contentEl.createEl('p', { text: 'Renseigne l’adresse de FreqUI dans Réglages → Quant Trading.' });
-      return;
+    link('Interface web complète',sectionUrl(tab)||RESEARCH_URL);
+    let busy=false;
+    const run=async fn=>{
+      if(busy||!live())return;
+      busy=true;status.setText('Chargement…');output.empty();
+      try{await fn();if(live())status.setText('Données chargées');}
+      catch(e){if(live())status.setText('Erreur : '+e.message);}
+      finally{busy=false;}
+    };
+    const button=(name,fn)=>{const b=controls.createEl('button',{text:name,attr:{type:'button'}});b.onclick=()=>run(fn);return b;};
+    const select=(name,items)=>{
+      const l=controls.createEl('label',{text:name+' '});
+      const s=l.createEl('select');
+      for(const [value,text] of items)s.createEl('option',{text,attr:{value}});
+      s.value=items[0]?.[0]||'';return s;
+    };
+    const input=(name,value,type='text')=>{
+      const l=controls.createEl('label',{text:name+' '});const i=l.createEl('input',{attr:{type,value:String(value)}});i.value=String(value);return i;
+    };
+    const table=(headers,data)=>{
+      if(!live())return;
+      const wrap=output.createDiv({cls:'quant-native-table'});
+      const t=wrap.createEl('table'),h=t.createEl('thead').createEl('tr');
+      headers.forEach(x=>h.createEl('th',{text:x}));
+      const body=t.createEl('tbody');
+      for(const row of data.slice(0,200)){const tr=body.createEl('tr');row.forEach(x=>tr.createEl('td',{text:x==null?'—':String(x)}));}
+      if(!data.length)output.createEl('p',{text:'Aucune donnée disponible.'});
+    };
+    const plot=(rows,keys,read)=>{
+      if(!live()||!rows.length)return;
+      const cv=output.createEl('canvas',{attr:{width:'900',height:'260','aria-label':'Graphique historique'}});
+      const ctx=cv.getContext?.('2d');if(!ctx)return;
+      const values=rows.flatMap(r=>keys.map(k=>read(r,k))).filter(Number.isFinite);
+      if(!values.length)return;
+      const lo=Math.min(...values),hi=Math.max(...values),w=900,h=260,m=45;
+      const y=v=>h-m-(v-lo)/(hi-lo||1)*(h-2*m);
+      ctx.font='12px monospace';ctx.fillStyle='#8da6af';ctx.strokeStyle='#29404a';
+      for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;ctx.beginPath();ctx.moveTo(m,y(v));ctx.lineTo(w-m,y(v));ctx.stroke();ctx.fillText(v.toPrecision(4),2,y(v));}
+      keys.forEach((k,i)=>{ctx.strokeStyle=ctx.fillStyle=['#78d6b1','#68cbe8','#e6bd77','#b8a2ef'][i%4];ctx.beginPath();let started=false;rows.forEach((r,j)=>{const v=read(r,k);if(!Number.isFinite(v)){started=false;return;}const x=m+j*(w-2*m)/Math.max(1,rows.length-1);if(started)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));started=true;});ctx.stroke();ctx.fillText(k,m+i*150,16);});
+    };
+    const audit=p=>table(['Sortie','NaN','Infini','Préfixe'],(p.audit||[]).map(a=>[a.output,a.missing,a.infinite,a.prefix_stable?'OK':'Échec']));
+    const pairs=['BTC','ETH','SOL','LINK','AVAX'].map(c=>[c+'/USDC:USDC',c]);
+    const strategies=[['IchiV1Research','IchiV1Research'],['QuantCoreBaseline','QuantCoreBaseline']];
+    const query=o=>new URLSearchParams(o);
+    const loaders={
+      data:async()=>table(['Marché','Intervalle','Type','Lignes','État'],(await readLocal('inventory')).map(x=>[x.pair,x.timeframe,x.kind,x.rows,x.status])),
+      experiments:async()=>table(['Stratégie','Période','État','Trades','Profit'],(await readLocal('experiments')).map(x=>[x.strategy,x.timerange,x.status,x.metrics?.total_trades,x.metrics?.profit_total==null?null:(100*x.metrics.profit_total).toFixed(2)+' %'])),
+      strategies:async()=>table(['Stratégie','SHA256'],(await readLocal('strategies')).map(x=>[x.name,x.sha256])),
+      research:async()=>{const d=await readLocal('inventory');table(['Marché','Intervalle','Type','État'],d.map(x=>[x.pair,x.timeframe,x.kind,x.status]));},
+    };
+    if(loaders[tab]){button('Actualiser',loaders[tab]);void run(loaders[tab]);return;}
+    if(tab==='market'){
+      const pair=select('Marché',pairs),strategy=select('Stratégie',strategies);
+      const load=async()=>{const p=await readLocal('series',query({pair:pair.value,strategy:strategy.value}));plot(p.rows,['close'],(r,k)=>r[k]);table(['Date','Clôture','RSI'],p.rows.slice(-20).reverse().map(r=>[r.date,r.close,r.rsi]));};
+      button('Graphique',load);
+      button('Audit',async()=>{const p=await readLocal('indicator-audit',query({pair:pair.value,strategy:strategy.value}));table(['Indicateur','NaN','Infini','Préfixe','Formule'],p.indicators.map(a=>[a.name,a.missing_after_warmup,a.infinite_after_warmup,a.prefix_stable?'OK':'Échec',a.formula_check?.status]));});
+      button('Mother',async()=>{const p=await readLocal('market');table(['Marché','Prix','Variation 24h'],p.markets.map(x=>[x.coin,x.mark_price,x.change_24h_pct]));});
+      void run(load);return;
     }
-    this.contentEl.createEl('p', {
-      text: 'La connexion au bot se fait dans FreqUI. Si la vue reste vide, vérifie cette adresse dans ton navigateur : ' + this.plugin.settings.endpoint,
-      cls: 'quant-trading-hint',
-    });
-    this.frame = this.contentEl.createEl('iframe', { attr: {
-      src: this.plugin.settings.endpoint,
-      title: 'FreqUI Azoth — suivi du bot de trading',
-      sandbox: 'allow-scripts allow-same-origin allow-forms allow-downloads',
-      referrerpolicy: 'no-referrer',
-    } });
+    if(tab==='indicators'){
+      const pair=select('Marché',pairs);
+      void run(async()=>{
+        const c=await readLocal('indicators');if(!live())return;
+        const list=c.indicators.filter(x=>x.supported);
+        const name=select('Indicateur',list.map(x=>[x.name,x.name+' · '+x.description]));
+        if(list.some(x=>x.name==='RSI'))name.value='RSI';
+        const params=controls.createEl('textarea',{attr:{rows:'2','aria-label':'Paramètres JSON'}});
+        const defaults=()=>{const item=list.find(x=>x.name===name.value);params.value=JSON.stringify(Object.fromEntries(Object.keys(item?.parameter_schema||{}).map(k=>[k,item.parameters[k]])));};
+        name.onchange=defaults;defaults();
+        const calc=async()=>{const p=await readLocal('indicator-series',query({pair:pair.value,name:name.value,parameters:JSON.stringify(JSON.parse(params.value))}));plot(p.rows,p.outputs,(r,k)=>r.values[k]);audit(p);table(['Date',...p.outputs],p.rows.slice(-10).reverse().map(r=>[r.date,...p.outputs.map(k=>r.values[k])]));};
+        button('Calculer',calc);await calc();
+      });return;
+    }
+    if(tab==='composer'){
+      const pair=select('Marché',pairs);
+      const nodes=controls.createEl('textarea',{attr:{rows:'8','aria-label':'Composition JSON'}});
+      nodes.value=JSON.stringify([{id:'r',op:'RSI',input:'close',parameters:{timeperiod:14}},{id:'e',op:'EMA',input:'r.real',parameters:{timeperiod:9}}],null,2);
+      const load=async()=>{const p=await readLocal('composer/series',query({pair:pair.value,nodes:JSON.stringify(JSON.parse(nodes.value))}));for(const key of p.outputs)plot(p.rows,[key],(r,k)=>r.values[k]);audit(p);};
+      button('Calculer la composition',load);void run(load);return;
+    }
+    if(tab==='compare'){
+      void run(async()=>{const history=(await readLocal('experiments')).filter(x=>x.status==='completed');if(!live())return;
+        const choices=history.slice(0,20).map(x=>{const l=controls.createEl('label',{text:x.strategy+' '+x.timerange+' '});const i=l.createEl('input',{attr:{type:'checkbox'}});i.checked=false;return [i,x.id];});
+        if(choices.length)choices[0][0].checked=true;
+        const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await readLocal('compare',q);for(const e of p.experiments)plot(e.curve,['return_pct'],(r,k)=>r[k]);table(['Stratégie','Période','Trades','Profit'],p.experiments.map(e=>[e.strategy,e.timerange,e.metrics.total_trades,e.metrics.profit_total]));};
+        button('Comparer',compare);if(choices.length)await compare();
+      });return;
+    }
+    if(tab==='backtest'||tab==='hyperopt'){
+      const strategy=select('Stratégie',strategies),pair=select('Marché',pairs),start=input('Début','2026-11-01','date'),end=input('Fin exclue','2026-11-22','date'),fee=input('Frais %','0.05','number');
+      const epochs=tab==='hyperopt'?input('Époques',50,'number'):null;
+      const workers=tab==='hyperopt'?select('Workers',[['1','1'],['2','2']]):null;
+      const load=async()=>{const j=await readLocal('backtest/status');table(['Studio','Calcul','Type','Erreur'],[[j.enabled?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','État'],(await readLocal('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.status]));};
+      button('Actualiser état',load);
+      button('Lancer la simulation',async()=>{
+        const body={strategy:strategy.value,pairs:[pair.value],timerange:start.value.replaceAll('-','')+'-'+end.value.replaceAll('-',''),fee:Number(fee.value)/100};
+        if(!start.value||!end.value||start.value>=end.value||!fee.value||!Number.isFinite(body.fee)||body.fee<0||body.fee>0.01)throw Error('Paramètres invalides');
+        if(tab==='hyperopt'){const n=Number(epochs.value);if(!Number.isInteger(n)||n<1||n>500)throw Error('Époques : 1 à 500');Object.assign(body,{epochs:n,workers:Number(workers.value),spaces:['roi','stoploss'],loss:'MultiMetricHyperOptLoss',seed:42});}
+        const session=await readLocal('backtest/session');if(!session.enabled||!session.token)throw Error('Studio désactivé');
+        const response=await requestUrl({url:RESEARCH_URL+'api/'+tab,method:'POST',contentType:'application/json',headers:{Origin:RESEARCH_URL.slice(0,-1),'X-Quant-Token':session.token},body:JSON.stringify(body),throw:false});
+        if(response.status!==202)throw Error(response.json?.error||'HTTP '+response.status);
+        await load();
+      });
+      page.createEl('p',{text:'Simulation historique uniquement. Hyperopt natif : ROI et stoploss, 1–2 workers. Les options avancées restent dans le Studio web.'});
+      void run(load);return;
+    }
+    status.setText('Module inconnu');
   }
   renderHome(generation) {
     const page = this.contentEl.createDiv({cls:'quant-native-home'});
@@ -111,7 +214,7 @@ class TradingView extends ItemView {
       const button=actions.createEl('button',{text:label,attr:{type:'button'}});
       button.onclick=()=>{this.tab=id;this.render();};
     }
-    page.createEl('p',{text:'Accueil natif : aucune iframe nécessaire. Les modules avancés utilisent encore leur interface web.',cls:'quant-trading-hint'});
+    page.createEl('p',{text:'Interface native · les outils avancés complets restent accessibles dans le navigateur.',cls:'quant-trading-hint'});
   }
   onClose() {
     this.generation=(this.generation||0)+1;
@@ -149,7 +252,7 @@ class QuantTrading extends Plugin {
     try { if (saved?.endpoint) this.settings.endpoint = normalizeEndpoint(saved.endpoint); } catch {}
     this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
     this.addRibbonIcon('chart-candlestick', 'Ouvrir Trading · FreqUI', () => this.activateView());
-    this.addCommand({ id: 'open-quant-trading', name: 'Ouvrir Trading · FreqUI', callback: () => this.activateView() });
+    this.addCommand({ id: 'open-quant-trading', name: 'Ouvrir Trading · FreqUI', callback: () => this.activateView('trading') });
     this.addCommand({ id: 'open-quant-research', name: 'Ouvrir QuantCore · Recherche', callback: () => this.activateView('research') });
     this.addCommand({ id: 'open-quant-indicators', name: 'Ouvrir QuantCore · Indicateurs', callback: () => this.activateView('indicators') });
     this.addSettingTab(new TradingSettings(this.app, this));
@@ -181,7 +284,7 @@ class QuantTrading extends Plugin {
     }
     await this.app.workspace.revealLeaf(leaf);
     if (this.startupCancelled) return;
-    if ((tab === HOME || sectionUrl(tab)) && leaf.view instanceof TradingView) {
+    if ((tab === HOME || tab === 'trading' || sectionUrl(tab)) && leaf.view instanceof TradingView) {
       leaf.view.tab = tab;
       leaf.view.render();
     }

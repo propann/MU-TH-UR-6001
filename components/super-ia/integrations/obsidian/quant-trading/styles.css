@@ -20,3 +20,5 @@
 .quant-native-metric strong { display:block;margin-top:8px;font-size:1.15em;color:var(--text-normal); }
 .quant-native-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px; }
 .quant-native-actions button { min-height:36px;white-space:normal;height:auto; }
+
+.quant-native-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.quant-native-controls label{display:flex;align-items:center;gap:5px}.quant-native-controls textarea{width:100%;min-height:60px;font-family:monospace}.quant-native-output canvas{width:100%;height:auto;background:#0b1115;margin:8px 0}.quant-native-table{overflow:auto;margin:12px 0}.quant-native-table table{border-collapse:collapse;width:100%;font-size:12px}.quant-native-table td,.quant-native-table th{padding:7px;border-bottom:1px solid var(--background-modifier-border);text-align:left;overflow-wrap:anywhere}.quant-native-controls a{padding:6px 10px;border:1px solid var(--background-modifier-border);border-radius:4px}

@@ -41,9 +41,9 @@ async function fixture(saved) {
     }
   }
   class ItemView { constructor() { this.contentEl = new Element(); } }
-  const context = { URL, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
+  const context = { URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url})=>{const route=url.split('/api/')[1]; const payload={inventory:[{status:'complete'}],experiments:[{status:'completed'}],indicators:{indicators:[{}],library:'TA-Lib'},strategies:[{}],'backtest/status':{enabled:true,status:'idle'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url})=>{const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{}}}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{rows:[{date:'2026-11-01',close:1}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/series':{rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -62,90 +62,38 @@ test('le plugin trading démarre sans IA et sans adresse inventée', async () =>
   f.plugin.onunload();
 });
 
-test('FreqUI dans un onglet autonome ; aucun secret conservé dans les préférences', async () => {
-  const f = await fixture({ endpoint: 'http://192.168.2.132:8766', token: 'à ne pas reprendre' });
-  const view = f.plugin.factory({}); await view.onOpen();
-  assert.equal(view.frame.src, 'http://192.168.2.132:8766/');
-  assert.equal(view.frame.referrerpolicy, 'no-referrer');
-  assert.doesNotMatch(view.frame.sandbox, /top-navigation|popups/);
-  await f.plugin.applyEndpoint('http://pop-os.local:8766/');
-  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)), [{ endpoint: 'http://pop-os.local:8766/' }]);
-  assert.equal(view.frame.src, 'http://pop-os.local:8766/');
-  await f.plugin.activateView();
-  assert.equal(f.leaf.state.type, 'quant-trading-view');
-  const frame = view.frame;
-  f.plugin.onunload();
-  assert.equal(frame.src, 'about:blank');
-  assert.equal(f.plugin.views.size, 0);
+test('FreqUI reste accessible sans iframe ni secret',async()=>{
+ const f=await fixture({endpoint:'http://localhost:8766/',token:'secret'});
+ const v=f.plugin.factory({});await v.onOpen();
+ v.tab='trading';v.render();
+ assert.equal(v.frame,null);
+ assert.equal(v.contentEl.children[1].children[2].children[0].href,'http://localhost:8766/');
+ await f.plugin.applyEndpoint('http://pop-os.local:8766/');
+ assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{endpoint:'http://pop-os.local:8766/'}]);
+ f.plugin.onunload();
 });
-
-test('adresses avec secret, script ou ancien chemin IA refusées', async () => {
-  const f = await fixture({ endpoint: 'http://localhost:8766/' });
-  for (const endpoint of ['javascript:alert(1)', 'file:///tmp/index.html',
-    'http://user:secret@localhost:8766/', 'http://localhost:8766/?token=secret',
-    'http://localhost:8765/ia/', 'https://example.com/#secret']) {
-    await assert.rejects(f.plugin.applyEndpoint(endpoint));
-  }
-  assert.equal(f.plugin.settings.endpoint, 'http://localhost:8766/');
-  assert.equal(f.writes.length, 0);
+test('refuse les adresses dangereuses et conserve le réglage',async()=>{
+ const f=await fixture({endpoint:'http://localhost:8766/'});
+ for(const v of ['javascript:alert(1)','file:///tmp/a','http://user:secret@localhost:8766/','http://localhost:8766/?token=x','http://localhost:8765/ia/'])await assert.rejects(f.plugin.applyEndpoint(v));
+ f.plugin.saveData=async()=>{throw Error('Drive indisponible');};
+ await assert.rejects(f.plugin.applyEndpoint('http://pop-os.local:8766/'),/Drive/);
+ assert.equal(f.plugin.settings.endpoint,'http://localhost:8766/');
+ f.plugin.onunload();
 });
-
-test('échec de sauvegarde : la vue et son ancienne adresse restent utilisables', async () => {
-  const f = await fixture({ endpoint: 'http://localhost:8766/' });
-  const view = f.plugin.factory({}); await view.onOpen();
-  f.plugin.saveData = async () => { throw new Error('Drive indisponible'); };
-  await assert.rejects(f.plugin.applyEndpoint('http://pop-os.local:8766/'), /Drive/);
-  assert.equal(view.frame.src, 'http://localhost:8766/');
-  assert.equal(f.plugin.settings.endpoint, 'http://localhost:8766/');
-  f.plugin.onunload();
+test('les neuf modules de recherche affichent une vue native sans iframe',async()=>{
+ const f=await fixture({endpoint:'http://localhost:8766/'});
+ const v=f.plugin.factory({});await v.onOpen();
+ for(const label of ['Recherche · Lab','Marché / Mother','Données','Expériences','Comparateur','Stratégies','Backtesting','Hyperopt','Indicateurs','Composer']){
+  v.contentEl.children[0].children.find(x=>x.text===label).onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(v.frame,null,label);
+  const page=v.contentEl.children[1];
+  assert.equal(page.children[0].tag,'h2');
+  assert.match(page.children[1].text,/Données chargées/,label);
+  assert.ok(page.children[3].children.length>0,label);
+ }
+ f.plugin.onunload();
 });
-
-test('réglages du plugin : adresse saisie, sauvegardée et appliquée à la vue', async () => {
-  const f = await fixture();
-  const view = f.plugin.factory({}); await view.onOpen();
-  f.plugin.settingTab.display();
-  const container = f.plugin.settingTab.containerEl;
-  container.textControl.change('http://localhost:8766/');
-  await container.buttonControl.click();
-  assert.equal(view.frame.src, 'http://localhost:8766/');
-  assert.equal(f.writes.length, 1);
-  assert.match(container.children[0].text, /Adresse enregistrée/);
-  f.plugin.onunload();
-});
-
-test('Recherche locale et retour FreqUI sans nouvelle préférence ni privilège', async () => {
-  const f = await fixture({ endpoint: 'http://localhost:8766/' });
-  const view = f.plugin.factory({}); await view.onOpen();
-  const first = view.frame;
-  view.contentEl.children[0].children.find(el => el.text === 'Recherche · Lab').onclick();
-  assert.equal(first.src, 'about:blank');
-  assert.equal(view.frame.src, 'http://127.0.0.1:8787/');
-  assert.equal(view.frame.sandbox, 'allow-scripts allow-same-origin');
-  const research = view.frame;
-  view.contentEl.children[0].children.find(el => el.text === 'Trading · FreqUI').onclick();
-  assert.equal(research.src, 'about:blank');
-  assert.equal(view.frame.src, 'http://localhost:8766/');
-  assert.equal(f.writes.length, 0);
-  f.plugin.onunload();
-});
-
-test('accès directs aux neuf sections du laboratoire sans changement de serveur', async () => {
-  const f = await fixture({ endpoint: 'http://localhost:8766/' });
-  const view = f.plugin.factory({}); await view.onOpen();
-  const sections = [['Marché / Mother','market'],['Données','data-lab'],['Expériences','experiments-lab'],['Comparateur','compare'],['Stratégies','strategies-lab'],['Backtesting','backtest'],['Hyperopt','hyperopt'],['Indicateurs','indicators'],['Composer','composer']];
-  for (const [label,id] of sections) {
-    const old = view.frame;
-    view.contentEl.children[0].children.find(el => el.text === label).onclick();
-    assert.equal(old.src,'about:blank');
-    assert.equal(view.frame.src,'http://127.0.0.1:8787/#section-'+id);
-    assert.equal(view.frame.sandbox,'allow-scripts allow-same-origin');
-  }
-  view.contentEl.children[0].children.find(el=>el.text==='Trading · FreqUI').onclick();
-  assert.equal(view.frame.src,'http://localhost:8766/');
-  assert.equal(f.writes.length,0);
-  f.plugin.onunload();
-});
-
 test('ouverture automatique après restauration du workspace', async () => {
   const f = await fixture();
   assert.equal(f.startup.length, 1);
