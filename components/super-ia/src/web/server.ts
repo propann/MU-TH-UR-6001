@@ -856,6 +856,20 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      if (url.pathname === "/api/ai/nodes" && request.method === "GET") {
+        const nodes=await Promise.all(([11434,11435] as const).map(async port=>{
+          const name=port===11434?"Pop!_OS":"Windows";
+          try{
+            const query=async(path:string)=>{const res=await fetch("http://127.0.0.1:"+port+path,{redirect:"error",signal:AbortSignal.timeout(2500)});if(!res.ok)throw Error("HTTP "+res.status);return res.json();};
+            const [inventory,runtime]=await Promise.all([query("/api/tags"),query("/api/ps")]);
+            const models=(Array.isArray(inventory.models)?inventory.models:[]).filter((m:any)=>typeof m.name==="string"&&isLocalChatModelName(m.name)&&!m.remote_host&&!m.remote_model).slice(0,32).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:targets.length?targets.some(t=>t.port===port&&t.model===m.name&&t.digest===m.digest):port===11434}));
+            const loaded=(Array.isArray(runtime.models)?runtime.models:[]).filter((m:any)=>models.some((n:any)=>n.name===m.name)).slice(0,16).map((m:any)=>({name:m.name,vram:Number(m.size_vram)||0,context:Number(m.context_length)||null}));
+            return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded};
+          }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[]};}
+        }));
+        sendJson(response,200,{nodes,automatic:true,router:chatPool?"catalogue":"local",rag:process.env.MOTHER_RAG_LEXICAL_ONLY==="0"?"hybride":"lexical",ragBudgetMs:5000,quantTools:quantEnabled()?quantTools.length:0});return;
+      }
+
       if (url.pathname === "/api/chat/models" && request.method === "GET" && ![null, "ollama"].includes(url.searchParams.get("provider"))) {
         sendJson(response, 403, { models: [], error: "Politique IA locale : fournisseur distant interdit." });
         return;
@@ -863,7 +877,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/chat/models" && request.method === "GET") {
         try {
-          if(chatPool){sendJson(response,200,{models:chatPool.models()});return;}
+          if(chatPool){sendJson(response,200,{models:chatPool.models(),automatic:true});return;}
           const payload = await jsonRequest("http://127.0.0.1:11434/api/tags", { method: "GET",redirect:"error" });
           const models = Array.isArray(payload.models)
             ? [...new Map(payload.models
@@ -871,7 +885,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               .filter((item: { name: string }) => isLocalChatModelName(item.name) && item.name.replace(/:latest$/, "") !== (process.env.SUPERIA_EMBED_MODEL || "embeddinggemma").replace(/:latest$/, ""))
               .map((item: { name: string }) => [item.name, item])).values()]
             : [];
-          sendJson(response, 200, { models });
+          sendJson(response, 200, { models, automatic:true });
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           sendJson(response, 503, { models: [], error: `Impossible de lire les modèles Ollama (127.0.0.1:11434) : ${detail}` });
@@ -902,6 +916,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const musical=composing||musicChat;
         if(musical && (parsed.conversationId || parsed.vaultContext || parsed.memoryContext!==false)){sendJson(response,400,{error:"Composition : contexte isolé obligatoire."});return;}
         const stream = url.searchParams.get("stream") === "1";
+        if(musical&&parsed.model==="auto"){sendJson(response,400,{error:"Choisir un modèle musical explicite."});return;}
         const automatic=parsed.model==="auto"&&!musical;
         let model = automatic?"qwen3:8b":String(parsed.model || "qwen3:8b").slice(0,180);
         if (!isLocalChatModelName(model)) { sendJson(response,403,{error:"Modèle non autorisé par la politique IA locale."}); return; }
@@ -942,7 +957,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const nodeMs=Date.now()-startedAt;
         const saveConversation = async (answer: string, paths: string[]) => {
           if (!conversationId) return null;
-          const saved = (await knowledge()).appendConversationTurn(conversationId,conversationRevision,questionText,answer,model,paths);
+          const saved = (await knowledge()).appendConversationTurn(conversationId,conversationRevision,questionText,answer,automatic?"auto":model,paths);
           return { id:saved.id,revision:saved.revision };
         };
         if (provider === "ollama" && stream) {

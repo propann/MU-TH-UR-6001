@@ -71,10 +71,11 @@ class BackendConnection {
       try {
         const data=await this.plugin.api('api/chat/models',undefined,{timeoutMs:8000,request:request=>{this.request=request;}});
         if(this.disposed || revision!==this.revision)return false;
-        const models=permittedChatModels(data.models);
+        const models=permittedChatModels(data.models).filter(m=>m.name!=="auto");
+        if(models.length&&data.automatic===true)models.unshift({name:"auto"});
         if(!models.length)throw new Error('Aucun modèle de conversation autorisé disponible.');
         const previous=this.plugin.settings.model;
-        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>/abliterat/i.test(model.name))?.name || models.find(model=>model.name==='qwen3:8b')?.name || models[0].name;
+        const chosen=models.find(model=>model.name===previous)?.name || models.find(model=>model.name==='qwen3:8b')?.name || models.find(model=>/abliterat/i.test(model.name))?.name || models[0].name;
         this.models=models;this.notice=previous && previous!==chosen?'Modèle précédent indisponible · '+chosen+' sélectionné.':'';
         if(chosen!==previous){this.plugin.settings.model=chosen;try{await this.plugin.savePreferences();}catch{this.notice+=' Le modèle sélectionné ne sera pas mémorisé.';}}
         if(this.disposed || revision!==this.revision)return false;
@@ -341,6 +342,37 @@ class PreferencesModal extends Modal {
   onClose(){this.opened=false;this.view.settingsToggle?.focus?.();}
 }
 
+class AILabModal extends Modal {
+  constructor(plugin){super(plugin.app);this.plugin=plugin;this.generation=0;}
+  onOpen(){
+    this.contentEl.empty();this.contentEl.createEl('h2',{text:'MOTHER // AI LAB'});
+    this.contentEl.createEl('p',{text:'État réel des nœuds Ollama · lecture seule'});
+    this.contentEl.createEl('button',{text:'Actualiser',type:'button'}).onclick=()=>void this.refresh();
+    this.body=this.contentEl.createDiv();void this.refresh();
+  }
+  async refresh(){
+    const generation=++this.generation;this.body.empty();this.body.createEl('p',{text:'Inventaire en cours…'});
+    try{
+      const data=await this.plugin.api('api/ai/nodes',undefined,{timeoutMs:8000});
+      if(generation!==this.generation)return;
+      this.body.empty();
+      this.body.createEl('p',{text:'Routeur : '+data.router+' · RAG : '+data.rag+' · budget '+data.ragBudgetMs+' ms · outils QuantCore : '+data.quantTools});
+      for(const node of (Array.isArray(data.nodes)?data.nodes:[]).slice(0,2)){
+        this.body.createEl('h3',{text:node.name+' · '+(node.online?'EN LIGNE':'HORS LIGNE')});
+        this.body.createEl('p',{text:node.configured?'Nœud configuré':'Nœud non configuré'});
+        const table=this.body.createEl('table'),head=table.createEl('thead').createEl('tr');
+        for(const label of ['Modèle','Disque','VRAM chargée','Autorisé'])head.createEl('th',{text:label});
+        const tbody=table.createEl('tbody');
+        for(const model of (node.models||[]).slice(0,32)){
+          const row=tbody.createEl('tr'),loaded=(node.loaded||[]).find(m=>m.name===model.name);
+          for(const value of [model.name,(model.size/2**30).toFixed(2)+' Gio',loaded?(loaded.vram/2**30).toFixed(2)+' Gio':'Non chargé',model.authorized?'Oui':'Non'])row.createEl('td',{text:value});
+        }
+      }
+    }catch(error){if(generation===this.generation){this.body.empty();this.body.createEl('p',{text:'AI Lab indisponible : '+error.message});}}
+  }
+  onClose(){this.generation++;this.contentEl.empty();}
+}
+
 class SuperIAView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.messages = []; this.sources = []; this.busy = false; this.closed = false; this.generation = 0; this.pendingHistoryId='';this.conversationId=''; this.conversationRevision=0; this.historyAvailable=true; }
   getViewType() { return VIEW_TYPE; }
@@ -362,6 +394,7 @@ class SuperIAView extends ItemView {
     this.historyButton=actions.createEl('button',{text:'Historique',type:'button'});
     this.historyButton.onclick=()=>new HistoryModal(this).open();
     actions.createEl('button',{text:'Trading',type:'button'}).onclick=()=>void this.plugin.activateTrading();
+    actions.createEl('button',{text:'AI Lab',type:'button'}).onclick=()=>new AILabModal(this.plugin).open();
     this.clearButton = actions.createEl('button', { text: 'Nouveau', type: 'button' });
     this.preferences=new PreferencesModal(this);
     this.settingsToggle.onclick=()=>this.preferences.open();
@@ -471,7 +504,7 @@ class SuperIAView extends ItemView {
     this.refreshModelsButton.setText(this.connected?'Actualiser les modèles':'Réessayer maintenant');
     if(this.connected){
       const previous=this.plugin.settings.model;
-      this.model.empty();for(const model of connection.models)this.model.createEl('option',{value:model.name,text:model.name});
+      this.model.empty();for(const model of connection.models)this.model.createEl('option',{value:model.name,text:model.name==='auto'?'Mother · Automatique':model.name});
       if(Array.from(this.model.options).some(model=>model.value===previous))this.model.value=previous;
       this.updateModelSummary();this.signal.setText('● CONNECTÉ');
       this.status.setText(connection.notice || 'Prêt · '+connection.models.length+' modèles disponibles');
@@ -1487,6 +1520,7 @@ class SuperIABridge extends Plugin {
     this.addCommand({id:'open-quantcore',name:'Ouvrir QuantCore Trading',callback:()=>this.activateTrading()});
     this.addCommand({id:'open-sonic-lab',name:'Ouvrir Sonic Lab',callback:()=>this.activateSonic()});
     this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
+    this.addCommand({id:'open-ai-lab',name:'Ouvrir Mother AI Lab',callback:()=>new AILabModal(this).open()});
     this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
     this.addSettingTab(new SuperIASettingTab(this.app, this));
   }
