@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {exceptionRecipe,exceptionCandidates} from '../scripts/exception-candidates.mjs';import {validateGeneratedCode} from '../src/compat.js';
+test('trois exceptions isolées et validées statiquement',()=>{for(const c of exceptionCandidates){assert.notEqual(c.before,c.after);assert.equal(exceptionRecipe({id:c.id,code:c.before}).code,c.after);validateGeneratedCode(c.after);assert.throws(()=>exceptionRecipe({id:c.id,code:'changed'}));}assert.equal(exceptionRecipe({id:'other',code:'x'}).code,'x');});
