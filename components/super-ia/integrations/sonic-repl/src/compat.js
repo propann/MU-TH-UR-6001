@@ -83,7 +83,7 @@ export function validateGeneratedCode(source){
   const [min,max]=modulationRanges[method];
   const wave=ts[i++]?.text;if(!['sine','cosine'].includes(wave))throw Error('Mother : oscillateur non autorisé');
   take('.');take('range');take('(');const lo=numeric(min,max);take(',');const hi=numeric(min,max);if(lo>hi)throw Error('Mother : plage inversée');take(')');
-  take('.');const rate=ts[i++]?.text;if(!['slow','fast'].includes(rate))throw Error('Mother : vitesse LFO requise');take('(');numeric(.125,32);take(')');
+  if(ts[i]?.text==='.') {take('.');const rate=ts[i++]?.text;if(!['slow','fast'].includes(rate))throw Error('Mother : vitesse LFO invalide');take('(');numeric(.125,32);take(')');}
  }
  function pattern(depth=0){
   if(depth>24)throw Error('Mother : profondeur excessive');
@@ -115,14 +115,14 @@ export function validateGeneratedCode(source){
    take('(');
    if(conditional.has(method)){
     if(method==='off'){
-     const numerator=numeric(.001,1);let offset=numerator;
-     if(ts[i]?.text==='/'){i++;const den=numeric(1,64);if(!Number.isInteger(den))throw Error('Mother : division invalide');offset/=den;}
+     const numerator=numeric(.001,64);let offset=numerator;
+     if(ts[i]?.text==='/'){i++;const den=numeric(1,64);if(!Number.isInteger(den)||!Number.isInteger(numerator))throw Error('Mother : division invalide');offset/=den;}
      if(offset<1/64||offset>1)throw Error('Mother : décalage hors limites');take(',');
     }else if(method==='every'||method==='lastOf'){const period=numeric(2,32);if(!Number.isInteger(period))throw Error('Mother : cycle entier requis');take(',');}
     callback(depth+1);
    }else if(inCallback&&['gain','lpf','fast','slow'].includes(method)){
     const range={gain:[0,1.5],lpf:[50,12000],fast:[.125,4],slow:[.125,4]}[method];numeric(...range);
-   }else {if(method==='struct'){const t=ts[i];if(t?.type!=='string'||!/^['"]/.test(t.text)||t.text.length>256||!/^[x~0-9. ?*!,<>()[\]{}\s%/]+$/.test(t.text.slice(1,-1)))throw Error('Mother : structure rythmique littérale requise');literal();}else if(method==='add'){let sign=1;if(ts[i]?.text==='-'){i++;sign=-1;}const value=numeric(0,24)*sign;if(!Number.isFinite(value))throw Error('Mother : transposition invalide');}else if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(Object.hasOwn(synthesisRanges,method))numeric(...synthesisRanges[method]);else if(!['rev','voicing'].includes(method))literal();}
+   }else {if(method==='struct'){const t=ts[i];if(t?.type!=='string'||!/^['"]/.test(t.text)||t.text.length>256||!/^[x~0-9. ?*!,<>()[\]{}\s%/]+$/.test(t.text.slice(1,-1)))throw Error('Mother : structure rythmique littérale requise');literal();}else if(method==='add'){let sign=1;if(ts[i]?.text==='-'){i++;sign=-1;}const value=numeric(0,24)*sign;if(!Number.isFinite(value))throw Error('Mother : transposition invalide');}else if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(method==='pan'&&ts[i]?.text==='rand'){i++;}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(Object.hasOwn(synthesisRanges,method))numeric(...synthesisRanges[method]);else if(!['rev','voicing'].includes(method))literal();}
    take(')');
   }
  }
