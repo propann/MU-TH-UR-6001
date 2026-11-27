@@ -24,3 +24,6 @@ Format projet : frontmatter title/category/bpm/key/song_id/partition_count/forma
 8. En cas d'écart : stopper, restaurer depuis sauvegarde, ne pas écraser une édition concurrente.
 
 Ce document est un alignement documentaire et un plan de migration, non une preuve de synchronisation complète. Aucun original Drive modifié.
+
+## Inventaire local reproductible (R1)
+Depuis components/super-ia : `node scripts/audit-sonic-vault.mjs "$VAULT" > /tmp/sonic-vault-audit.json`. Lecture seule : notes, compatibilité syntaxique moteur, cohérence du projet compilé, doublons de contenu et de nom, pointeurs gdoc, SHA-256 des quatre artefacts. Aucun code exécuté, aucun fichier du coffre modifié. Le rapport contient les noms de compositions : ne pas le publier dans Git sans revue. Les Docs natifs non synchronisés localement nécessitent l'inventaire Drive séparé. Les résultats ne valent pas validation sonore.
