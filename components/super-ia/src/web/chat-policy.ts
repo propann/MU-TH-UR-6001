@@ -35,7 +35,7 @@ export function selectToolNames(question:string,names:readonly string[],quick:bo
  if(/\b(?:quelle heure|quelle date|date actuelle|heure actuelle)\b/.test(q))add(/^get_datetime$/);
  // Brouillons uniquement, avec destination explicite. Le write_file générique
  // reste hors chat Mother : l'écriture du workspace appartient aux missions.
- if(/^(?:enregistre|sauvegarde|cree|ajoute|redige)\b.*\b(?:inbox|coffre obsidian|dans obsidian)\b/.test(q)&&!/\b(?:ne pas|sans enregistrer|sans sauvegarder|exemple)\b/.test(q)){
+ if(/^(?:(?:memorise|retiens)\b[^.!?\n]*?\bet\s+)?(?:enregistre|sauvegarde|cree|ajoute|redige)\b.*\b(?:inbox|coffre obsidian|dans obsidian)\b/.test(q)&&!/\b(?:ne pas|sans enregistrer|sans sauvegarder|exemple)\b/.test(q)){
   add(/^inbox_save$/);
   if(/\b(?:strudel|composition|musique)\b/.test(q))add(/^music_draft$/);
  }
