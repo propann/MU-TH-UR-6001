@@ -3,7 +3,7 @@ const { ItemView, Plugin, PluginSettingTab, Setting, requestUrl } = require('obs
 const VIEW_TYPE = 'quant-trading-view';
 const RESEARCH_URL = 'http://127.0.0.1:8787/';
 const HOME = 'home';
-const READ_ROUTES = ['inventory','experiments','indicators','strategies','strategy/detail','backtest/status','series','indicator-audit','market','indicator-series','composer/catalog','composer/series','compare','hyperopt/history','backtest/session'];
+const READ_ROUTES = ['inventory','experiments','indicators','strategies','strategy/detail','backtest/status','series','indicator-audit','market','indicator-series','composer/catalog','composer/series','compare','hyperopt/history','hyperopt/result','backtest/session'];
 function researchBase(endpoint) {
   if (!endpoint) return RESEARCH_URL;
   const url = new URL(endpoint);
@@ -107,6 +107,7 @@ class TradingView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.tab = HOME; }
   async onOpen() { this.plugin.views.add(this); this.render(); }
   render() {
+    clearTimeout(this.jobPoll);
     const generation = this.generation = (this.generation || 0)+1;
     if (this.frame) this.frame.src = 'about:blank';
     this.frame = null;
@@ -424,8 +425,45 @@ class TradingView extends ItemView {
       const seed=tab==='hyperopt'?input('Graine',42,'number'):null;
       const spaces=tab==='hyperopt'?['buy','sell','roi','stoploss','trailing'].map(k=>{const l=controls.createEl('label',{text:k+' '});const c=l.createEl('input',{attr:{type:'checkbox'}});c.checked=['roi','stoploss'].includes(k);return [k,c];}):[];
       let allowed=false;
-      const load=async()=>{const j=await read('backtest/status');allowed=!!j.enabled&&(local||j.lan_submit===true);if(live())launch.disabled=!allowed||['queued','running'].includes(j.status);table(['Studio','Calcul','Type','Erreur'],[[allowed?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','Workers','Loss','État','Rapport'],(await read('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.workers,x.loss,x.status,x.report]));};
+      const resultSelect=select('Rapport',[['','Sélection automatique']]);
+      let resultId='';
+      resultSelect.onchange=()=>{resultId=resultSelect.value;};
+      const showResult=async(id)=>{
+        if(tab==='hyperopt'){
+          const r=await read('hyperopt/result',query({id}));if(!live())return;
+          output.createEl('h3',{text:'Hyperopt · '+r.strategy+' · '+r.epochs_observed+'/'+r.epochs_requested+' époques enregistrées'});
+          plot(r.rows,['loss'],(row,k)=>row[k]);
+          if(r.best){table(['Meilleure époque','Loss','Trades','Profit %','Drawdown'],[[r.best.epoch,r.best.loss,r.best.total_trades,Number.isFinite(r.best.profit_total)?100*r.best.profit_total:null,r.best.max_drawdown_account]]);table(['Paramètre','Valeur'],Object.entries(r.best.parameters));}
+          for(const note of r.limitations||[])output.createEl('small',{text:note});
+        }else{
+          const q=new URLSearchParams({id}),r=await read('compare',q);if(!live())return;
+          const e=r.experiments[0];output.createEl('h3',{text:e.strategy+' · '+e.timerange});
+          plot(e.curve,['return_pct'],(row,k)=>row[k]);
+          table(['Métrique','Valeur'],Object.entries(e.metrics).map(([k,v])=>[k,typeof v==='object'?JSON.stringify(v):v]));
+          table(['Paire','Trades','Profit USDC'],e.per_pair.map(x=>[x.pair,x.trades,x.profit_abs]));
+          for(const note of r.limitations||[])output.createEl('small',{text:note});
+        }
+      };
+      const load=async()=>{
+        clearTimeout(this.jobPoll);
+        const j=await read('backtest/status');if(!live())return;
+        allowed=!!j.enabled&&(local||j.lan_submit===true);
+        const active=['queued','running'].includes(j.status);
+        launch.disabled=!allowed||active;
+        table(['Studio','Calcul','Type','Phase','Durée (s)','Erreur'],[[allowed?'Activé':'Lecture seule',j.status,j.kind,j.phase,j.elapsed_seconds,j.error]]);
+        if(active){output.createEl('p',{text:'Calcul en cours · progression exacte non fournie par le moteur.'});this.jobPoll=setTimeout(()=>{if(live())void run(load);},5000);return;}
+        const history=await read(tab==='hyperopt'?'hyperopt/history':'experiments');if(!live())return;
+        if(tab==='hyperopt')table(['Date','Stratégie','Époques','Workers','Loss','État','Rapport'],history.map(x=>[x.created_at,x.strategy,x.epochs,x.workers,x.loss,x.status,x.report]));
+        else table(['ID','Stratégie','Période','État','Trades','Profit %'],history.map(x=>[x.id?.slice(0,8),x.strategy,x.timerange,x.status,x.metrics?.total_trades,Number.isFinite(x.metrics?.profit_total)?100*x.metrics.profit_total:null]));
+        const complete=history.filter(x=>x.status==='completed'&&typeof x.id==='string'&&/^[a-f0-9]{32}$/.test(x.id));
+        resultSelect.empty();resultSelect.createEl('option',{text:'Choisir un rapport',attr:{value:''}});
+        for(const x of complete)resultSelect.createEl('option',{text:x.strategy+' · '+x.timerange+' · '+x.id.slice(0,8),attr:{value:x.id}});
+        if(!complete.some(x=>x.id===resultId))resultId=complete.find(x=>x.id===j.experiment_id&&j.kind===tab)?.id||complete[0]?.id||'';
+        resultSelect.value=resultId;
+        if(resultId)await showResult(resultId);
+      };
       button('Actualiser état',load);
+      button('Afficher le rapport',async()=>{if(!resultId)throw Error('Choisir un rapport');await showResult(resultId);});
       const launch=button('Lancer la simulation',async()=>{
         if(!allowed)throw Error('Lancement non activé sur le serveur');
         if(!local&&secret.value.length<32)throw Error('Clé de calcul requise');
@@ -437,7 +475,7 @@ class TradingView extends ItemView {
         else headers={'X-Quant-Key':secret.value};
         if(!live())return;
         launch.disabled=true;
-        const response=await requestUrl({url:base+'api/'+tab,method:'POST',contentType:'application/json',headers,body:JSON.stringify(body),throw:false});
+        let response;try{response=await requestUrl({url:base+'api/'+tab,method:'POST',contentType:'application/json',headers,body:JSON.stringify(body),throw:false});}catch(e){if(live())launch.disabled=!allowed;throw e;}
         if(response.status!==202){if(live())launch.disabled=!allowed;throw Error(response.json?.error||'HTTP '+response.status);}
         await load();
       });
@@ -487,6 +525,7 @@ class TradingView extends ItemView {
     
   }
   onClose() {
+    clearTimeout(this.jobPoll);
     this.generation=(this.generation||0)+1;
     if (this.frame) this.frame.src = 'about:blank';
     this.frame = null;

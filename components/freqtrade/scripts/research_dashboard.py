@@ -128,6 +128,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(params, dict):
                     raise ValueError("Invalid parameters")
                 data = indicators.evaluate(pair, q.get("name", ["RSI"])[0], params)
+            elif route.path == "/api/hyperopt/result":
+                ids = q.get("id", [])
+                if len(ids) != 1:
+                    raise ValueError("Select exactly one Hyperopt result")
+                data = hyperopt.result_summary(ids[0])
             elif self.path == "/api/hyperopt/history":
                 data = hyperopt.history()
             elif route.path == "/api/compare":

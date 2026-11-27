@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import uuid
+import math
 from datetime import datetime, timezone
 import hyperliquid_research as lab
 import research_jobs as jobs
@@ -75,3 +76,46 @@ def history():
             except (OSError,ValueError):
                 continue
     return sorted(result,key=lambda x:x.get("created_at",""),reverse=True)[:100]
+
+
+def result_summary(run_id):
+    """Read verified JSON-lines result, never deserialize executable objects."""
+    import re
+    from pathlib import Path
+    if not isinstance(run_id,str) or not re.fullmatch(r"[a-f0-9]{32}",run_id):
+        raise ValueError("Invalid Hyperopt ID")
+    record = next((r for r in history() if r.get("id")==run_id), None)
+    if not record or record.get("status")!="completed":
+        raise ValueError("Completed Hyperopt unavailable")
+    name=record.get("report")
+    if not isinstance(name,str) or Path(name).name!=name or not name.endswith(".fthypt"):
+        raise ValueError("Invalid report")
+    parent=lab.DATA / "hyperopt_studio" / run_id / "hyperopt_results"
+    path=parent / name
+    if path.is_symlink() or not path.is_file() or path.resolve().parent!=parent.resolve() or path.stat().st_size>64_000_000:
+        raise ValueError("Report unavailable")
+    if lab.common.sha256(path)!=record.get("report_sha256"):
+        raise ValueError("Report integrity mismatch")
+    def number(x):
+        return x if type(x) in (int,float) and math.isfinite(x) else None
+    rows=[];best=None
+    with path.open("rb") as handle:
+        while True:
+            line=handle.readline(1_000_001)
+            if not line: break
+            if len(line)>1_000_000 or len(rows)>=500: raise ValueError("Result limit exceeded")
+            if not line.strip(): continue
+            item=json.loads(line)
+            metrics=item.get("results_metrics") or {}
+            epoch=item.get("current_epoch")
+            loss=number(item.get("loss"))
+            if type(epoch) is not int or not 1<=epoch<=500: raise ValueError("Invalid epoch")
+            row={"epoch":epoch,"loss":loss,"profit_total":number(metrics.get("profit_total")),"total_trades":number(metrics.get("total_trades")),"max_drawdown_account":number(metrics.get("max_drawdown_account")),"profit_factor":number(metrics.get("profit_factor"))}
+            rows.append(row)
+            if loss is not None and (best is None or loss<best["loss"]):
+                params=item.get("params_dict") or {}
+                # Reject nonfinite or exotic values; no parameter export.
+                params={k:v for k,v in params.items() if isinstance(k,str) and len(k)<=100 and (type(v) in (str,bool) or number(v) is not None)}
+                best={**row,"parameters":params}
+    if not rows: raise ValueError("Empty Hyperopt report")
+    return {"id":run_id,"strategy":record["strategy"],"timerange":record["timerange"],"epochs_requested":record["epochs"],"epochs_observed":len(rows),"best":best,"rows":rows,"report_sha256":record["report_sha256"],"limitations":["Minimum de la fonction de perte dans ce rapport, pas une validation hors échantillon.","Aucun paramètre appliqué à une stratégie."]}

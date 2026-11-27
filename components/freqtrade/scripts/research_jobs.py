@@ -3,18 +3,23 @@ import os
 import threading
 import math
 import secrets
+import time
 from datetime import datetime, timezone, timedelta
 import hyperliquid_research as lab
 
 TOKEN = secrets.token_hex(32)
 _guard = threading.Lock()
 _state = {"status": "idle"}
+_clock = {}
 def enabled():
     return os.environ.get("QUANT_BACKTEST_STUDIO") == "1"
 
 def status():
     with _guard:
-        return dict(_state)
+        result = dict(_state)
+        if 'started' in _clock and result['status'] in ('queued','running','completed','failed'):
+            result['elapsed_seconds'] = round(_clock.get('finished', time.monotonic()) - _clock['started'], 1)
+        return result
 
 def validate(body):
     if not isinstance(body, dict) or set(body) != {"strategy", "timerange", "fee", "pairs"}:
@@ -50,7 +55,11 @@ def submit(item, runner, kind):
         if _state["status"] in ("queued","running"):
             raise BlockingIOError("Job active")
         _state.clear()
-        _state.update(status="queued", kind=kind, strategy=item["strategy"], timerange=item["timerange"])
+        _clock.clear()
+        _clock["started"] = time.monotonic()
+        _state.update(status="queued", phase="coverage", job_id=secrets.token_hex(16), kind=kind, strategy=item["strategy"], timerange=item["timerange"], pairs=list(item.get("pairs", [])), submitted_at=datetime.now(timezone.utc).isoformat())
+        if kind == "hyperopt":
+            _state.update(epochs_requested=item["epochs"], workers=item["workers"])
     def work():
         try:
             lab.common.RESEARCH_DIR = lab.DATA
@@ -58,17 +67,20 @@ def submit(item, runner, kind):
             with lab.common.research_lock():
                 coverage(item)
                 with _guard:
-                    _state["status"] = "running"
+                    _state.update(status="running", phase="simulation", started_at=datetime.now(timezone.utc).isoformat())
                 result = runner(item)
             with _guard:
-                _state.update(status="completed", experiment_id=result["id"])
+                _clock["finished"] = time.monotonic()
+                _state.update(status="completed", phase="finished", experiment_id=result["id"], finished_at=datetime.now(timezone.utc).isoformat())
         except Exception as exc:
             with _guard:
-                _state.update(status="failed", error=str(exc) if isinstance(exc, (ValueError,lab.common.ResearchError)) else type(exc).__name__)
+                _clock["finished"] = time.monotonic()
+                _state.update(status="failed", phase="finished", finished_at=datetime.now(timezone.utc).isoformat(), error=str(exc) if isinstance(exc, (ValueError,lab.common.ResearchError)) else type(exc).__name__)
     try:
         threading.Thread(target=work, daemon=True).start()
     except Exception:
         with _guard:
-            _state.update(status="failed", error="Worker unavailable")
+            _clock["finished"] = time.monotonic()
+            _state.update(status="failed", phase="finished", error="Worker unavailable")
         raise
     return status()
