@@ -129,10 +129,10 @@ test('Recherche locale et retour FreqUI sans nouvelle préférence ni privilège
   f.plugin.onunload();
 });
 
-test('accès directs aux huit sections du laboratoire sans changement de serveur', async () => {
+test('accès directs aux neuf sections du laboratoire sans changement de serveur', async () => {
   const f = await fixture({ endpoint: 'http://localhost:8766/' });
   const view = f.plugin.factory({}); await view.onOpen();
-  const sections = [['Marché / Mother','market'],['Données','data-lab'],['Expériences','experiments-lab'],['Comparateur','compare'],['Stratégies','strategies-lab'],['Backtesting','backtest'],['Hyperopt','hyperopt'],['Indicateurs','indicators']];
+  const sections = [['Marché / Mother','market'],['Données','data-lab'],['Expériences','experiments-lab'],['Comparateur','compare'],['Stratégies','strategies-lab'],['Backtesting','backtest'],['Hyperopt','hyperopt'],['Indicateurs','indicators'],['Composer','composer']];
   for (const [label,id] of sections) {
     const old = view.frame;
     view.contentEl.children[0].children.find(el => el.text === label).onclick();
