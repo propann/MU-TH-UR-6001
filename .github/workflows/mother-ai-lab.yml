@@ -1,0 +1,38 @@
+name: Mother AI Lab
+on:
+  push:
+    paths:
+      - 'components/super-ia/**'
+      - '.github/workflows/mother-ai-lab.yml'
+  pull_request:
+    paths:
+      - 'components/super-ia/**'
+      - '.github/workflows/mother-ai-lab.yml'
+permissions:
+  contents: read
+jobs:
+  ai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: components/super-ia
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Mother, routage, mémoire et métriques
+        run: node --test tests/mother-*.test.mjs tests/chat-*.test.mjs tests/local-compute-router.test.mjs tests/local-ollama.test.mjs tests/ollama-stream.test.mjs tests/knowledge-*.test.mjs tests/obsidian-bridge.test.mjs
+      - name: Suite complète du socle
+        if: always()
+        run: node --test tests/*.test.mjs
+      - name: Syntaxe maintenance
+        if: always()
+        run: bash -n scripts/muthur-maintenance.sh

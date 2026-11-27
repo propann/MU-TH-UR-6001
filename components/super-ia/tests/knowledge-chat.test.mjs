@@ -83,7 +83,7 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
       ];
       return Response.json({ message: phase++ === 0 ? { role: 'assistant', content: '', tool_calls: calls.map(fn => ({ function: fn })) } : { content: 'Brouillon créé : Inbox/reprise.md. Source : Serveur.md' } });
     };
-    const result = await call('/api/chat?stream=1', { model: 'qwen3:8b', vaultContext: true, conversationId:thread.id,conversationRevision:0,messages: [{ role: 'user', content: 'serveur sauvegarde' }] });
+    const result = await call('/api/chat?stream=1', { model: 'qwen3:8b', vaultContext: true, conversationId:thread.id,conversationRevision:0,messages: [{ role: 'user', content: 'Mémorise cette tâche et enregistre dans Inbox une note serveur sauvegarde' }] });
     assert.equal(result.status, 200);
     const instructions=upstreamBodies[0].messages.filter(message=>message.role==='system').map(message=>message.content).join('\n');
     assert.match(instructions,/SuperIA Bridge/);assert.match(instructions,/ne dépend pas de Copilot/);
@@ -111,7 +111,7 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
     // Le bouton désactivé doit aussi retirer les outils et l’injection côté serveur.
     upstreamBodies = [];
     await call('/api/chat', { model: 'qwen3:8b', vaultContext: false, memoryContext: false, messages: [{ role: 'user', content: 'serveur' }] });
-    assert.ok(upstreamBodies[0].tools.every(t => !['memory_propose','memory_search','vault_search','mother_vault_context','inbox_save'].includes(t.function.name)));
+    assert.ok((upstreamBodies[0].tools??[]).every(t => !['memory_propose','memory_search','vault_search','mother_vault_context','inbox_save'].includes(t.function.name)));
     assert.doesNotMatch(JSON.stringify(upstreamBodies[0].messages), /Le serveur doit être testé|sauvegarde quotidienne/);
     // Deux appareils : ni double réponse ni suppression pendant une génération.
     const active=(await call('/api/conversations',{model:'qwen3:8b'})).json();
@@ -172,7 +172,7 @@ test('chat : mémoire et Obsidian locaux, validation, sources, Inbox et exclusio
       assert.match(body.messages.at(-1).content,/Aucun outil/);
       return Response.json({message:{content:'Réponse finale après les outils.'}});
     };
-    const bounded=await call('/api/chat',{model:'qwen3:8b',think:false,memoryContext:false,vaultContext:false,messages:[{role:'user',content:'Test de la limite des outils'}]});
+    const bounded=await call('/api/chat',{model:'qwen3:8b',think:false,memoryContext:false,vaultContext:false,messages:[{role:'user',content:'Calcule 1+1 pour tester la limite des outils'}]});
     assert.equal(bounded.status,200);assert.equal(bounded.json().message,'Réponse finale après les outils.');assert.equal(toolBodies.length,6);
 
 
