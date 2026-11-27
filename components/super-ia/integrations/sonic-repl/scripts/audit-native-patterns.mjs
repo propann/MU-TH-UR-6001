@@ -43,6 +43,23 @@ for(const name of ['note add','note transpose','note transpose interval','note a
  };
  cases.push({kind:'transposition-v2',name,make});
 }
+// Sondes fixes : aucun code importé ni modification du profil Mother.
+const tonalBase=()=>mini.mini('0 2').n().scale(mini.mini('C4:minor'));
+const noteBase=()=>mini.mini('c4 e4').note();
+for(const [name,make] of [
+ ['scale add note +7',()=>tonalBase().add({note:7})],
+ ['scale add note -7',()=>tonalBase().add({note:-7})],
+ ['scale add note +12',()=>tonalBase().add({note:12})],
+ ['note add note fractional',()=>noteBase().add({note:.15})],
+ ['note off baseline',()=>noteBase().off(1/8,x=>x.gain(.35))],
+ ['note off add note',()=>noteBase().off(1/8,x=>x.add({note:7}).gain(.35))],
+ ['scale off add note',()=>tonalBase().off(1/8,x=>x.add({note:7}).gain(.35))],
+ ['scale every add note',()=>tonalBase().every(2,x=>x.add({note:12}))],
+ ['scale sometimes add note',()=>tonalBase().sometimes(x=>x.add({note:12}))],
+ ['stack gain baseline',()=>core.stack(mini.mini('bd').s().gain(1.1),mini.mini('sd').s().gain(.9),mini.mini('hh*4').s().gain(mini.mini('.5 .7 .5 .8')))],
+ ['stack gain outer',()=>core.stack(mini.mini('bd').s().gain(1.1),mini.mini('sd').s().gain(.9),mini.mini('hh*4').s().gain(mini.mini('.5 .7 .5 .8'))).gain(.8)],
+ ['stack gain per voice',()=>core.stack(mini.mini('bd').s().gain(.88),mini.mini('sd').s().gain(.72),mini.mini('hh*4').s().gain(mini.mini('.4 .56 .4 .64')))]
+])cases.push({kind:'semantic-v3',name,make});
 const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 await core.evalScope(core,mini,tonal);
 const results=[];

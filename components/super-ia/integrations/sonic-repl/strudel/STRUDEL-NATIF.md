@@ -69,3 +69,9 @@ Validation opérateur sur huit cycles, rapport `/tmp/sonic-exceptions-1795793549
 ## Validation opérateur Native V3 — 27 novembre 2026
 
 56/56 tests unitaires réussis. Les deux radars (74 et 478) passent sur huit cycles, crêtes 0,425834 et 0,395006. Consolidation locale : 500 recettes, 480 quick-pass et 20 signal-pass, trois entrées rejetées par contrôle d'identité/empreinte (anciennes versions attendues), 500 untested côté logique car aucun rapport logique n'a été fourni au consolidateur. Couverture audio positive complète, mais pas de certification profonde de toutes les recettes. Rapports opérateur conservés localement, non importés dans Git. Avant activation du catalogue : qualification logique V3, audit sémantique add, droits de réutilisation et validation du plugin installé. Aucun déploiement.
+
+## Qualification logique Native V3 et transpositions — retour opérateur
+
+HEAD 6f5e5d1, 27 novembre 2026 : 500/500 pattern-pass, zéro anomalie, 16 cycles par recette. Preuve de présence d'événements avec notes ou sons via le compilateur approximatif, pas de fidélité exhaustive au transpileur. Les rapports restent locaux ; consolidation par empreinte encore à effectuer.
+
+Sondes transposition-v2 : note add(7) conserve c4/e4 ; transpose(7) et transpose('7P') après note produisent des chaînes vides ; add({note:7}) après note produit MIDI 67/71 ; transpose(7) avant note produit G4/B4 ; add(7) avant scale décale de sept degrés (C5/Eb5), après scale conserve C4/Eb4. L'objet note est une piste native, pas encore une syntaxe autorisée par Mother. Ne pas modifier automatiquement les 21 recettes : intention des intervalles et valeur fractionnaire .15 à vérifier. Les sondes semantic-v3 testent les objets après scale, les callbacks et les gains de stack. Aucun changement de grammaire, de corpus ou de moteur.
