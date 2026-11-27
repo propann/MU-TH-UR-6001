@@ -29,6 +29,6 @@ export function catalogReferences(query,budget=1500){
  const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  const words=[...new Set(norm(query.slice(0,1500)).match(/[a-z0-9]{3,}/g)||[])].filter(w=>!['une','des','les','dans','avec','pour','ajoute','compose','morceau','partition'].includes(w));
  const aliases={'bass-sub':'basse bass sub','bass-acid':'basse bass acid techno','lead':'melodie melody lead','pad':'nappe pad accord chord ambient','arp':'arpege arp arpeggio','perc-kick':'batterie drum kick percussion','perc-click':'batterie drum percussion','perc-metal':'batterie drum percussion','drone':'texture nappe drone ambient'};
- const hits=catalog.filter(e=>e.kind==='track'&&!e.requires.length).map(e=>({e,score:words.reduce((n,w)=>n+(norm(e.title+' '+e.id+' '+(aliases[e.id]||'')).includes(w)?3:0),0)})).filter(x=>x.score).sort((a,b)=>b.score-a.score||a.e.id.localeCompare(b.e.id));
+ const hits=catalog.filter(e=>e.kind==='track'&&!e.requires.length).map(e=>({e,score:words.reduce((n,w)=>n+(norm(e.title+' '+e.id+' '+e.category+' '+(e.category==='Percussions'?'batterie drum kit percussion rythme ':'')+(aliases[e.id]||'')).includes(w)?3:0),0)})).filter(x=>x.score).sort((a,b)=>b.score-a.score||a.e.id.localeCompare(b.e.id));
  const out=[];for(const {e} of hits){const ref={source:'builtin:strudel/'+e.id,category:e.category,code:e.code,license:e.license};if(JSON.stringify([...out,ref]).length<=Math.min(1800,budget))out.push(ref);if(out.length===3)break;}return out;
 }

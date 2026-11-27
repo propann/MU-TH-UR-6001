@@ -33,7 +33,7 @@ test('Mother : formatage sans changement des notes ou effets',()=>{
 });
 
 import {catalog as sourceCatalog} from '../strudel/index.js';
-test('la bibliothèque UI utilise la source Strudel unique',()=>{assert.equal(catalog,sourceCatalog);assert.equal(catalog.length,43);for(const category of categories)assert.ok(searchCatalog(category).every(e=>e.category===category));});
+test('la bibliothèque UI utilise la source Strudel unique',()=>{assert.equal(catalog,sourceCatalog);assert.equal(catalog.length,53);for(const category of categories)assert.ok(searchCatalog(category).every(e=>e.category===category));});
 
 import {catalogPage} from '../src/library.js';
 test('pagination bornée même avec 100000 fragments',()=>{const entries=Array.from({length:100000},(_,id)=>({id}));const first=catalogPage(entries);assert.equal(first.entries.length,30);assert.equal(first.pages,3334);assert.equal(catalogPage(entries,99999).entries.length,10);assert.equal(catalogPage(entries,-1).page,0);assert.deepEqual(catalogPage([],9).entries,[]);});
@@ -51,3 +51,5 @@ test('Profil rythmique : arp, ply, dec et cut sans callbacks',()=>{for(const cod
 test('LFO : modulation bornée, sans exécution ni accès libre',()=>{for(const code of ['note("c2").lpf(sine.range(200,3000).slow(4))','note("c4").pan(cosine.range(0,1).fast(2))','note("c4").gain(sine.range(.05,.2).slow(2))'])assert.equal(validateGeneratedCode(code),code);for(const code of ['note("c4").lpf(sine.range(0,3000).slow(4))','note("c4").pan(sine.range(1,0).slow(2))','note("c4").gain(sine.range(0,2).slow(1))','note("c4").pan(sine.range(0,1).slow(1000))','note("c4").pan(sine.range(0,1).slow(2).constructor("x"))','note("c4").pan(rand)','note("c4").scale(sine.range(0,1).slow(2))','note("c4").pan(sine.range(fetch("x"),1).slow(2))'])assert.throws(()=>validateGeneratedCode(code));});
 
 test('Synthèse : paramètres numériques et modulation bornés',()=>{for(const code of ['note("c2").lpf(800).lpq(6).shape(.3)','note("c4").s("sine").fm(2).fmh(1.5)','note("c4").hpf(400).hpq(2)','note("c4").fm(sine.range(0,4).slow(2))'])assert.equal(validateGeneratedCode(code),code);for(const code of ['note("c4").fm(100)','note("c4").shape("1 2")','note("c4").lpq(0)','note("c4").fmh(0)','note("c4").shape(sine.range(0,1).slow(2))','note("c4").fm(fetch("x"))'])assert.throws(()=>validateGeneratedCode(code));});
+
+test('Banque percussions autonome : dix recettes sans samples',()=>{const drums=searchCatalog('Percussions');assert.equal(drums.length,10);for(const e of drums){assert.deepEqual(e.requires,[]);validateGeneratedCode(e.code.replace(/^\$:\s*/,''));}});
