@@ -70,3 +70,7 @@ Les cinq premiers morceaux ont produit des crêtes de .558 à .920, mais le comp
 ## Audit tonal
 
 `node scripts/audit-tonal.mjs` : inventaire des gammes et accords du corpus, reconnaissance via Tonal installé, alternatives candidates. Voir [AUDIT-TONAL.md](AUDIT-TONAL.md). Aucun changement de code musical.
+
+## Audit des patterns Strudel natifs
+
+`node scripts/audit-native-patterns.mjs` : sondes tonales fixes via queryArc, sans audio. Voir [STRUDEL-NATIF.md](STRUDEL-NATIF.md). Le profil Mother reste distinct du langage Strudel.

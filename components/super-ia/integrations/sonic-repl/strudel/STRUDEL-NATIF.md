@@ -1,0 +1,19 @@
+# Strudel natif — contrat de compatibilité Sonic Lab
+
+## Trois niveaux distincts
+1. Le moteur Strudel épinglé par package-lock.json est l'autorité sur la sémantique musicale.
+2. Le profil de validation Mother est un sous-ensemble de sécurité ; un refus du profil ne signifie pas que Strudel refuse la fonction.
+3. Le banc audio vérifie le signal et STOP sur notre intégration ; un succès ne prouve pas l'identité artistique ni la portabilité des samples.
+
+Ne pas inventer une fonction musicale lorsque l'équivalent natif existe. Ne pas modifier silencieusement les partitions originales, ni remplacer une gamme par une autre. Tout alias éventuel doit être documenté, testé et distingué du langage standard. Les alias Azothwave sont des ressources locales, non des extensions syntaxiques. Les correctifs d'intégration, notamment shape, restent explicitement documentés.
+
+## Audit sans audio
+```bash
+node scripts/audit-native-patterns.mjs
+```
+Le script construit des cas fixes avec les API natives mini, n, scale, chord et voicing, puis interroge queryArc(0,2). Il ne lit ni n'évalue les partitions importées et ne charge pas de WAV. Il relève les valeurs des événements et notes pour distinguer erreurs, événements sans notes et patterns vides. Les formes avec espaces ne sont que des sondes comparatives. Un événement sans note n'est pas forcément invalide dans Strudel en général, mais mérite une revue pour ces sondes tonales.
+
+Le script utilise les dépendances effectivement installées ; package.json indique les versions demandées, non une preuve de l'intégrité de node_modules. Son exécution réelle sur la version 1.0.1 reste à valider. Aucun changement de moteur ni mise à niveau dans ce lot.
+
+## Référence et mise à niveau
+Documentation officielle : https://strudel.cc/learn/tonal/ et https://strudel.cc/reference/ . La documentation actuelle n'est pas nécessairement celle de la version embarquée. Avant toute mise à niveau : branche distincte, inventaire des exports et méthodes, comparaison des événements, compilation, tests audio, qualification du corpus puis validation opérateur. Ne pas modifier la version stable sur une simple différence de nomenclature.
