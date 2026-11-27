@@ -14,6 +14,6 @@ test('benchmark : requête isolée et rapport',async()=>{
  const model='local:latest';const c=cases[0];
  const row=await runCase({base:'http://127.0.0.1:8765/ia/',model,c,fetcher:async(url,options)=>{
   assert.equal(url.pathname,'/ia/api/chat');const body=JSON.parse(options.body);assert.equal(body.model,model);assert.equal(body.vaultContext,false);assert.equal(body.memoryContext,false);assert.equal(body.think,false);
-  return {ok:true,json:async()=>({model,message:'{"message":"OK","changes":[{"partitionId":"02","code":"note(\"c2\")"}]}'})};
- }});assert.equal(row.ok,true);assert.equal(summarize([row])[0].passed,1);
+  return {ok:true,json:async()=>({model,message:JSON.stringify({message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]})})};
+ }});assert.equal(row.ok,true,row.error);assert.equal(summarize([row])[0].passed,1);
 });
