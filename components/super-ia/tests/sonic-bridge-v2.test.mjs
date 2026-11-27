@@ -223,3 +223,5 @@ test('Barrière restauration : erreur de gain annule le chargement',async()=>{
  await v.receive({type:'result',id:sent[0].id,ok:false,message:'gain refusé'});
  assert.equal(sent.length,1);assert.equal(v.gainBarrier,null);assert.match(status.at(-1),/opération annulée/);
 });
+
+test('Mother V4 : demandes d’allongement et cibles piste',()=>{const {v}=fixture();assert.equal(v.projectWritingIntent('Allonge les boucles sur quatre mesures'),true);assert.equal(v.projectWritingIntent('Varie la piste 2'),true);assert.equal(v.projectWritingIntent('Explique comment allonger'),false);assert.equal(JSON.stringify(v.projectRequestedTargets('Corrige la piste 2')), '["02"]');assert.equal(v.projectRequestedTargets('Allonge les 3 partitions'),null);assert.ok(!source.includes('profil système Native V3'));});

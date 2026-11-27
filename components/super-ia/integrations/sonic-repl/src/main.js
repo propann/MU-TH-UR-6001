@@ -64,7 +64,7 @@ async function audition(entry,button){
  if(auditionButton===button&&!pending){generation++;await stop();status('STOP');return;}
  if(!ready||pending||playing)throw Error('Arrêter la composition avant la préécoute');
  if(auditionButton){generation++;await stop();}
- const ticket=++generation;pending=true;controls();
+ const ticket=++generation;explicitlyStopped=false;pending=true;controls();
  auditionButton=button;button.textContent='Arrêter';button.setAttribute('aria-pressed','true');
  try{
   samplesUI?.stop();
@@ -162,7 +162,7 @@ function render(){
   }
   add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode(),fragment=importScoreFragment(input.value);projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before);status('Piste ajoutée · Update pour jouer');});
   row.append(title,desc,input,add);
-  if(category==='Native V4'){input.readOnly=true;const replaceButton=document.createElement('button');replaceButton.textContent='Remplacer P'+projectUI.activeId;replaceButton.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');const id=projectUI.activeId,before=projectUI.activeCode();if(before.trim()&&!window.confirm('Remplacer uniquement la partition '+id+' ?'))return;projectUI.replaceActive(importScoreFragment(entry.code),before,id);status('Partition '+id+' remplacée · UPDATE');});row.append(replaceButton);}
+  if(category==='Native V4'){row.classList.add('native-card');input.readOnly=true;const replaceButton=document.createElement('button');replaceButton.textContent='Remplacer P'+projectUI.activeId;replaceButton.onclick=action(()=>{if(!ready||pending)throw Error('Moteur occupé');const id=projectUI.activeId,before=projectUI.activeCode();if(before.trim()&&!window.confirm('Remplacer uniquement la partition '+id+' ?'))return;projectUI.replaceActive(importScoreFragment(entry.code),before,id);status('Partition '+id+' remplacée · UPDATE');});row.append(replaceButton);}
   if(entry.kind==='track'&&!entry.requires.length){const listen=document.createElement('button');listen.type='button';listen.className='catalog-preview';listen.dataset.fragment=entry.id;listen.textContent='Écouter';listen.setAttribute('aria-label','Préécouter '+entry.title);listen.setAttribute('aria-pressed','false');listen.onclick=action(()=>audition(entry,listen));row.append(listen);}
   drawer.append(row);
  }

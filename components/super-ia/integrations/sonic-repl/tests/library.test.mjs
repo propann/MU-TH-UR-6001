@@ -11,7 +11,7 @@ test('effet ciblé, conservation du reste et refus des pistes complexes',()=>{co
 test('assemblage natif multiligne, tempo et commentaire terminal',()=>{
  const old='setcps(120/240)\nstack(\n note("c4 e4"),\n note("g4")\n) // garder';
  const next=appendTrack(old,'$: note("c2").gain(.1)');
- assert.equal(next,'setcps(120/240);\nstack(\nstack(\n note("c4 e4"),\n note("g4")\n) // garder\n,\nstack(\nnote("c2").gain(.1)\n)\n)');
+ assert.equal(next,'setcps(120/240);\nstack(\nstack(\n note("c4 e4"),\n note("g4")\n) // garder\n,\nnote("c2").gain(.1)\n)');
  assert.throws(()=>appendTrack(old,'setcps(1)\nnote("c2")'),/tempo/);
  assert.throws(()=>appendTrack(old,'note("c2"); note("g2")'),/complexe/);
  assert.throws(()=>appendTrack(old,'note("c2"'),/incomplète/);
@@ -53,3 +53,5 @@ test('LFO : modulation bornée, sans exécution ni accès libre',()=>{for(const 
 test('Synthèse : paramètres numériques et modulation bornés',()=>{for(const code of ['note("c2").lpf(800).lpq(6).shape(.3)','note("c4").s("sine").fm(2).fmh(1.5)','note("c4").hpf(400).hpq(2)','note("c4").fm(sine.range(0,4).slow(2))'])assert.equal(validateGeneratedCode(code),code);for(const code of ['note("c4").fm(100)','note("c4").shape("1 2")','note("c4").lpq(0)','note("c4").fmh(0)','note("c4").shape(sine.range(0,1).slow(2))','note("c4").fm(fetch("x"))'])assert.throws(()=>validateGeneratedCode(code));});
 
 test('Banque percussions autonome : dix recettes sans samples',()=>{const drums=searchCatalog('Percussions');assert.equal(drums.length,10);for(const e of drums){assert.deepEqual(e.requires,[]);validateGeneratedCode(e.code.replace(/^\$:\s*/,''));}});
+
+test('ajouts répétés : stack nu aplati, groupe transformé préservé',()=>{let code='note("c4")';for(let i=0;i<30;i++)code=appendTrack(code,'note("g4")');assert.equal((code.match(/stack\(/g)||[]).length,1);validateGeneratedCode(code);const group='stack(note("c4"),note("e4")).slow(2)';assert.ok(appendTrack(group,'note("g4")').includes(group));const nested='stack(note("c4"),stack(note("e4"),note("g4")))';assert.equal((appendTrack(nested,'note("a4")').match(/stack\(/g)||[]).length,1);});

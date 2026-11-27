@@ -50,11 +50,25 @@ function assemblyParts(source){
  const semicolon=tokens.at(-1)?.text===';'?tokens.at(-1):null;
  return {tempo:tempo?tempo[0].trim().replace(/;?$/,';'):'',body:semicolon?body.slice(0,semicolon.start)+body.slice(semicolon.end):body};
 }
+// Flatten only a bare stack, never a stack carrying a transformation or comment outside it.
+function bareStackChildren(body){
+ const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
+ if(ts[0]?.text!=='stack'||ts[1]?.text!=='('||body.slice(0,ts[0].start).trim())return [body];
+ let depth=0,start=ts[1].end;const args=[];
+ for(let i=1;i<ts.length;i++){
+  const t=ts[i];if(t.type!=='punct')continue;
+  if(['(','[','{'].includes(t.text))depth++;
+  else if([')',']','}'].includes(t.text)){
+   depth--;if(depth===0){if(i!==ts.length-1||body.slice(t.end).trim())return [body];args.push(body.slice(start,t.start).trim());return args.every(Boolean)?args.flatMap(bareStackChildren):[body];}
+  }else if(t.text===','&&depth===1){args.push(body.slice(start,t.start).trim());start=t.end;}
+ }
+ return [body];
+}
 export function assembleTracks(before,fragment){
  const a=assemblyParts(before),b=assemblyParts(fragment);
  if(b.tempo)throw Error('Le fragment contient un tempo global : insertion manuelle');
  // A newline before the comma protects a trailing // comment.
- const result=(a.tempo?a.tempo+'\n':'')+'stack(\n'+a.body+'\n,\n'+b.body+'\n)';
+ const result=(a.tempo?a.tempo+'\n':'')+'stack(\n'+[...bareStackChildren(a.body),...bareStackChildren(b.body)].join('\n,\n')+'\n)';
  if(result.length>12000)throw Error('Limite du morceau');
  return result;
 }
