@@ -5,6 +5,10 @@ L’interface quotidienne est **Obsidian + SuperIA Bridge** : chat Ollama,
 notes et mémoire, voix Piper et suivi Quant Core en lecture seule.
 Les flux RSS sont gérés par le plugin Obsidian rss-dashboard.
 
+## Référence Mother
+
+[Documentation de référence Mother / SuperIA Bridge 1.15.0](docs/mother/README.md) : architecture, GPU, mémoire, outils, exploitation et recette.
+
 ## Organisation
 
 | Chemin | Rôle |
