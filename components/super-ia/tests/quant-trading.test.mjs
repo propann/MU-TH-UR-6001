@@ -17,8 +17,9 @@ class Element {
 async function fixture(saved) {
   const writes = [], registrations = [], icons = [], commands = [];
   const leaf = { setViewState: async value => { leaf.state = value; } };
+  const startup = [], revealed = [], existing = []; let created = 0;
   class Plugin {
-    constructor() { this.app = { workspace: { getLeavesOfType: () => [], getLeaf: () => leaf, revealLeaf: async () => {} } }; }
+    constructor() { this.app = { workspace: { getLeavesOfType: () => existing, getLeaf: () => { created++; return leaf; }, revealLeaf: async value => { revealed.push(value); }, onLayoutReady: fn => startup.push(fn) } }; }
     async loadData() { return saved; }
     async saveData(data) { writes.push(data); }
     registerView(type, factory) { registrations.push(type); this.factory = factory; }
@@ -47,7 +48,7 @@ async function fixture(saved) {
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
   await plugin.onload();
-  return { plugin, writes, registrations, icons, commands, leaf };
+  return { plugin, writes, registrations, icons, commands, leaf, startup, revealed, existing, created: () => created };
 }
 
 test('le plugin trading démarre sans IA et sans adresse inventée', async () => {
@@ -143,4 +144,32 @@ test('accès directs aux huit sections du laboratoire sans changement de serveur
   assert.equal(view.frame.src,'http://localhost:8766/');
   assert.equal(f.writes.length,0);
   f.plugin.onunload();
+});
+
+test('ouverture automatique après restauration du workspace', async () => {
+  const f = await fixture();
+  assert.equal(f.startup.length, 1);
+  assert.equal(f.created(), 0);
+  await f.plugin.openAtStartup();
+  assert.equal(f.created(), 1);
+  assert.equal(f.leaf.state.type, 'quant-trading-view');
+  assert.equal(f.revealed.length, 1);
+});
+
+test('réutilise un onglet restauré sans créer de doublon', async () => {
+  const f = await fixture();
+  const restored = {};
+  f.existing.push(restored);
+  await f.plugin.openAtStartup();
+  assert.equal(f.created(), 0);
+  assert.equal(f.revealed[0], restored);
+});
+
+test('aucune ouverture automatique après désactivation', async () => {
+  const f = await fixture();
+  f.plugin.onunload();
+  f.startup[0]();
+  await f.plugin.openAtStartup();
+  assert.equal(f.created(), 0);
+  assert.equal(f.revealed.length, 0);
 });
