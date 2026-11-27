@@ -28,3 +28,6 @@ La couverture audio positive des 500 recettes est acquise. R3 reste ouvert pour 
 ## Point de livraison — Native V4, 27 novembre 20 h 30
 
 247484b installé sous Pop!_OS selon opérateur. 500 recettes, 98 tests réussis et CI verte rapportés ; 500 pattern-pass dans consolidation antérieure. R0/R3/R5 restent ouverts pour recette physique, écoute et vérification Mother/Engineer ; R4 pour samples réels et restauration. Gel fonctionnel : aucun nouveau lot avant qualification Linux, Windows ensuite. Voir [journal](SONIC_LAB_JOURNAL_2026-11-27.md) et [gel V4](SONIC_LAB_GEL_NATIVE_V4.md).
+
+## Audit Native V4 et passage à Mother
+Voir [audit ciblé](SONIC_LAB_ETUDE_PROFONDE_NATIVE_V4_2026-11-27.md) : AUD-01/AUD-02/TEST-01 en tête des correctifs proposés, SAVE-01 recette physique, SAVE-02 restauration manuelle ; licences LIB-01 avant publication. 500 pattern-pass rapportés dans consolidation V4 ; qualification logique consolidée mais parité transpileur et écoute restent ouvertes. Aucun correctif exécuté. Sonic Lab reste gelé, qualification physique 0/10 confirmée ; priorité de développement transversale désormais [Mother distribuée](../../../docs/mother/ROADMAP-DISTRIBUEE.md), sans clôture fictive du module.
