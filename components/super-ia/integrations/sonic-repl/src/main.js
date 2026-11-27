@@ -13,7 +13,7 @@ import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
 import {playbackCode,assembleTracks,formatGeneratedCode,importScoreFragment} from './compat.js';
-import {categories,searchCatalog,appendTrack,simpleTracks,insertModifier} from './library.js';
+import {categories,searchCatalog,catalogPage,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
 editor.id='live-code';editor.spellcheck=false;editor.setAttribute('aria-label','Code Strudel');
@@ -100,19 +100,19 @@ $('update').onclick=play;
 $('stop').onclick=action(async()=>{explicitlyStopped=true;generation++;await stop();status('STOP');});
 controls();
 $('undo').onclick=action(()=>{cancelLive();if(textTools?.undo())status('Modification annulée · UPDATE pour jouer');else status('Aucune modification à annuler');});
-let category='Boucles';
+let category='Boucles',catalogIndex=0,searchTimer=null;
 const nav=$('categories'),drawer=$('drawer');
 const search=document.createElement('input');search.placeholder='Chercher un son, une boucle, un effet…';search.setAttribute('aria-label','Recherche bibliothèque');nav.append(search);
 const buttons=[];
 for(const name of ['Tout',...categories]){
- const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=name;render();};nav.append(b);buttons.push([name,b]);
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>{category=name;catalogIndex=0;render();};nav.append(b);buttons.push([name,b]);
 }
-const count=document.createElement('span');nav.append(count);
+const count=document.createElement('span'),previous=document.createElement('button'),next=document.createElement('button');previous.type=next.type='button';previous.textContent='‹';next.textContent='›';previous.setAttribute('aria-label','Page précédente');next.setAttribute('aria-label','Page suivante');previous.onclick=()=>{catalogIndex--;render();};next.onclick=()=>{catalogIndex++;render();};nav.append(previous,count,next);
 function render(){
  if(auditionButton){generation++;stop();status('STOP');}
  for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(category===name));
- drawer.replaceChildren();const entries=searchCatalog(category,search.value);count.textContent=entries.length+' fragments';
- for(const entry of entries){
+ drawer.replaceChildren();const page=catalogPage(searchCatalog(category,search.value),catalogIndex);catalogIndex=page.page;count.textContent=page.total+' fragments · '+(page.page+1)+'/'+page.pages;previous.disabled=page.page===0;next.disabled=page.page+1>=page.pages;
+ for(const entry of page.entries){
   const row=document.createElement('article'),title=document.createElement('strong'),desc=document.createElement('small'),input=document.createElement('textarea'),add=document.createElement('button');
   title.textContent=entry.title;desc.textContent=entry.description;input.value=entry.code;input.setAttribute('aria-label',entry.title+' : code');
   add.textContent=entry.kind==='modifier'?'Choisir une piste':'Ajouter au morceau';
@@ -146,7 +146,7 @@ function render(){
   drawer.append(row);
  }
 }
-search.oninput=render;render();
+search.oninput=()=>{catalogIndex=0;clearTimeout(searchTimer);searchTimer=setTimeout(render,100);};render();
 const diagnostic=document.createElement('button');diagnostic.id='diagnostic-audio';diagnostic.textContent='TEST AUDIO';$('stop').after(diagnostic);
 diagnostic.onclick=action(async()=>{
  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -226,7 +226,7 @@ async function init(){
   ready=true;samplesUI.enable();controls();status('Prêt · PLAY');send('ready');projectUI.enable();controls();send('master-state',{gain:meter.getVolume()});
  }catch(e){status('Initialisation : '+(e.message||e));}
 }
-window.addEventListener('pagehide',()=>{generation++;try{stop();samplesUI?.dispose();previewContext?.close();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
+window.addEventListener('pagehide',()=>{clearTimeout(searchTimer);generation++;try{stop();samplesUI?.dispose();previewContext?.close();diagnosticContext?.close();meter?.dispose();eventsView?.dispose();textTools?.dispose();projectUI?.dispose();}catch{}});
 window.addEventListener('unhandledrejection',e=>status('Strudel : '+String(e.reason?.message||e.reason).slice(0,200)));
 editor.addEventListener('keydown',e=>{if((e.ctrlKey||e.altKey)&&e.key==='Enter'){e.preventDefault();void play();}else if((e.ctrlKey||e.altKey)&&e.key==='.'){e.preventDefault();$('stop').click();}});
 void init();

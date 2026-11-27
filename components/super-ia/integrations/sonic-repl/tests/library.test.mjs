@@ -34,3 +34,6 @@ test('Mother : formatage sans changement des notes ou effets',()=>{
 
 import {catalog as sourceCatalog} from '../strudel/index.js';
 test('la bibliothèque UI utilise la source Strudel unique',()=>{assert.equal(catalog,sourceCatalog);assert.equal(catalog.length,43);for(const category of categories)assert.ok(searchCatalog(category).every(e=>e.category===category));});
+
+import {catalogPage} from '../src/library.js';
+test('pagination bornée même avec 100000 fragments',()=>{const entries=Array.from({length:100000},(_,id)=>({id}));const first=catalogPage(entries);assert.equal(first.entries.length,30);assert.equal(first.pages,3334);assert.equal(catalogPage(entries,99999).entries.length,10);assert.equal(catalogPage(entries,-1).page,0);assert.deepEqual(catalogPage([],9).entries,[]);});

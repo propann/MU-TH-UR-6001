@@ -19,3 +19,6 @@ export function insertModifier(code,target,modifier){
  const lines=code.split('\n');lines[target.line]=target.text.trimEnd().replace(/;$/,'')+modifier;
  const next=lines.join('\n');if(next.length>12000)throw Error('Limite du morceau');return next;
 }
+
+// Pagination bornée : jamais plus de 30 cartes par rendu.
+export function catalogPage(entries,page=0,size=30){if(!Array.isArray(entries)||!Number.isInteger(size)||size<1||size>100)throw Error('Pagination invalide');const pages=Math.max(1,Math.ceil(entries.length/size));const index=Math.max(0,Math.min(pages-1,Number.isInteger(page)?page:0));return {entries:entries.slice(index*size,(index+1)*size),page:index,pages,total:entries.length};}
