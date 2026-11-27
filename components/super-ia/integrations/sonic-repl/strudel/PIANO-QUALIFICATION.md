@@ -1,0 +1,3 @@
+# Qualification piano
+
+Le sampler SuperDough 1.0.1 accepte une banque objet dont les clés sont les notes sources. Le commentaire interne C3/middle C ne suffit pas à définir la convention : exécuter `node scripts/qualify-piano.mjs` pour mesurer les harmoniques et comparer noteToMidi à valueToMidi. Piano_1 présente des corrélations C2 .971 et C3 .960 ; fondamentale encore ambiguë. Piano_2 n'est pas retenu. Aucun alias piano activé. Les quatre alias percussions sont configurés sur Pop!_OS ; CI aa9f6de : 67 tests unitaires réussis, signal alias simulés réussi, interruption à deux minutes. Le plafond de la recette navigateur est porté à huit minutes sans réduire les assertions.
