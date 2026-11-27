@@ -41,7 +41,7 @@ function marketTerminal(parent, payload, live) {
   if(!rows.length){parent.createEl('p',{text:'Aucune bougie OHLC valide.'});return;}
   const panel=parent.createDiv({cls:'quant-market-terminal'});
   const header=panel.createDiv({cls:'quant-market-header'});
-  header.createEl('strong',{text:payload.pair+' · 15m · HISTORIQUE UTC'});
+  header.createEl('strong',{text:payload.pair+' · '+(payload.timeframe||'15m')+' · HISTORIQUE UTC'});
   const info=header.createEl('span',{text:''});
   const toolbar=panel.createDiv({cls:'quant-market-tools'});
   let count=Math.min(120,rows.length),end=rows.length,hover=null;
@@ -137,16 +137,6 @@ class TradingView extends ItemView {
     const status=page.createEl('p',{text:'Prêt',attr:{role:'status'}});
     const controls=page.createDiv({cls:'quant-native-controls'});
     const output=page.createDiv({cls:'quant-native-output'});
-    const link=(text,url)=>controls.createEl('a',{text,attr:{href:url,target:'_blank',rel:'noopener noreferrer'}});
-    if(tab==='trading'){
-      const url=this.plugin.settings.endpoint;
-      if(url)link('Ouvrir FreqUI dans le navigateur',url);
-      else status.setText('Adresse FreqUI à renseigner dans les réglages Quant Trading.');
-      page.createEl('p',{text:'Le moteur existant est conservé. La connexion et les fonctions authentifiées restent dans FreqUI.'});
-      if(url) requestUrl({url:new URL('api/v1/ping',url).href,method:'GET',throw:false}).then(r=>{if(live())status.setText(r.status===200&&r.json?.status==='pong'?'FreqUI : moteur accessible':'FreqUI : HTTP '+r.status);}).catch(e=>{if(live())status.setText('FreqUI indisponible : '+e.message);});
-      return;
-    }
-    link('Interface web complète',sectionUrl(tab,base)||base);
     let busy=false;
     const run=async fn=>{
       if(busy||!live())return;
@@ -186,13 +176,69 @@ class TradingView extends ItemView {
       for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;ctx.beginPath();ctx.moveTo(m,y(v));ctx.lineTo(w-m,y(v));ctx.stroke();ctx.fillText(v.toPrecision(4),2,y(v));}
       keys.forEach((k,i)=>{ctx.strokeStyle=ctx.fillStyle=['#78d6b1','#68cbe8','#e6bd77','#b8a2ef'][i%4];ctx.beginPath();let started=false;rows.forEach((r,j)=>{const v=read(r,k);if(!Number.isFinite(v)){started=false;return;}const x=m+j*(w-2*m)/Math.max(1,rows.length-1);if(started)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));started=true;});ctx.stroke();ctx.fillText(k,m+i*150,16);});
     };
+    if(tab==='trading'){
+      const endpoint=this.plugin.settings.endpoint;
+      if(!endpoint){status.setText('Adresse du moteur à renseigner dans les réglages Quant Trading.');return;}
+      const host=new URL(endpoint);host.port='8765';host.pathname='/ia/';
+      const engine=async(path,q)=>{
+        if(!['status','view','logs'].includes(path))throw Error('Route moteur interdite');
+        const url=new URL('api/trading/'+path,host);if(q)url.search=q.toString();
+        const response=await requestUrl({url:url.href,method:'GET',throw:false});
+        if(response.status!==200)throw Error('Moteur HTTP '+response.status);
+        return response.json;
+      };
+      const section=select('Vue',[['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Chandeliers / signaux'],['strategy','Configuration'],['logs','Journaux'],['backtests','Backtests du moteur']]);
+      const pair=select('Paire', [['BTC/USDC:USDC','BTC'],['ETH/USDC:USDC','ETH'],['SOL/USDC:USDC','SOL'],['LINK/USDC:USDC','LINK'],['AVAX/USDC:USDC','AVAX']]);
+      const timeframe=select('Période',[['5m','5m'],['15m','15m'],['1h','1h']]);
+      let offset=0;
+      const search=input('Filtre des journaux','');
+      const cards=(entries)=>{const grid=output.createDiv({cls:'quant-native-metrics'});for(const [k,v] of entries){const card=grid.createDiv({cls:'quant-native-metric'});card.createEl('small',{text:k});card.createEl('strong',{text:v==null?'—':String(v)});}};
+      const val=(v)=>v==null?'—':typeof v==='object'?JSON.stringify(v):String(v);
+      const load=async()=>{
+        const s=section.value;
+        if(s==='logs'){const state=await engine('status');if(state.data?.dry_run!==true)throw Error('Mode dry-run non confirmé');const r=await engine('logs',new URLSearchParams({limit:'200'}));if(!live())return;output.createEl('pre',{cls:'quant-engine-logs',text:(r.data?.messages||[]).filter(x=>String(x).toLowerCase().includes(search.value.toLowerCase())).join('\n')||'Aucune ligne correspondante.'});return;}
+        const params=new URLSearchParams({section:s==='positions'?'overview':s});
+        if(s==='history')params.set('offset',String(offset));
+        if(s==='candles'){params.set('pair',pair.value);params.set('timeframe',timeframe.value);}
+        const r=await engine('view',params);
+        if(!live())return;
+        if(r.readOnly!==true||r.dryRun!==true||!r.data)throw Error('Contrat dry-run non confirmé par le moteur');
+        const d=r.data;
+        output.createEl('p',{text:'DRY-RUN · '+(r.stale?'PÉRIMÉ · ':r.degraded?'PARTIEL · ':'')+(r.observedAt||'')});
+        if(r.degraded)output.createEl('p',{text:'Sources indisponibles : '+(r.unavailable||[]).join(', ')});
+        if(s==='overview'){
+          cards([['État',d.state],['Stratégie',d.strategy],['Exchange',d.exchange],['Solde bot',d.balance?.total_bot],['PnL réalisé',d.profit?.profit_all_coin],['PnL %',d.profit?.profit_all_percent],['Exposition',d.exposure],['Positions',d.positions?.length],['Max. positions',d.max_open_trades]]);
+          table(['Jour','PnL réalisé','Ratio','Trades'],(d.daily||[]).map(x=>[x.date,x.abs_profit,x.rel_profit,x.trade_count]));
+        }else if(s==='positions')table(['Paire','Sens short','Entrée','Cours','Capital','PnL','PnL %','Stop','Ouverture'],(d.positions||[]).map(x=>[x.pair,x.is_short,x.open_rate,x.current_rate,x.stake_amount,x.profit_abs,x.profit_pct,x.stop_loss_abs,x.open_date]));
+        else if(s==='history'){
+          output.createEl('p',{text:'À partir de '+offset+' · total '+val(d.total)});
+          table(['ID','Paire','Ouverture','Clôture','PnL','Sortie'],(d.trades||[]).map(x=>[x.trade_id,x.pair,x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
+          output.createEl('h3',{text:'Ordres associés'});
+          table(['Paire','ID','État','Sens','Prix','Exécuté'],(d.trades||[]).flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
+        }else if(s==='strategy'){
+          table(['Paramètre','Valeur'],Object.entries(d).filter(([k])=>k!=='locks').map(([k,v])=>[k,val(v)]));
+          table(['Paire','Sens','Motif','Fin','Actif'],(d.locks||[]).map(x=>[x.pair,x.side,x.reason,x.lock_end_time,x.active]));
+        }else if(s==='candles'){
+          const rows=(d.candles||[]).map(x=>({...x,date:typeof x.date==='number'?new Date(x.date).toISOString():x.date}));
+          marketTerminal(output,{pair:pair.value,timeframe:timeframe.value,rows},live);
+          table(['Date','Entrée long','Entrée short','Sortie long','Sortie short'],rows.filter(x=>x.enter_long||x.enter_short||x.exit_long||x.exit_short).slice(-50).map(x=>[x.date,x.enter_long,x.enter_short,x.exit_long,x.exit_short]));
+          output.createEl('h3',{text:'Exécutions retournées par le moteur'});
+          table(['ID','Paire','Entrée','Prix entrée','Sortie','Prix sortie'],(d.executions||[]).map(x=>[x.trade_id,x.pair,x.open_date,x.open_rate,x.close_date,x.close_rate]));
+        }else if(s==='backtests')table(['Rapport','Stratégie','Période','Profit','Trades','Début','Fin'],(d.results||[]).map(x=>[x.filename,x.strategy,x.timeframe,x.profit_total,x.total_trades,x.backtest_start_time,x.backtest_end_time]));
+      };
+      button('Actualiser',load);
+      button('Précédent',async()=>{if(section.value==='history'){offset=Math.max(0,offset-50);await load();}});
+      button('Suivant',async()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);await load();}});
+      section.onchange=()=>{offset=0;void run(load);};
+      void run(load);return;
+    }
     const audit=p=>table(['Sortie','NaN','Infini','Préfixe'],(p.audit||[]).map(a=>[a.output,a.missing,a.infinite,a.prefix_stable?'OK':'Échec']));
     const pairs=['BTC','ETH','SOL','LINK','AVAX'].map(c=>[c+'/USDC:USDC',c]);
     const strategies=[['IchiV1Research','IchiV1Research'],['QuantCoreBaseline','QuantCoreBaseline']];
     const query=o=>new URLSearchParams(o);
     const loaders={
-      data:async()=>table(['Marché','Intervalle','Type','Lignes','État'],(await read('inventory')).map(x=>[x.pair,x.timeframe,x.kind,x.rows,x.status])),
-      experiments:async()=>table(['Stratégie','Période','État','Trades','Profit'],(await read('experiments')).map(x=>[x.strategy,x.timerange,x.status,x.metrics?.total_trades,x.metrics?.profit_total==null?null:(100*x.metrics.profit_total).toFixed(2)+' %'])),
+      data:async()=>table(['Marché','Intervalle','Type','Lignes','Début UTC','Fin UTC','État'],(await read('inventory')).map(x=>[x.pair,x.timeframe,x.kind,x.rows,x.start,x.end,x.status])),
+      experiments:async()=>table(['ID','Date','Stratégie','Période','État','Trades','Profit %','Drawdown','Profit factor'],(await read('experiments')).map(x=>[x.id?.slice(0,8),x.created_at,x.strategy,x.timerange,x.status,x.metrics?.total_trades,x.metrics?.profit_total==null?null:(100*x.metrics.profit_total).toFixed(2),x.metrics?.max_drawdown_account,x.metrics?.profit_factor])),
       strategies:async()=>table(['Stratégie','SHA256'],(await read('strategies')).map(x=>[x.name,x.sha256])),
       research:async()=>{const d=await read('inventory');table(['Marché','Intervalle','Type','État'],d.map(x=>[x.pair,x.timeframe,x.kind,x.status]));},
     };
@@ -287,7 +333,7 @@ class TradingView extends ItemView {
     }
     if(tab==='compare'){
       void run(async()=>{const history=(await read('experiments')).filter(x=>x.status==='completed');if(!live())return;
-        const choices=history.slice(0,20).map(x=>{const l=controls.createEl('label',{text:x.strategy+' '+x.timerange+' '});const i=l.createEl('input',{attr:{type:'checkbox'}});i.checked=false;return [i,x.id];});
+        const choices=history.slice(0,20).map(x=>{const l=controls.createEl('label',{text:x.strategy+' '+x.timerange+' · '+String(x.id).slice(0,8)+' '});const i=l.createEl('input',{attr:{type:'checkbox'}});i.checked=false;return [i,x.id];});
         if(choices.length)choices[0][0].checked=true;
         const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await read('compare',q);output.createEl('p',{text:p.same_conditions?'Conditions de simulation comparables (historiques non figés)':'Attention : conditions de simulation différentes.'});for(const e of p.experiments){output.createEl('h3',{text:e.strategy+' · '+e.timerange});plot(e.curve,['return_pct'],(r,k)=>r[k]);}table(['Stratégie','Période','Trades','Profit %'],p.experiments.map(e=>[e.strategy,e.timerange,e.metrics.total_trades,Number.isFinite(e.metrics.profit_total)?(e.metrics.profit_total*100).toFixed(2):null]));};
         button('Comparer',compare);if(choices.length)await compare();
@@ -295,18 +341,22 @@ class TradingView extends ItemView {
     }
     if(tab==='backtest'||tab==='hyperopt'){
       const strategy=select('Stratégie',strategies),pair=select('Marché',pairs),start=input('Début','2026-11-01','date'),end=input('Fin exclue','2026-11-22','date'),fee=input('Frais %','0.05','number');
+      const chosenPairs=pairs.map(([value,label])=>{const l=controls.createEl('label',{text:label+' '});const c=l.createEl('input',{attr:{type:'checkbox'}});c.checked=false;return [value,c];});
       const secret=local?null:input('Clé de calcul (non enregistrée)','','password');
       const epochs=tab==='hyperopt'?input('Époques',50,'number'):null;
       const workers=tab==='hyperopt'?select('Workers',[['1','1'],['2','2']]):null;
+      const loss=tab==='hyperopt'?select('Loss',['MultiMetricHyperOptLoss','SharpeHyperOptLoss','SortinoHyperOptLoss','MaxDrawDownHyperOptLoss'].map(x=>[x,x])):null;
+      const seed=tab==='hyperopt'?input('Graine',42,'number'):null;
+      const spaces=tab==='hyperopt'?['buy','sell','roi','stoploss','trailing'].map(k=>{const l=controls.createEl('label',{text:k+' '});const c=l.createEl('input',{attr:{type:'checkbox'}});c.checked=['roi','stoploss'].includes(k);return [k,c];}):[];
       let allowed=false;
-      const load=async()=>{const j=await read('backtest/status');allowed=!!j.enabled&&(local||j.lan_submit===true);if(live())launch.disabled=!allowed||['queued','running'].includes(j.status);table(['Studio','Calcul','Type','Erreur'],[[allowed?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','État'],(await read('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.status]));};
+      const load=async()=>{const j=await read('backtest/status');allowed=!!j.enabled&&(local||j.lan_submit===true);if(live())launch.disabled=!allowed||['queued','running'].includes(j.status);table(['Studio','Calcul','Type','Erreur'],[[allowed?'Activé':'Lecture seule',j.status,j.kind,j.error]]);if(tab==='hyperopt')table(['Date','Stratégie','Époques','Workers','Loss','État','Rapport'],(await read('hyperopt/history')).map(x=>[x.created_at,x.strategy,x.epochs,x.workers,x.loss,x.status,x.report]));};
       button('Actualiser état',load);
       const launch=button('Lancer la simulation',async()=>{
         if(!allowed)throw Error('Lancement non activé sur le serveur');
         if(!local&&secret.value.length<32)throw Error('Clé de calcul requise');
-        const body={strategy:strategy.value,pairs:[pair.value],timerange:start.value.replaceAll('-','')+'-'+end.value.replaceAll('-',''),fee:Number(fee.value)/100};
+        const body={strategy:strategy.value,pairs:chosenPairs.some(x=>x[1].checked)?chosenPairs.filter(x=>x[1].checked).map(x=>x[0]):[pair.value],timerange:start.value.replaceAll('-','')+'-'+end.value.replaceAll('-',''),fee:Number(fee.value)/100};
         if(!start.value||!end.value||start.value>=end.value||!fee.value||!Number.isFinite(body.fee)||body.fee<0||body.fee>0.01)throw Error('Paramètres invalides');
-        if(tab==='hyperopt'){const n=Number(epochs.value);if(!Number.isInteger(n)||n<1||n>500)throw Error('Époques : 1 à 500');Object.assign(body,{epochs:n,workers:Number(workers.value),spaces:['roi','stoploss'],loss:'MultiMetricHyperOptLoss',seed:42});}
+        if(tab==='hyperopt'){const n=Number(epochs.value);if(!Number.isInteger(n)||n<1||n>500)throw Error('Époques : 1 à 500');const selected=spaces.filter(x=>x[1].checked).map(x=>x[0]);const random=Number(seed.value);if(!selected.length||!Number.isInteger(random)||random<1||random>2147483647)throw Error('Espaces ou graine invalides');Object.assign(body,{epochs:n,workers:Number(workers.value),spaces:selected,loss:loss.value,seed:random});}
         let headers;
         if(local){const session=await read('backtest/session');if(!session.enabled||!session.token)throw Error('Studio désactivé');headers={Origin:base.slice(0,-1),'X-Quant-Token':session.token};}
         else headers={'X-Quant-Key':secret.value};
@@ -318,7 +368,7 @@ class TradingView extends ItemView {
       });
       launch.disabled=true;
       if(!local)page.createEl('p',{text:'Réseau local : lancement disponible si activé sur le serveur avec une clé de calcul. Clé non sauvegardée ; HTTP non chiffré, réseau de confiance uniquement.'});
-      page.createEl('p',{text:'Simulation historique uniquement. Hyperopt natif : ROI et stoploss, 1–2 workers. Les options avancées restent dans le Studio web.'});
+      page.createEl('p',{text:'Simulation historique uniquement. Un calcul à la fois, 1–2 workers, aucun export automatique de paramètres.'});
       void run(load);return;
     }
     status.setText('Module inconnu');
@@ -359,7 +409,7 @@ class TradingView extends ItemView {
       const button=actions.createEl('button',{text:label,attr:{type:'button'}});
       button.onclick=()=>{this.tab=id;this.render();};
     }
-    page.createEl('p',{text:'Interface native · les outils avancés complets restent accessibles dans le navigateur.',cls:'quant-trading-hint'});
+    
   }
   onClose() {
     this.generation=(this.generation||0)+1;

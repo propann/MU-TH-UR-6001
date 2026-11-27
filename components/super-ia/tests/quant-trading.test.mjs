@@ -44,7 +44,7 @@ async function fixture(saved, lanSubmit=false) {
   class ItemView { constructor() { this.contentEl = new Element(); } }
   const context = { URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url,method,headers,body})=>{requests.push({url,method,headers,body});if(method==='POST')return {status:202,json:{status:'queued'}};const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle',lan_submit:lanSubmit},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url,method,headers,body})=>{requests.push({url,method,headers,body});if(method==='POST')return {status:202,json:{status:'queued'}};const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle',lan_submit:lanSubmit},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'},'trading/view':{readOnly:true,dryRun:true,observedAt:'2026-11-27',data:{state:'running',positions:[],daily:[]}},'trading/status':{data:{dry_run:true}},'trading/logs':{data:{messages:['INFO moteur prêt']}}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -68,7 +68,9 @@ test('FreqUI reste accessible sans iframe ni secret',async()=>{
  const v=f.plugin.factory({});await v.onOpen();
  v.tab='trading';v.render();
  assert.equal(v.frame,null);
- assert.equal(v.contentEl.children[1].children[2].children[0].href,'http://localhost:8766/');
+ await new Promise(r=>setImmediate(r));
+ assert.ok(f.requests.some(x=>x.url==='http://localhost:8765/ia/api/trading/view?section=overview'));
+ assert.match(v.contentEl.children[1].children[1].text,/Données chargées/);
  await f.plugin.applyEndpoint('http://pop-os.local:8766/');
  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{endpoint:'http://pop-os.local:8766/'}]);
  f.plugin.onunload();
@@ -175,7 +177,7 @@ test('Composer : ajout de bloc et envoi du graphe au serveur',async()=>{
  const f=await fixture({endpoint:'http://192.168.2.132:8766/'});
  const v=f.plugin.factory({});await v.onOpen();v.tab='composer';v.render();await new Promise(r=>setImmediate(r));
  const controls=v.contentEl.children[1].children[2];
- const editor=controls.children[2];
+ const editor=controls.children[1];
  editor.children[0].children.find(x=>x.text==='+ Bloc').onclick();
  assert.equal(v.composerNodes.length,3);
  await controls.children.find(x=>x.text==='Calculer la composition').onclick();
@@ -194,3 +196,5 @@ test('calcul distant opt-in : clé en mémoire uniquement, POST limité à la si
  const post=f.requests.find(x=>x.method==='POST');assert.equal(post.url,'http://192.168.2.132:8787/api/backtest');assert.equal(post.headers['X-Quant-Key'],'x'.repeat(32));assert.equal(f.writes.length,0);
  f.plugin.onunload();
 });
+
+test('aucun raccourci web dans les modules natifs',()=>{assert.doesNotMatch(source,/Interface web complète|Ouvrir FreqUI dans le navigateur/);});
