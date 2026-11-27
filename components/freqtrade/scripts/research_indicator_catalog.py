@@ -12,6 +12,35 @@ def _library():
     from talib import abstract
     return talib, abstract
 
+def parameter_schema(defaults):
+    """Conservative editable subset; other native defaults remain unchanged."""
+    schema = {}
+    for key, value in defaults.items():
+        if type(value) is int and key.endswith("period") and value >= 1:
+            schema[key] = {"type":"integer","min":1,"max":500}
+        elif type(value) is int and key.endswith("matype"):
+            schema[key] = {"type":"integer","min":0,"max":8}
+        elif type(value) is float and key in {"nbdevup","nbdevdn","nbdev"}:
+            schema[key] = {"type":"number","min":0,"max":10}
+    return schema
+
+def configure(function, overrides):
+    if overrides is None:
+        return
+    defaults = dict(function.parameters)
+    schema = parameter_schema(defaults)
+    if not isinstance(overrides,dict) or len(overrides)>12 or not set(overrides).issubset(schema):
+        raise ValueError("Unsupported parameter")
+    for key,value in overrides.items():
+        spec = schema[key]
+        if type(value) not in (int,float) or not math.isfinite(value):
+            raise ValueError("Invalid numeric parameter")
+        if spec["type"]=="integer" and type(value) is not int:
+            raise ValueError("Integer required")
+        if not spec["min"] <= value <= spec["max"]:
+            raise ValueError("Parameter out of bounds")
+    function.set_parameters({**defaults,**overrides})
+
 def catalogue():
     talib, abstract = _library()
     items = []
@@ -24,13 +53,13 @@ def catalogue():
                 inputs.extend([value] if isinstance(value,str) else value)
             items.append({"name":name,"group":group,"description":info["display_name"],
                           "inputs":inputs,"outputs":list(info["output_names"]),
-                          "parameters":dict(f.parameters),"lookback":int(f.lookback),
+                          "parameters":dict(f.parameters),"parameter_schema":parameter_schema(dict(f.parameters)),"lookback":int(f.lookback),
                           "supported":set(inputs).issubset(OHLCV)})
     return {"library":"TA-Lib","version":talib.__version__,"indicators":items,
-            "limitations":["Paramètres par défaut uniquement. Aucun indicateur personnalisé exécuté.",
+            "limitations":["Paramètres natifs modifiables selon le schéma autorisé. Aucun code personnalisé exécuté.",
                            "Disponibilité ne signifie pas validation mathématique indépendante."]}
 
-def evaluate(pair, name):
+def evaluate(pair, name, parameters=None):
     if pair not in lab.PAIRS:
         raise ValueError("Invalid pair")
     talib, abstract = _library()
@@ -40,6 +69,7 @@ def evaluate(pair, name):
     inputs = []
     for value in f.info["input_names"].values():
         inputs.extend([value] if isinstance(value,str) else value)
+    configure(f, parameters)
     if not set(inputs).issubset(OHLCV):
         raise ValueError("Unsupported input")
     if not _gate.acquire(blocking=False):
