@@ -5,6 +5,8 @@ import { MarkdownIndex } from '../dist/web/markdown-index.js';
 const quantTools=[
  {name:'quant_inventory',description:'Couverture et intégrité des séries historiques locales.',route:'inventory'},
  {name:'quant_experiments',description:'Dernières expériences enregistrées et métriques, sans exécution.',route:'experiments'},
+ {name:'quant_calculation_status',description:'État du calcul de recherche courant, aucune commande.',route:'backtest/status'},
+ {name:'quant_hyperopt_history',description:'Historique des optimisations de recherche.',route:'hyperopt/history'},
  {name:'quant_strategies',description:'Stratégies de recherche autorisées et empreintes.',route:'strategies'},
  {name:'quant_market',description:'Contexte public Hyperliquid, descriptif et non prédictif.',route:'market'},
  {name:'quant_indicator_audit',description:'Audit numérique et temporel d’une stratégie autorisée.',route:'indicator-audit',selection:true}

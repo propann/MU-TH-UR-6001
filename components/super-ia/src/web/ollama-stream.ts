@@ -34,16 +34,66 @@ export async function* readOllamaEvents(body: ReadableStream<Uint8Array>): Async
   }
 }
 
+/** Separate inline reasoning tags even when Ollama splits tags across events.
+ * Keep an incomplete tag buffered; never emit an unclosed reasoning block.
+ */
+export class InlineReasoningFilter {
+  private pending = '';
+  private hidden = false;
+  thinking = '';
+  push(chunk: string, final = false): string {
+    this.pending += chunk;
+    let visible = '';
+    while (this.pending.length) {
+      const match = /<\/?think>/i.exec(this.pending);
+      if (match) {
+        const prefix = this.pending.slice(0, match.index);
+        if (this.hidden) this.thinking += prefix;
+        else visible += prefix;
+        this.hidden = !match[0].startsWith('</');
+        this.pending = this.pending.slice(match.index + match[0].length);
+        continue;
+      }
+      let keep = 0;
+      if (!final) {
+        for (const tag of ['<think>', '</think>']) {
+          for (let n = 1; n < tag.length; n++) {
+            if (this.pending.toLowerCase().endsWith(tag.slice(0,n))) keep = Math.max(keep,n);
+          }
+        }
+      }
+      const text = this.pending.slice(0,this.pending.length-keep);
+      this.pending = this.pending.slice(this.pending.length-keep);
+      if (this.hidden) this.thinking += text;
+      else visible += text;
+      break;
+    }
+    return visible;
+  }
+}
+
 /** Accumule le tour pour Ollama ; seule l'activité et la réponse sont relayées. */
 export async function collectOllamaReply(response: any, emit?: (event: any) => void): Promise<{payload: any; streaming: boolean}> {
   if (!String(response.headers?.get('content-type') || '').includes('ndjson')) {
     const payload = await response.json();
     if (payload?.error) throw new Error(String(payload.error));
+    if (typeof payload?.message?.content === 'string') {
+      const filter = new InlineReasoningFilter();
+      payload.message.content = filter.push(payload.message.content, true);
+      if (filter.thinking) payload.message.thinking = String(payload.message.thinking || '') + filter.thinking;
+    }
     return {payload, streaming: false};
   }
   if (!response.body) throw new Error('Flux Ollama absent.');
   const message: any = {role: 'assistant', content: '', thinking: '', tool_calls: []};
   let metadata: any = {}, phase = '';
+  const filter = new InlineReasoningFilter();
+  const publish = (text: string) => {
+    if (!text) return;
+    message.content += text;
+    if (phase !== 'writing') {phase = 'writing';emit?.({type: 'status', phase: 'writing', message: 'Le modèle rédige la réponse…'});}
+    emit?.({type: 'delta', text});
+  };
   for await (const event of readOllamaEvents(response.body)) {
     const part = event.message || {};
     if (typeof part.thinking === 'string' && part.thinking) {
@@ -51,14 +101,17 @@ export async function collectOllamaReply(response: any, emit?: (event: any) => v
       if (phase !== 'thinking') {phase = 'thinking';emit?.({type: 'thinking', message: 'Le modèle réfléchit…'});}
     }
     if (typeof part.content === 'string' && part.content) {
-      message.content += part.content;
-      if (phase !== 'writing') {phase = 'writing';emit?.({type: 'status', phase: 'writing', message: 'Le modèle rédige la réponse…'});}
-      emit?.({type: 'delta', text: part.content});
+      const before = filter.thinking.length;
+      const visible = filter.push(part.content);
+      if (filter.thinking.length > before && phase !== 'thinking') {phase = 'thinking';emit?.({type: 'thinking', message: 'Le modèle réfléchit…'});}
+      publish(visible);
     }
     if (Array.isArray(part.tool_calls)) message.tool_calls.push(...part.tool_calls);
     const {message: ignored, ...rest} = event;
     metadata = {...metadata, ...rest};
   }
+  publish(filter.push('', true));
+  message.thinking += filter.thinking;
   // Le champ thinking reste dans la requête courante pour les tours d'outils,
   // jamais dans les événements clients ni dans la base des conversations.
   return {payload: {...metadata, message}, streaming: true};
