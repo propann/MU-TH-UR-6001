@@ -3,7 +3,7 @@ const { ItemView, Plugin, PluginSettingTab, Setting, requestUrl } = require('obs
 const VIEW_TYPE = 'quant-trading-view';
 const RESEARCH_URL = 'http://127.0.0.1:8787/';
 const HOME = 'home';
-const READ_ROUTES = ['inventory','experiments','indicators','strategies','backtest/status','series','indicator-audit','market','indicator-series','composer/catalog','composer/series','compare','hyperopt/history','backtest/session'];
+const READ_ROUTES = ['inventory','experiments','indicators','strategies','strategy/detail','backtest/status','series','indicator-audit','market','indicator-series','composer/catalog','composer/series','compare','hyperopt/history','backtest/session'];
 function researchBase(endpoint) {
   if (!endpoint) return RESEARCH_URL;
   const url = new URL(endpoint);
@@ -239,10 +239,47 @@ class TradingView extends ItemView {
     const loaders={
       data:async()=>table(['Marché','Intervalle','Type','Lignes','Début UTC','Fin UTC','État'],(await read('inventory')).map(x=>[x.pair,x.timeframe,x.kind,x.rows,x.start,x.end,x.status])),
       experiments:async()=>table(['ID','Date','Stratégie','Période','État','Trades','Profit %','Drawdown','Profit factor'],(await read('experiments')).map(x=>[x.id?.slice(0,8),x.created_at,x.strategy,x.timerange,x.status,x.metrics?.total_trades,x.metrics?.profit_total==null?null:(100*x.metrics.profit_total).toFixed(2),x.metrics?.max_drawdown_account,x.metrics?.profit_factor])),
-      strategies:async()=>table(['Stratégie','SHA256'],(await read('strategies')).map(x=>[x.name,x.sha256])),
       research:async()=>{const d=await read('inventory');table(['Marché','Intervalle','Type','État'],d.map(x=>[x.pair,x.timeframe,x.kind,x.status]));},
     };
     if(loaders[tab]){button('Actualiser',loaders[tab]);void run(loaders[tab]);return;}
+    if(tab==='strategies'){
+      const registry=controls.createDiv({cls:'quant-strategy-registry'});
+      const chosen=registry.createEl('select',{attr:{'aria-label':'Stratégie de recherche'}});
+      // Keep persistent controls outside output, which run() clears.
+      const editor=controls.createDiv({cls:'quant-strategy-editor'});
+      const info=editor.createEl('p',{text:'Sources de recherche uniquement. Aucun brouillon exécuté ni déployé.'});
+      const title=editor.createEl('input',{attr:{type:'text','aria-label':'Nom du brouillon',placeholder:'Nom du brouillon'}});
+      const drafts=editor.createEl('select',{attr:{'aria-label':'Brouillons sauvegardés'}});
+      const draftStatus=editor.createEl('p',{attr:{role:'status'}});
+      const code=editor.createEl('textarea',{attr:{rows:'24','aria-label':'Code Python du brouillon',spellcheck:'false'}});
+      let original=null, dirty=false;
+      code.oninput=()=>{dirty=true;draftStatus.setText('Brouillon modifié, non sauvegardé.');};
+      const library=()=>this.plugin.settings.strategyDrafts||{};
+      const refreshDrafts=()=>{drafts.empty();drafts.createEl('option',{text:'Brouillons sauvegardés',attr:{value:''}});for(const n of Object.keys(library()).sort())drafts.createEl('option',{text:n,attr:{value:n}});drafts.value='';};
+      refreshDrafts();
+      const display=(p)=>{
+        output.createEl('h3',{text:p.name||chosen.value});
+        output.createEl('p',{text:p.documentation||'Aucune documentation déclarée.'});
+        output.createEl('small',{text:'SHA256 source : '+p.sha256});
+        table(['Configuration déclarée','Valeur'],Object.entries(p.settings||{}).map(([k,v])=>[k,v==null?'Non statique':typeof v==='object'?JSON.stringify(v):v]));
+        table(['Paramètre','Type','Plage / choix','Défaut','Espace','Optimisé'],(p.parameters||[]).map(x=>[x.name,x.kind,JSON.stringify(x.args),x.options?.default,x.options?.space,x.options?.optimize]));
+        output.createEl('p',{text:'Méthodes : '+(p.methods||[]).join(', ')});
+      };
+      const load=async()=>{if(dirty)throw Error('Sauvegarde le brouillon ou clique sur Réinitialiser avant de changer de source.');const p=await read('strategy/detail',query({name:chosen.value}));if(!live())return;if(typeof p.code!=='string'||p.name!==chosen.value)throw Error('Source invalide');original=p;code.value=p.code;dirty=false;info.setText('Source de référence : '+p.name+' · '+p.sha256);draftStatus.setText('Copie de travail, aucune écriture serveur.');display(p);};
+      const openSource=registry.createEl('button',{text:'Charger la source',attr:{type:'button'}});openSource.onclick=()=>run(load);
+      const reset=editor.createEl('button',{text:'Réinitialiser',attr:{type:'button'}});reset.onclick=()=>{if(!original)return;if(dirty&&!reset.confirm){reset.confirm=true;draftStatus.setText('Cliquer de nouveau pour abandonner les modifications.');return;}reset.confirm=false;code.value=original.code;dirty=false;draftStatus.setText('Copie de travail réinitialisée.');};
+      const save=editor.createEl('button',{text:'Enregistrer un brouillon',attr:{type:'button'}});
+      save.onclick=async()=>{try{if(!original)throw Error('Charge une source de référence');const n=String(title.value||'').trim();if(!/^[a-zA-Z0-9 _-]{1,60}$/.test(n)||['__proto__','constructor','prototype'].includes(n))throw Error('Nom invalide');const old=library();if(Object.hasOwn(old,n))throw Error('Nom déjà utilisé : choisis un autre nom');if(Object.keys(old).length>=20||!code.value.trim()||code.value.length>65536)throw Error('Limite : 20 brouillons, 65536 caractères chacun');await this.plugin.saveStrategyDrafts({...old,[n]:{strategy:original.name,sha256:original.sha256,code:code.value}});if(live()){dirty=false;refreshDrafts();drafts.value=n;draftStatus.setText('Brouillon sauvegardé · non exécutable.');}}catch(e){if(live())draftStatus.setText(e.message);}};
+      const reopen=editor.createEl('button',{text:'Recharger le brouillon',attr:{type:'button'}});
+      reopen.onclick=async()=>{try{if(dirty)throw Error('Sauvegarde ou réinitialise d’abord la copie de travail');const d=library()[drafts.value];if(!d)throw Error('Choisir un brouillon');const p=await read('strategy/detail',query({name:d.strategy}));if(!live())return;original=p;chosen.value=d.strategy;code.value=d.code;title.value=drafts.value;dirty=false;info.setText('Référence : '+p.name+' · '+p.sha256);draftStatus.setText(p.sha256===d.sha256?'Brouillon rechargé.':'Source serveur modifiée depuis la création du brouillon.');output.empty();display(p);}catch(e){if(live())draftStatus.setText(e.message);}};
+      let deleteName='';
+      const del=editor.createEl('button',{text:'Supprimer le brouillon sauvegardé',attr:{type:'button'}});
+      drafts.onchange=()=>{deleteName='';};
+      del.onclick=async()=>{const n=drafts.value;if(!n)return;if(deleteName!==n){deleteName=n;draftStatus.setText('Cliquer de nouveau pour confirmer : '+n);return;}try{const next={...library()};delete next[n];await this.plugin.saveStrategyDrafts(next);if(live()){deleteName='';refreshDrafts();draftStatus.setText('Brouillon supprimé.');}}catch(e){if(live())draftStatus.setText(e.message);}};
+      const pair=select('Marché pour audit',pairs);
+      button('Auditer la référence serveur',async()=>{if(!original)throw Error('Charge une source');const a=await read('indicator-audit',query({pair:pair.value,strategy:original.name}));output.createEl('p',{text:'Audit de la référence installée, jamais du brouillon · OHLCV '+(a.ohlcv_preserved?'préservé':'non confirmé')+' · '+a.rows+' bougies'});table(['Indicateur','NaN','Infini','Préfixe','Formule'],a.indicators.map(x=>[x.name,x.missing_after_warmup,x.infinite_after_warmup,x.prefix_stable?'OK':'Échec',x.formula_check?.status]));for(const note of a.limitations||[])output.createEl('small',{text:note});});
+      void run(async()=>{const list=await read('strategies');if(!live())return;if(!list.length)throw Error('Aucune stratégie de recherche');for(const r of list)chosen.createEl('option',{text:r.name,attr:{value:r.name}});chosen.value=list[0].name;await load();});return;
+    }
     if(tab==='market'){
       const pair=select('Marché',pairs),strategy=select('Stratégie',strategies);
       const load=async()=>{const p=await read('series',query({pair:pair.value,strategy:strategy.value}));if(!live())return;marketTerminal(output,p,live);table(['Date UTC','Open','High','Low','Close','RSI'],p.rows.slice(-12).reverse().map(r=>[r.date,r.open,r.high,r.low,r.close,r.rsi]));};
@@ -483,6 +520,7 @@ class QuantTrading extends Plugin {
     try { saved = await this.loadData(); } catch(error) { console.warn('[QuantCore] Preferences:',error); }
     this.settings = { endpoint: '' };
     if(saved?.compositions&&typeof saved.compositions==='object'&&!Array.isArray(saved.compositions))this.settings.compositions=Object.fromEntries(Object.entries(saved.compositions).filter(([k,v])=>/^[a-zA-Z0-9 _-]{1,60}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&Array.isArray(v)&&v.length>=1&&v.length<=8).slice(0,50));
+    if(saved?.strategyDrafts&&typeof saved.strategyDrafts==='object'&&!Array.isArray(saved.strategyDrafts))this.settings.strategyDrafts=Object.fromEntries(Object.entries(saved.strategyDrafts).filter(([k,v])=>/^[a-zA-Z0-9 _-]{1,60}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&v&&typeof v.strategy==='string'&&typeof v.sha256==='string'&&typeof v.code==='string'&&v.code.length<=65536).slice(0,20));
     try { if (saved?.endpoint) this.settings.endpoint = normalizeEndpoint(saved.endpoint); } catch {}
     this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
     this.addRibbonIcon('chart-candlestick', 'Ouvrir Trading · FreqUI', () => this.activateView());
@@ -503,6 +541,10 @@ class QuantTrading extends Plugin {
   }
   async saveCompositions(compositions) {
     const next={...this.settings,compositions};
+    await this.saveData(next);this.settings=next;
+  }
+  async saveStrategyDrafts(strategyDrafts) {
+    const next={...this.settings,strategyDrafts};
     await this.saveData(next);this.settings=next;
   }
   async openAtStartup() {

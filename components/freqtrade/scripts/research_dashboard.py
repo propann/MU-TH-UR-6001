@@ -13,6 +13,7 @@ import research_compare
 import research_indicator_catalog as indicators
 import research_indicator_composer as composer
 import research_hyperopt as hyperopt
+import strategy_studio
 import secrets
 import os
 
@@ -147,6 +148,11 @@ class Handler(BaseHTTPRequestHandler):
                 data = lab.inventory()
             elif self.path == "/api/experiments":
                 data = experiments()
+            elif route.path == "/api/strategy/detail":
+                names = q.get("name", [])
+                if len(names) != 1:
+                    raise ValueError("Select exactly one strategy")
+                data = strategy_studio.research_detail(lab.ROOT / "strategies", names[0], lab.STRATEGIES)
             elif self.path == "/api/strategies":
                 data = [{"name": name, "sha256": lab.common.sha256(lab.ROOT / "strategies" / (name + ".py"))}
                         for name in sorted(lab.STRATEGIES)]

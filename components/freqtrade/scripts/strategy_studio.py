@@ -51,3 +51,40 @@ def inventory(root: Path):
         except (OSError, ValueError, SyntaxError):
             records.append({"file": path.name, "name": path.stem, "unavailable": True})
     return records
+
+
+def research_detail(root: Path, name: str, allowed):
+    """Read only explicitly approved research strategies; do not import Python."""
+    if name not in allowed:
+        raise ValueError("Stratégie de recherche non autorisée")
+    item = source(root, name + ".py")
+    tree = ast.parse(item["code"])
+    cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == name), None)
+    if cls is None:
+        raise ValueError("Classe de stratégie absente")
+    settings, parameters, methods = {}, [], []
+    keys = {"INTERFACE_VERSION", "timeframe", "can_short", "startup_candle_count", "minimal_roi", "stoploss", "trailing_stop", "trailing_stop_positive", "trailing_stop_positive_offset", "use_exit_signal", "exit_profit_only", "ignore_roi_if_entry_signal", "process_only_new_candles", "order_types", "order_time_in_force"}
+    def literal(node):
+        try:
+            value = ast.literal_eval(node)
+            # Accept JSON-safe literals only, never evaluate expressions or calls.
+            import json
+            json.dumps(value, allow_nan=False)
+            return value
+        except (ValueError, TypeError, SyntaxError, OverflowError):
+            return None
+    for node in cls.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            methods.append(node.name)
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if not isinstance(target, ast.Name):
+                continue
+            if target.id in keys:
+                settings[target.id] = literal(node.value)
+            if isinstance(node.value, ast.Call):
+                kind = getattr(node.value.func, "id", getattr(node.value.func, "attr", ""))
+                if kind in {"IntParameter", "DecimalParameter", "RealParameter", "BooleanParameter", "CategoricalParameter"}:
+                    parameters.append({"name":target.id,"kind":kind,"args":[literal(a) for a in node.value.args],"options":{k.arg:literal(k.value) for k in node.value.keywords if k.arg is not None}})
+    return {**item,"name":name,"settings":settings,"parameters":parameters,"methods":methods,"documentation":ast.get_docstring(cls) or ast.get_docstring(tree) or "", "execution_allowed":True}

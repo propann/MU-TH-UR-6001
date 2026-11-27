@@ -10,7 +10,7 @@ check "Quant Trading native interface" node --test components/super-ia/tests/qua
 check "SuperIA TypeScript" bash -c 'cd components/super-ia && npm run build'
 check "Mother, Sonic et intégration Obsidian" node --test components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs
 check "FreqUI policy" node --test components/freqtrade/tests/frequi-azoth.test.mjs
-for route in inventory experiments strategies indicators composer/catalog backtest/status hyperopt/history; do
+for route in inventory experiments strategies 'strategy/detail?name=IchiV1Research' indicators composer/catalog backtest/status hyperopt/history; do
  check "Research $route" curl -fsS --max-time 10 -o /dev/null "http://127.0.0.1:8787/api/$route"
 done
 check "Freqtrade ping" curl -fsS --max-time 10 http://127.0.0.1:8766/api/v1/ping

@@ -30,3 +30,5 @@
 .quant-engine-logs{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;background:#090e0b;color:#a6e89a;padding:12px;font-family:monospace}.quant-native-controls label{max-width:100%}.quant-native-table{overflow:auto}
 
 .quant-indicator-params{width:100%;padding:10px;border:1px solid #36533d;background:#101b12}.quant-indicator-params input{width:90px}.quant-indicator-params p{font-size:12px;color:#a6e89a}.quant-composer .quant-market-tools input,.quant-composer .quant-market-tools select{min-width:120px;max-width:100%}.quant-native-output small{display:block;color:var(--text-muted);margin:5px 0}
+
+.quant-strategy-editor{width:100%;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid #36533d;background:#090e0b}.quant-strategy-editor textarea{width:100%;min-height:320px;resize:vertical;font:13px/1.5 monospace;color:#a6e89a;background:#0b130e;white-space:pre;overflow:auto;tab-size:4}.quant-strategy-editor p{width:100%;margin:2px 0;color:var(--text-muted)}.quant-strategy-registry{display:flex;gap:8px;flex-wrap:wrap}
