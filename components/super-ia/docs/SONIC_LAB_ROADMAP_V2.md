@@ -24,3 +24,7 @@ Un lot par PR, code source Git, tests et docs liés au SHA, recettes de migratio
 
 ## Gel du 27 novembre
 La couverture audio positive des 500 recettes est acquise. R3 reste ouvert pour qualification logique, écoute, licences et activation. Ne pas démarrer un nouveau lot avant revue du [gel](SONIC_LAB_GEL_NATIVE_V3.md).
+
+## Point de livraison — Native V4, 27 novembre 20 h 30
+
+247484b installé sous Pop!_OS selon opérateur. 500 recettes, 98 tests réussis et CI verte rapportés ; 500 pattern-pass dans consolidation antérieure. R0/R3/R5 restent ouverts pour recette physique, écoute et vérification Mother/Engineer ; R4 pour samples réels et restauration. Gel fonctionnel : aucun nouveau lot avant qualification Linux, Windows ensuite. Voir [journal](SONIC_LAB_JOURNAL_2026-11-27.md) et [gel V4](SONIC_LAB_GEL_NATIVE_V4.md).
