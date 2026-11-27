@@ -202,7 +202,7 @@ class TradingView extends ItemView {
       const load=async()=>{const p=await read('series',query({pair:pair.value,strategy:strategy.value}));if(!live())return;marketTerminal(output,p,live);table(['Date UTC','Open','High','Low','Close','RSI'],p.rows.slice(-12).reverse().map(r=>[r.date,r.open,r.high,r.low,r.close,r.rsi]));};
       button('Graphique',load);
       button('Audit',async()=>{const p=await read('indicator-audit',query({pair:pair.value,strategy:strategy.value}));table(['Indicateur','NaN','Infini','Préfixe','Formule'],p.indicators.map(a=>[a.name,a.missing_after_warmup,a.infinite_after_warmup,a.prefix_stable?'OK':'Échec',a.formula_check?.status]));});
-      button('Mother',async()=>{const p=await read('market');table(['Marché','Prix','Variation 24h'],p.markets.map(x=>[x.coin,x.mark_price,x.change_24h_pct]));});
+      button('Mother',async()=>{const p=await read('market');if(!live())return;output.createEl('p',{text:'Hyperliquid · '+p.observed_at+' · Régime : '+p.diagnostic.regime_24h+' (diagnostic descriptif)'});table(['Marché','Prix','Variation 24h %','Funding horaire %','Volume 24h USDC'],p.markets.map(x=>[x.coin,x.mark_price,x.change_24h_pct,x.funding_hourly_pct,x.volume_24h_usdc]));});
       void run(load);return;
     }
     if(tab==='indicators'){
@@ -221,16 +221,75 @@ class TradingView extends ItemView {
     }
     if(tab==='composer'){
       const pair=select('Marché',pairs);
-      const nodes=controls.createEl('textarea',{attr:{rows:'8','aria-label':'Composition JSON'}});
-      nodes.value=JSON.stringify([{id:'r',op:'RSI',input:'close',parameters:{timeperiod:14}},{id:'e',op:'EMA',input:'r.real',parameters:{timeperiod:9}}],null,2);
-      const load=async()=>{const p=await read('composer/series',query({pair:pair.value,nodes:JSON.stringify(JSON.parse(nodes.value))}));for(const key of p.outputs)plot(p.rows,[key],(r,k)=>r.values[k]);audit(p);};
-      button('Calculer la composition',load);void run(load);return;
+      const editor=controls.createDiv({cls:'quant-composer'});
+      const actions=editor.createDiv({cls:'quant-market-tools'});
+      const graph=editor.createDiv({cls:'quant-composer-graph'});
+      const feedback=editor.createEl('p',{attr:{role:'status'}});
+      const json=editor.createEl('textarea',{attr:{rows:'6','aria-label':'Composition JSON'}});
+      const nodes=this.composerNodes ||= [{id:'r',op:'RSI',input:'close',parameters:{timeperiod:14}},{id:'e',op:'EMA',input:'r.real',parameters:{timeperiod:9}}];
+      let ops={},max=8;
+      const fields=['open','high','low','close','volume'];
+      const sources=i=>[...fields,...nodes.slice(0,i).flatMap(n=>(ops[n.op]?.outputs||[]).map(k=>n.id+'.'+k))];
+      const serialize=()=>{json.value=JSON.stringify(nodes,null,2);};
+      const makeSelect=(parent,values,value,label)=>{
+        const s=parent.createEl('select',{attr:{'aria-label':label}});
+        for(const v of values)s.createEl('option',{text:v,attr:{value:v}});
+        s.value=value;return s;
+      };
+      const validate=()=>{
+        if(!nodes.length||nodes.length>max)throw Error('Composition : 1 à '+max+' blocs');
+        const ids=new Set(fields);
+        nodes.forEach((n,i)=>{
+          if(!/^[a-zA-Z][a-zA-Z0-9_]{0,23}$/.test(n.id)||ids.has(n.id))throw Error('Identifiant invalide ou dupliqué : '+n.id);
+          ids.add(n.id);
+          if(!ops[n.op]||!sources(i).includes(n.input))throw Error('Source ou opération invalide dans '+n.id);
+          if(!n.parameters||typeof n.parameters!=='object'||Array.isArray(n.parameters))throw Error('Paramètres invalides');
+          for(const [k,v] of Object.entries(n.parameters)){const spec=ops[n.op].schema[k];if(!spec||typeof v!=='number'||!Number.isFinite(v)||v<spec.min||v>spec.max||(spec.type==='integer'&&!Number.isInteger(v)))throw Error('Paramètre invalide : '+n.id+'.'+k);}
+          if(n.op==='zscore'&&!('period' in n.parameters))throw Error('Période zscore requise');
+        });
+      };
+      const renderGraph=()=>{
+        graph.empty();
+        nodes.forEach((n,i)=>{
+          const card=graph.createDiv({cls:'quant-composer-node'});
+          card.createEl('strong',{text:'0'+(i+1)+' // '+n.id});
+          const source=makeSelect(card,[...new Set([...sources(i),n.input])],n.input,'Source '+n.id);
+          source.onchange=()=>{n.input=source.value;serialize();};
+          const op=makeSelect(card,Object.keys(ops),n.op,'Opération '+n.id);
+          op.onchange=()=>{n.op=op.value;n.parameters={...ops[n.op].defaults};renderGraph();};
+          const params=card.createDiv({cls:'quant-composer-params'});
+          for(const [key,spec] of Object.entries(ops[n.op]?.schema||{})){
+            const label=params.createEl('label',{text:key});
+            const field=label.createEl('input',{attr:{type:'number',min:String(spec.min),max:String(spec.max),step:spec.type==='integer'?'1':'any'}});
+            field.value=String(n.parameters[key]??ops[n.op].defaults[key]??spec.min);
+            field.onchange=()=>{n.parameters[key]=field.value===''?null:Number(field.value);serialize();};
+          }
+          card.createEl('small',{text:'SORTIES : '+(ops[n.op]?.outputs||[]).map(k=>n.id+'.'+k).join(' · ')});
+          const remove=card.createEl('button',{text:'Supprimer',attr:{type:'button'}});
+          remove.disabled=nodes.length===1;
+          remove.onclick=()=>{if(nodes.length>1){nodes.splice(i,1);renderGraph();}};
+        });
+        serialize();
+        try{validate();feedback.setText('Graphe valide · '+nodes.length+'/'+max+' blocs');}catch(e){feedback.setText(e.message);}
+      };
+      const load=async()=>{validate();const p=await read('composer/series',query({pair:pair.value,nodes:JSON.stringify(nodes)}));if(!live())return;output.createEl('p',{text:p.candles_used+' bougies analysées · '+p.outputs.length+' sorties'});for(const key of p.outputs)plot(p.rows,[key],(r,k)=>r.values[k]);audit(p);};
+      void run(async()=>{
+        const c=await read('composer/catalog'),catalog=await read('indicators');if(!live())return;
+        max=Math.min(8,c.max_nodes);
+        for(const name of c.functions){const item=catalog.indicators.find(x=>x.name===name&&x.supported);if(item){const schema=item.parameter_schema||{};ops[name]={schema,outputs:item.outputs,defaults:Object.fromEntries(Object.keys(schema).map(k=>[k,item.parameters[k]]))};}}
+        for(const name of c.transforms)ops[name]={schema:name==='zscore'?{period:{type:'integer',min:2,max:500}}:{},defaults:name==='zscore'?{period:20}:{},outputs:['value']};
+        const add=actions.createEl('button',{text:'+ Bloc',attr:{type:'button'}});
+        add.onclick=()=>{if(nodes.length>=max){feedback.setText('Maximum '+max+' blocs');return;}let i=1;while(nodes.some(n=>n.id==='n'+i))i++;nodes.push({id:'n'+i,op:'EMA',input:sources(nodes.length).at(-1)||'close',parameters:{timeperiod:14}});renderGraph();};
+        const apply=actions.createEl('button',{text:'Importer JSON',attr:{type:'button'}});
+        apply.onclick=()=>{const old=nodes.slice();try{const next=JSON.parse(json.value);if(!Array.isArray(next)||next.some(n=>!n||Object.keys(n).sort().join(',')!=='id,input,op,parameters'))throw Error('Format de composition invalide');nodes.splice(0,nodes.length,...next);validate();renderGraph();}catch(e){nodes.splice(0,nodes.length,...old);feedback.setText(e.message);}};
+        button('Calculer la composition',load);renderGraph();await load();
+      });return;
     }
     if(tab==='compare'){
       void run(async()=>{const history=(await read('experiments')).filter(x=>x.status==='completed');if(!live())return;
         const choices=history.slice(0,20).map(x=>{const l=controls.createEl('label',{text:x.strategy+' '+x.timerange+' '});const i=l.createEl('input',{attr:{type:'checkbox'}});i.checked=false;return [i,x.id];});
         if(choices.length)choices[0][0].checked=true;
-        const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await read('compare',q);for(const e of p.experiments)plot(e.curve,['return_pct'],(r,k)=>r[k]);table(['Stratégie','Période','Trades','Profit'],p.experiments.map(e=>[e.strategy,e.timerange,e.metrics.total_trades,e.metrics.profit_total]));};
+        const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await read('compare',q);output.createEl('p',{text:p.same_conditions?'Conditions de simulation comparables (historiques non figés)':'Attention : conditions de simulation différentes.'});for(const e of p.experiments){output.createEl('h3',{text:e.strategy+' · '+e.timerange});plot(e.curve,['return_pct'],(r,k)=>r[k]);}table(['Stratégie','Période','Trades','Profit %'],p.experiments.map(e=>[e.strategy,e.timerange,e.metrics.total_trades,Number.isFinite(e.metrics.profit_total)?(e.metrics.profit_total*100).toFixed(2):null]));};
         button('Comparer',compare);if(choices.length)await compare();
       });return;
     }
