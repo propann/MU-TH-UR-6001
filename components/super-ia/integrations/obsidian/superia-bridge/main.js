@@ -100,7 +100,7 @@ class BackendConnection {
 }
 
 class TradingView extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=true;this.tab='overview';this.offset=0;this.sequence=0;this.autoscroll=true;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.closed=true;this.tab='research';this.offset=0;this.sequence=0;this.autoscroll=true;}
   getViewType(){return TRADING_VIEW_TYPE;}
   getDisplayText(){return 'Trading · Quant Core';}
   getIcon(){return 'chart-candlestick';}
@@ -110,7 +110,7 @@ class TradingView extends ItemView {
     this.contentEl.createEl('p',{text:'Lecture seule · simulation exigée pour les données détaillées',cls:'superia-setting-help'});
     this.status=this.contentEl.createEl('p',{attr:{role:'status','aria-live':'polite'}});
     const nav=this.contentEl.createDiv({cls:'superia-trading-tabs'});this.tabs=[];
-    for(const [key,label] of [['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Graphique'],['strategy','Stratégie / paires'],['logs','Journaux'],['backtests','Backtests']]){
+    for(const [key,label] of [['research','Recherche locale'],['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Graphique'],['strategy','Stratégie / paires'],['logs','Journaux'],['backtests','Backtests']]){
       const button=nav.createEl('button',{text:label,type:'button'});button.onclick=()=>{this.tab=key;void this.refresh();};this.tabs.push([key,button]);
     }
     const tools=this.contentEl.createDiv({cls:'superia-bridge-actions'});
@@ -134,6 +134,21 @@ class TradingView extends ItemView {
     this.tabs.forEach(([key,button])=>{button.disabled=key===tab;});
     this.status.setText('Lecture du moteur…');
     try{
+      if(tab==='research'){
+        const [inventory,experiments,strategies]=await Promise.all(['inventory','experiments','strategies'].map(name=>this.plugin.localQuant(name)));
+        if(this.closed || seq!==this.sequence || tab!==this.tab)return;
+        this.body.empty();
+        this.status.setText('LABORATOIRE LOCAL · lecture seule · '+new Date().toLocaleTimeString('fr-FR'));
+        this.grid(this.body,[['Séries continues',inventory.filter(x=>x.status==='complete').length+'/'+inventory.length],['Enregistrements',inventory.reduce((a,x)=>a+(x.rows||0),0)],['Expériences affichées',experiments.length],['Bot dry-run','Non confirmé par le laboratoire']]);
+        this.body.createEl('h3',{text:'Historiques locaux'});
+        this.table(this.body,[['pair','Paire'],['timeframe','Période'],['kind','Type'],['rows','Lignes'],['end','Fin UTC'],['status','État']],inventory);
+        this.body.createEl('h3',{text:'Expériences'});
+        this.table(this.body,[['strategy','Stratégie'],['timerange','Période'],['status','État'],['trades','Trades'],['profit','Profit %']],experiments.map(x=>({...x,trades:x.metrics?.total_trades,profit:typeof x.metrics?.profit_total==='number'?(100*x.metrics.profit_total).toFixed(2):null})));
+        this.body.createEl('h3',{text:'Stratégies autorisées'});
+        this.table(this.body,[['name','Nom'],['sha256','SHA256']],strategies);
+        this.body.createEl('a',{text:'Ouvrir le terminal graphique QuantCore',href:'http://127.0.0.1:8787/',attr:{target:'_blank',rel:'noopener noreferrer'}});
+        return;
+      }
       if(tab==='logs'){
         const result=await this.plugin.api('api/trading/logs?limit=200');if(this.closed || seq!==this.sequence || tab!==this.tab)return;
         this.logs=Array.isArray(result.data?.messages)?result.data.messages:[];
@@ -1469,6 +1484,7 @@ class SuperIABridge extends Plugin {
     this.registerView(TRADING_VIEW_TYPE,leaf=>new TradingView(leaf,this));
     this.registerView(SONIC_VIEW_TYPE,leaf=>this.app.vault.adapter?.read?new IntegratedSonicView(leaf,this):new SonicLabView(leaf,this));
     this.addRibbonIcon('audio-lines','Ouvrir Sonic Lab',()=>this.activateSonic());
+    this.addCommand({id:'open-quantcore',name:'Ouvrir QuantCore Trading',callback:()=>this.activateTrading()});
     this.addCommand({id:'open-sonic-lab',name:'Ouvrir Sonic Lab',callback:()=>this.activateSonic()});
     this.addRibbonIcon('bot', 'Ouvrir Super IA', () => this.activateView());
     this.addCommand({ id: 'open-superia', name: 'Ouvrir le panneau Super IA', callback: () => this.activateView() });
@@ -1524,6 +1540,19 @@ class SuperIABridge extends Plugin {
         callbacks.request?.(request);
         request.end(body===undefined?undefined:JSON.stringify(body));
       }catch(error){fail(error);request?.destroy();}
+    });
+  }
+  async localQuant(name){
+    if(!['inventory','experiments','strategies'].includes(name))throw new Error('Route QuantCore interdite.');
+    return new Promise((resolve,reject)=>{
+      const req=require('http').get('http://127.0.0.1:8787/api/'+name,{headers:{Accept:'application/json'}},res=>{
+        let size=0;const chunks=[];
+        res.on('data',chunk=>{size+=chunk.length;if(size>1000000)req.destroy(new Error('Réponse QuantCore trop grande.'));else chunks.push(chunk);});
+        res.on('error',reject);
+        res.on('end',()=>{try{if(res.statusCode!==200)throw Error('QuantCore HTTP '+res.statusCode);const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!Array.isArray(value))throw Error('Réponse QuantCore invalide');resolve(value);}catch(e){reject(e);}});
+      });
+      const timer=setTimeout(()=>req.destroy(new Error('Délai QuantCore dépassé')),10000);
+      req.on('close',()=>clearTimeout(timer));req.on('error',()=>reject(new Error('Laboratoire local inaccessible sur 127.0.0.1:8787. Vérifie le conteneur dashboard sur ce poste.')));
     });
   }
   async api(path, body, options={}) {
