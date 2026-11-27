@@ -13,12 +13,29 @@ export function configuredChatTargets(raw:string|undefined):ChatTarget[]{
     seen.add(key);return {port:x.port,model:x.model,digest:x.digest};
   });
 }
+/** A resident model is a latency hint, not a free-VRAM measurement.
+ * Never use runtime metadata to authorize a model or bypass digest verification. */
+export type RuntimeProbe=(port:11434|11435)=>Promise<readonly {name:string;digest:string}[]>;
+export async function residentModels(port:11434|11435):Promise<readonly {name:string;digest:string}[]>{
+ const r=await fetch("http://127.0.0.1:"+port+"/api/ps",{method:"GET",redirect:"error",signal:AbortSignal.timeout(1200)});
+ if(!r.ok)throw Error("Runtime indisponible");
+ const d=await r.json();
+ if(!Array.isArray(d.models))throw Error("Runtime invalide");
+ return d.models.slice(0,32).filter((m:any)=>typeof m.name==="string"&&typeof m.digest==="string"&&!m.remote_host&&!m.remote_model).map((m:any)=>({name:m.name,digest:m.digest}));
+}
 export class ChatNodePool{
   private busy=new Set<number>();
-  constructor(private readonly targets:readonly ChatTarget[],private readonly preferGpu=process.env.MOTHER_PREFER_WINDOWS_GPU==="1",private readonly verifyTarget=(t:ChatTarget)=>new LocalOllama(t.port).verify(t.model,t.digest,"completion")){}
+  constructor(private readonly targets:readonly ChatTarget[],private readonly preferGpu=process.env.MOTHER_PREFER_WINDOWS_GPU==="1",private readonly verifyTarget=(t:ChatTarget)=>new LocalOllama(t.port).verify(t.model,t.digest,"completion"),private readonly probe:RuntimeProbe|undefined=process.env.MOTHER_RESIDENT_ROUTING==="1"?residentModels:undefined){}
   models(){return [...new Set(this.targets.map(t=>t.model))].map(name=>({name}));}
   async acquire(model:string,signal:AbortSignal){
-    const choices=this.targets.filter(t=>t.model===model).sort((a,b)=>this.preferGpu?b.port-a.port:a.port-b.port);
+    const choices=this.targets.filter(t=>t.model===model&&!this.busy.has(t.port));
+    const resident=new Set<number>();
+    if(this.probe&&choices.length>1){
+      await Promise.all(choices.map(async t=>{
+        try{const rows=await this.probe!(t.port);if(rows.some(r=>r.name===t.model&&r.digest===t.digest))resident.add(t.port);}catch{}
+      }));
+    }
+    choices.sort((a,b)=>Number(resident.has(b.port))-Number(resident.has(a.port))||(this.preferGpu?b.port-a.port:a.port-b.port));
     for(const t of choices){
       if(signal.aborted)throw Error("Requête annulée.");
       if(this.busy.has(t.port))continue;

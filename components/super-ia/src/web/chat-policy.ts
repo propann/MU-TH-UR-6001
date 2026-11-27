@@ -11,6 +11,14 @@ export function chatPolicy(question:string,model:string,options:{musical:boolean
 }
 export function selectToolNames(question:string,names:readonly string[],quick:boolean):string[]{
  if(quick)return [];
+ // Exact explicit tool identifiers are stronger than broad domain keywords.
+ // Do not widen permissions: names already contains only eligible tools.
+ const explicit=question.match(/\b(?:quant_[a-z_]+|engineering_[a-z_]+|mother_trading_[a-z_]+|ollama_runtime|host_resources|vault_search|memory_search|workspace_stats|system_info|get_datetime)\b/gi)||[];
+ const requested=[...new Set(explicit.map(n=>n.toLowerCase()))];
+ if(requested.length&&/^(?:appelle|utilise|execute|exécute|lance)\s/i.test(question.trim())&&!/\b(et puis|ensuite|enregistre|ecris|écris|modifie|redige|rédige)\b/i.test(question)){
+  const selected=names.filter(n=>requested.includes(n));
+  if(selected.length===requested.length)return selected;
+ }
  // Restrict only high-confidence domains; otherwise preserve the full eligible catalog.
  const q=question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const domains=[

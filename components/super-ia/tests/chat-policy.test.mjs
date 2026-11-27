@@ -20,3 +20,11 @@ test('domaines ciblés et tâches mixtes',()=>{
 });
 
 test('présence même dans un historique pollué',()=>{for(const question of ['tu vie','tu vis','tu es en vie','bonjour mother']){const p=chatPolicy(question,'qwen3:8b',{musical:false,history:true,vaultContext:true,memoryContext:true});assert.equal(p.quick,true);assert.equal(p.vault,false);assert.equal(p.memory,false);}});
+
+test('explicit read-only tool selection preserves eligibility and mixed intent',()=>{
+ const names=['quant_inventory','quant_experiments','engineering_services','calc'];
+ assert.deepEqual(selectToolNames('Appelle quant_inventory et résume les données',names,false),['quant_inventory']);
+ assert.deepEqual(selectToolNames('Appelle engineering_services et quant_inventory',names,false),['quant_inventory','engineering_services']);
+ assert.deepEqual(selectToolNames('Appelle quant_inventory puis enregistre une note',names,false),names);
+ assert.deepEqual(selectToolNames('Appelle quant_backtest_result',names,false),names);
+});

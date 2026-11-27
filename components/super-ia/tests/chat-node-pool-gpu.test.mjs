@@ -13,3 +13,13 @@ test('GPU indisponible : repli uniquement vers le même modèle validé',async()
  const a=await pool.acquire(model,new AbortController().signal);assert.equal(a.node,'pop-os');a.release();
  await assert.rejects(pool.acquire('autre:8b',new AbortController().signal));
 });
+
+test('resident exact digest outranks preference; busy node still excluded',async()=>{
+ const pool=new ChatNodePool(targets,true,async()=>{},async port=>port===11434?[{name:model,digest}]:[]);
+ const a=await pool.acquire(model,new AbortController().signal);assert.equal(a.node,'pop-os');
+ const b=await pool.acquire(model,new AbortController().signal);assert.equal(b.node,'windows');a.release();b.release();
+});
+test('unknown runtime or mismatched digest cannot override preference',async()=>{
+ const pool=new ChatNodePool(targets,true,async()=>{},async port=>{if(port===11435)throw Error('offline metadata');return [{name:model,digest:'b'.repeat(64)}];});
+ const a=await pool.acquire(model,new AbortController().signal);assert.equal(a.node,'windows');a.release();
+});

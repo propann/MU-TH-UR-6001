@@ -27,6 +27,10 @@ status(){
 tests(){
   node --check components/super-ia/integrations/obsidian/quant-trading/main.js
   node --check components/super-ia/scripts/mother-mcp.mjs
+  node --check components/super-ia/scripts/mother-recipe.mjs
+  node --check components/super-ia/scripts/mother-qualify.mjs
+  bash -n components/super-ia/scripts/mother-cluster-control.sh
+  bash -n components/super-ia/scripts/mother-quant-control.sh
   (cd components/super-ia && npm run build)
   node --test components/super-ia/tests/obsidian-entry.test.mjs components/super-ia/tests/mother-metrics.test.mjs components/super-ia/tests/mother-router.test.mjs components/super-ia/tests/mother-identity.test.mjs components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
   (cd components/freqtrade && python3 -m unittest discover -s tests -p test_strategy_studio.py)
@@ -39,6 +43,7 @@ case "$MODE" in
   check) tests;;
   quant-tools) shift; bash components/super-ia/scripts/mother-quant-control.sh "$@";;
   ai-cluster) shift; bash components/super-ia/scripts/mother-cluster-control.sh "$@";;
+  ai-recipe) shift; node components/super-ia/scripts/mother-recipe.mjs "$@";;
   ai-qualify) shift; node components/super-ia/scripts/mother-qualify.mjs "$@";;
   ai-catalog) shift; node components/super-ia/scripts/mother-catalog.mjs "$@";;
   bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
@@ -99,5 +104,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-catalog|ai-qualify|ai-cluster|quant-tools|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-catalog|ai-qualify|ai-recipe|ai-cluster|quant-tools|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
 esac
