@@ -55,3 +55,6 @@ jq -s 'map(select(.type=="recipe")) | group_by(.status) | map({status:.[0].statu
 jq -c 'select(.type=="recipe" and .status!="signal-pass")' /tmp/sonic-pilot.jsonl
 ```
 Un instrument absent : vérifier le manifeste, ne pas le régénérer en écrasant les références. Un silence global : vérifier la recette navigateur historique, le mute et la mesure interne. Un timeout de démarrage : vérifier CHROME_BIN, TMPDIR et Chromium. Une erreur de niveau : écouter, analyser les pistes et proposer un dérivé sans changer l'original. Les deux recettes hors profil restent en revue.
+
+## Correctif du pilote V1
+Les cinq premiers morceaux ont produit des crêtes de .558 à .920, mais le compteur lu par le banc dépendait du rafraîchissement du piano roll, masqué par défaut. Le compteur `data-recorded` est désormais cumulatif depuis le dernier clear, indépendant du rendu et réinitialisé à STOP. Le banc garde les exigences signal + événements + silence. Recompiler avant de relancer, avec un nouveau rapport (par exemple /tmp/sonic-pilot-v2.jsonl). Les mesures du premier pilote restent historiques ; ne pas les reclasser automatiquement.

@@ -10,7 +10,7 @@ export function createEventsView(root,clock){
  const panel=document.createElement('section');panel.className='sonic-events';
  const toolbar=document.createElement('div');const label=document.createElement('span');
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=112;
- const ctx=canvas.getContext('2d');let mode='piano',enabled=false,events=[],frame=0,last=0;
+ const ctx=canvas.getContext('2d');let mode='piano',enabled=false,events=[],frame=0,last=0,recorded=0;panel.dataset.recorded='0';
  const buttons={};
  for(const [id,name] of [['piano','PIANO ROLL'],['grid','PUNCHCARD'],['off','MASQUER']]){
   const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(id);buttons[id]=b;toolbar.append(b);
@@ -22,6 +22,7 @@ export function createEventsView(root,clock){
   if(!Number.isFinite(start))return;
   const value=hap?.value;const note=eventNote(value);
   const sound=String(value?.s??value?.sound??'note').slice(0,24);
+  panel.dataset.recorded=String(++recorded);
   events.push({start,end:start+Math.max(.035,Math.min(8,Number(duration)||.08)),note,sound});
   if(events.length>1024)events.splice(0,events.length-1024);
  }
@@ -41,5 +42,5 @@ export function createEventsView(root,clock){
   panel.dataset.events=String(events.length);label.textContent=mode==='piano'?'NOTES · '+notes.length:'IMPULSIONS · '+events.length;
  }
  select('off');
- return {select,record,clear(){events=[];panel.dataset.events='0';ctx?.clearRect(0,0,canvas.width,canvas.height);},dispose(){enabled=false;cancelAnimationFrame(frame);frame=0;}};
+ return {select,record,clear(){events=[];recorded=0;panel.dataset.recorded='0';panel.dataset.events='0';ctx?.clearRect(0,0,canvas.width,canvas.height);},dispose(){enabled=false;cancelAnimationFrame(frame);frame=0;}};
 }
