@@ -74,3 +74,5 @@ Les cinq premiers morceaux ont produit des crêtes de .558 à .920, mais le comp
 ## Audit des patterns Strudel natifs
 
 `node scripts/audit-native-patterns.mjs` : sondes tonales fixes via queryArc, sans audio. Voir [STRUDEL-NATIF.md](STRUDEL-NATIF.md). Le profil Mother reste distinct du langage Strudel.
+
+`node scripts/audit-native-capabilities.mjs` : inventaire natif des méthodes et exports et comparaison au profil Mother (lecture seule).

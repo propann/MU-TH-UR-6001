@@ -17,3 +17,7 @@ Le script utilise les dépendances effectivement installées ; package.json indi
 
 ## Référence et mise à niveau
 Documentation officielle : https://strudel.cc/learn/tonal/ et https://strudel.cc/reference/ . La documentation actuelle n'est pas nécessairement celle de la version embarquée. Avant toute mise à niveau : branche distincte, inventaire des exports et méthodes, comparaison des événements, compilation, tests audio, qualification du corpus puis validation opérateur. Ne pas modifier la version stable sur une simple différence de nomenclature.
+
+## Inventaire des capacités
+
+`node scripts/audit-native-capabilities.mjs` produit les exports de core/mini/tonal, les méthodes du prototype de pattern et leur comparaison avec le profil Mother, désormais exporté directement par le validateur. Les fonctions hors profil ne sont pas automatiquement autorisées. Le module webaudio n'est pas chargé dans Node : une absence dans cet inventaire ne démontre pas une absence dans le moteur navigateur. Aucun changement de grammaire dans ce lot.

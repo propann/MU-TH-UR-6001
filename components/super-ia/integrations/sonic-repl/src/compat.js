@@ -61,12 +61,14 @@ export function assembleTracks(before,fragment){
 
 
 // Grammar restricted to the documented Mother profile; no evaluation.
+export const motherRoots=Object.freeze(['note','n','s','sound','stack','chord']);
+export const motherMethods=Object.freeze(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing','arp','dec','cut','ply','lpq','hpq','shape','fm','fmh','struct','add','off','every','sometimes','rarely','lastOf']);
 export function validateGeneratedCode(source){
  const {body}=assemblyParts(source);
  if(/^\s*\$:/m.test(source))throw Error('Mother : utiliser stack, pas les labels historiques');
  const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
- const roots=new Set(['note','n','s','sound','stack','chord']);
- const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing','arp','dec','cut','ply','lpq','hpq','shape','fm','fmh','struct','add','off','every','sometimes','rarely','lastOf']);
+ const roots=new Set(motherRoots);
+ const methods=new Set(motherMethods);
  let i=0;
  function take(s){if(ts[i]?.text!==s)throw Error('Mother : attendu '+s);i++;}
  function literal(){
