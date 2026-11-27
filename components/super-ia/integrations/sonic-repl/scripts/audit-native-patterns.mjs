@@ -28,6 +28,21 @@ for(const name of ['harmonic minor','minor pentatonic','phrygian dominant']){
   cases.push({kind:'mini-scale',name:spelling,make:()=>mini.mini('0 1 2 3 4 5 6 7').n().scale(mini.mini('C4:'+spelling))});
  }
 }
+for(const name of ['note add','note transpose','note transpose interval','note add semitone object','note transpose before note','degree add before scale','degree add after scale']){
+ const make=()=>{
+  const p=mini.mini('c4 e4'),d=mini.mini('0 2').n();
+  switch(name){
+   case 'note add':return p.note().add(7);
+   case 'note transpose':return p.note().transpose(7);
+   case 'note transpose interval':return p.note().transpose('7P');
+   case 'note add semitone object':return p.note().add({note:7});
+   case 'note transpose before note':return p.transpose(7).note();
+   case 'degree add before scale':return d.add(7).scale(mini.mini('C4:minor'));
+   case 'degree add after scale':return d.scale(mini.mini('C4:minor')).add(7);
+  }
+ };
+ cases.push({kind:'transposition-v2',name,make});
+}
 const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 await core.evalScope(core,mini,tonal);
 const results=[];
