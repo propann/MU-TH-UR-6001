@@ -56,7 +56,7 @@ test('le plugin trading démarre sans IA et sans adresse inventée', async () =>
   assert.equal(f.plugin.settings.endpoint, '');
   assert.equal(view.frame, null);
   assert.deepEqual(f.registrations, ['quant-trading-view']);
-  assert.deepEqual(f.commands, ['open-quant-trading']);
+  assert.deepEqual(f.commands, ['open-quant-trading', 'open-quant-research', 'open-quant-indicators']);
   assert.deepEqual(f.icons, ['chart-candlestick']);
   f.plugin.onunload();
 });
@@ -125,5 +125,22 @@ test('Recherche locale et retour FreqUI sans nouvelle préférence ni privilège
   assert.equal(research.src, 'about:blank');
   assert.equal(view.frame.src, 'http://localhost:8766/');
   assert.equal(f.writes.length, 0);
+  f.plugin.onunload();
+});
+
+test('accès directs aux huit sections du laboratoire sans changement de serveur', async () => {
+  const f = await fixture({ endpoint: 'http://localhost:8766/' });
+  const view = f.plugin.factory({}); await view.onOpen();
+  const sections = [['Marché / Mother','market'],['Données','data-lab'],['Expériences','experiments-lab'],['Comparateur','compare'],['Stratégies','strategies-lab'],['Backtesting','backtest'],['Hyperopt','hyperopt'],['Indicateurs','indicators']];
+  for (const [label,id] of sections) {
+    const old = view.frame;
+    view.contentEl.children[0].children.find(el => el.text === label).onclick();
+    assert.equal(old.src,'about:blank');
+    assert.equal(view.frame.src,'http://127.0.0.1:8787/#section-'+id);
+    assert.equal(view.frame.sandbox,'allow-scripts allow-same-origin');
+  }
+  view.contentEl.children[0].children.find(el=>el.text==='Trading · FreqUI').onclick();
+  assert.equal(view.frame.src,'http://localhost:8766/');
+  assert.equal(f.writes.length,0);
   f.plugin.onunload();
 });
