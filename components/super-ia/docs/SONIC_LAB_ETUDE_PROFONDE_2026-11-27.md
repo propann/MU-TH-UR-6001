@@ -39,3 +39,7 @@ CI verte sur le SHA candidat, revue humaine PR #4, recette Obsidian Pop!_OS : PL
 
 ## Suivi R0 — barrière de commandes
 Correctif : avant toute requête corrélée, vider la file de gains et attendre les ACK. Pendant la barrière et les requêtes moteur, faders verrouillés ; pendant la génération IA (sans requête moteur), ils restent actifs. En cas d'échec ou timeout gain, annuler l'opération en attente et demander vérification des gains. Tests de sauvegarde et refus de restauration ajoutés. La concurrence avec l'éditeur interne reste protégée par les empreintes de révision ; recette Electron à faire.
+
+## Addendum de livraison — 20 h 30
+
+Les chiffres et le profil de l'audit initial décrivent 3ea4b79, non le candidat actuel. Native V4 247484b installé selon opérateur ; corpus 500 recettes, 98 tests rapportés, logique consolidée 500/500. L'incident navigateur local et les risques physiques ne sont pas levés. Voir [journal](SONIC_LAB_JOURNAL_2026-11-27.md) et [gel V4](SONIC_LAB_GEL_NATIVE_V4.md).
