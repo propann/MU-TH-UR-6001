@@ -9,5 +9,21 @@ export class MotherMetrics {
   }
   this.rows.push(row);if(this.rows.length>this.capacity)this.rows.shift();
  }
- snapshot(){return {scope:"since-start",samples:this.rows.slice().reverse().map(r=>({...r}))};}
+ snapshot(){
+  const groups=new Map<string,typeof this.rows>();
+  for(const row of this.rows){
+   const key=JSON.stringify([row.node,row.model,row.profile]);
+   const list=groups.get(key)||[];list.push(row);groups.set(key,list);
+  }
+  const numbers=(rows:typeof this.rows,key:string)=>rows.map(r=>r[key]).filter((n):n is number=>typeof n==="number"&&Number.isFinite(n)).sort((a,b)=>a-b);
+  const median=(values:number[])=>values.length?(values[Math.floor((values.length-1)/2)]+values[Math.ceil((values.length-1)/2)])/2:null;
+  const summary=[...groups.values()].map(rows=>({
+   node:rows[0].node,model:rows[0].model,profile:rows[0].profile,count:rows.length,
+   medianTotalMs:median(numbers(rows,"totalMs")),
+   medianFirstTextMs:median(numbers(rows,"firstTextMs")),
+   medianTokensPerSecond:median(numbers(rows,"tokensPerSecond")),
+   truncated:rows.filter(r=>r.truncated).length,ragUnavailable:rows.filter(r=>r.ragUnavailable).length
+  }));
+  return {scope:"since-start",capacity:this.capacity,samples:this.rows.slice().reverse().map(r=>({...r})),summary};
+ }
 }

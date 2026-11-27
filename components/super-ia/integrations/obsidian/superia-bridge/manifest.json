@@ -1,7 +1,7 @@
 {
   "id": "superia-bridge",
   "name": "SuperIA Bridge",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "minAppVersion": "1.5.0",
   "description": "Interface IA locale avec réponse progressive, activité du modèle, mémoire, voix et suivi trading.",
   "author": "Azoth",

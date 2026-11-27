@@ -379,7 +379,7 @@ class PreferencesModal extends Modal {
 class AILabModal extends Modal {
   constructor(plugin){super(plugin.app);this.plugin=plugin;this.generation=0;}
   onOpen(){
-    this.contentEl.empty();this.contentEl.createEl('h2',{text:'MOTHER // AI LAB'});
+    this.contentEl.empty();this.contentEl.addClass('superia-ai-lab');this.contentEl.createEl('h2',{text:'MOTHER // AI LAB'});
     this.contentEl.createEl('p',{text:'État réel des nœuds Ollama · lecture seule'});
     this.contentEl.createEl('button',{text:'Actualiser',type:'button'}).onclick=()=>void this.refresh();
     this.body=this.contentEl.createDiv();void this.refresh();
@@ -394,7 +394,8 @@ class AILabModal extends Modal {
       for(const node of (Array.isArray(data.nodes)?data.nodes:[]).slice(0,2)){
         this.body.createEl('h3',{text:node.name+' · '+(node.online?'EN LIGNE':'HORS LIGNE')});
         this.body.createEl('p',{text:node.configured?'Nœud configuré':'Nœud non configuré'});
-        const table=this.body.createEl('table'),head=table.createEl('thead').createEl('tr');
+        if(node.online){const loaded=Array.isArray(node.loaded)?node.loaded:[];const bytes=loaded.map(m=>m.vram).filter(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0);this.body.createEl('p',{text:loaded.length+' modèle(s) chargé(s) · VRAM Ollama '+(bytes.length===loaded.length?(bytes.reduce((a,b)=>a+b,0)/2**30).toFixed(2)+' Gio':'inconnue')+' · VRAM libre globale non mesurée'});}
+        const table=this.body.createDiv({cls:'superia-ai-table-wrap'}).createEl('table'),head=table.createEl('thead').createEl('tr');
         for(const label of ['Modèle','Disque','VRAM chargée','Autorisé'])head.createEl('th',{text:label});
         const tbody=table.createEl('tbody');
         for(const model of (node.models||[]).slice(0,32)){
@@ -408,12 +409,24 @@ class AILabModal extends Modal {
         const data=await this.plugin.api('api/ai/metrics',undefined,{timeoutMs:8000});
         if(generation!==this.generation)return;
         const samples=Array.isArray(data.samples)?data.samples.slice(0,20):[];
+        const summary=Array.isArray(data.summary)?data.summary.slice(0,100):[];
+        const seconds=n=>typeof n==='number'&&Number.isFinite(n)?(n/1000).toFixed(2)+' s':'—';
+        const rate=n=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(2)+' tok/s':'—';
+        if(summary.length){
+          metrics.createEl('p',{text:'Médianes par modèle, nœud et profil · fenêtre glissante de '+(data.capacity??100)+' réponses maximum'});
+          const table=metrics.createDiv({cls:'superia-ai-table-wrap'}).createEl('table'),head=table.createEl('thead').createEl('tr');
+          for(const label of ['Modèle / nœud / profil','N','Total médian','Premier texte','Débit médian','Tronquées / RAG'])head.createEl('th',{text:label});
+          const body=table.createEl('tbody');
+          for(const r of summary){const row=body.createEl('tr');for(const value of [r.model+' · '+r.node+' · '+r.profile,r.count,seconds(r.medianTotalMs),seconds(r.medianFirstTextMs),rate(r.medianTokensPerSecond),r.truncated+' / '+r.ragUnavailable])row.createEl('td',{text:String(value)});}
+        }
+        metrics.createEl('h4',{text:'Dernières réponses (20 maximum)'});
         if(!samples.length)metrics.createEl('p',{text:'Aucune réponse mesurée depuis le démarrage.'});
         for(const sample of samples){
           const line=metrics.createDiv();
           line.createEl('strong',{text:sample.model+' · '+sample.node+' · '+sample.profile});
           line.createEl('p',{text:'Total '+(Number(sample.totalMs)/1000).toFixed(2)+' s · contexte '+(Number(sample.contextMs)/1000).toFixed(2)+' s · '+(sample.tokensPerSecond??'—')+' tok/s'+(sample.truncated?' · tronquée':'')+(sample.ragUnavailable?' · RAG indisponible':'')});
-          const meter=line.createEl('progress',{attr:{max:'100',value:String(Math.min(100,Math.max(0,Number(sample.contextMs)/Math.max(1,Number(sample.totalMs))*100))),'aria-label':'Part du temps de contexte'}});
+          line.createEl('small',{text:'Nœud '+seconds(sample.nodeMs)+' · chargement '+seconds(sample.loadMs)+' · prompt '+seconds(sample.promptMs)+' · génération '+seconds(sample.evalMs)+' · outils '+seconds(sample.toolMs)+' · tours '+(sample.toolTurns??'—')});
+          if(typeof sample.contextMs==='number'&&typeof sample.totalMs==='number'&&sample.totalMs>0)line.createEl('progress',{attr:{max:'100',value:String(Math.min(100,Math.max(0,sample.contextMs/sample.totalMs*100))),'aria-label':'Part du temps de contexte'}});
         }
       }catch(error){if(generation===this.generation)metrics.createEl('p',{text:'Mesures indisponibles : '+error.message});}
     }catch(error){if(generation===this.generation){this.body.empty();this.body.createEl('p',{text:'AI Lab indisponible : '+error.message});}}

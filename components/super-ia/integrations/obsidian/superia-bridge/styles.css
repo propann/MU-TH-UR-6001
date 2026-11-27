@@ -216,3 +216,10 @@
 .superia-message-text pre{overflow:auto;white-space:pre;margin:.5em 0;padding:.6em;border:1px solid var(--background-modifier-border);border-radius:4px}
 .superia-message-text code{font-family:var(--font-monospace)}
 .superia-message-text h3,.superia-message-text h4,.superia-message-text h5,.superia-message-text h6{margin:.65em 0 .35em;font-size:1em}
+
+/* AI Lab: native diagnostic tables, compact and scrollable. */
+.superia-ai-lab .superia-ai-table-wrap{overflow-x:auto;max-width:100%;margin:.5em 0 1em}
+.superia-ai-lab table{width:100%;border-collapse:collapse;font-size:var(--font-ui-small)}
+.superia-ai-lab th,.superia-ai-lab td{text-align:left;padding:.4em .6em;border-bottom:1px solid var(--background-modifier-border);overflow-wrap:anywhere}
+.superia-ai-lab progress{display:block;width:100%;margin:.25em 0 .75em}
+.superia-ai-lab small{color:var(--text-muted)}

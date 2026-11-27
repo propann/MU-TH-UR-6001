@@ -15,3 +15,15 @@ test('Engineering tools reject arbitrary command, path and network arguments',as
  for(const name of ['engineering_git','engineering_services','engineering_network'])await assert.rejects(diagnosticRead(name,{command:'test',path:'/tmp'}),/Aucun argument/);
  const result=await diagnosticRead('engineering_network',{});assert.ok(Array.isArray(result.interfaces));
 });
+
+test('aggregation separates nodes and profiles, excludes missing values and respects rolling window',()=>{
+ const m=new MotherMetrics(4);
+ m.record('q',{node:'windows',profile:'normal',totalMs:999});
+ m.record('q',{node:'pop-os',profile:'quick',totalMs:100,tokensPerSecond:20});
+ m.record('q',{node:'pop-os',profile:'quick',totalMs:300,tokensPerSecond:40},true);
+ m.record('q',{node:'pop-os',profile:'normal',totalMs:400});
+ m.record('q',{node:'windows',profile:'normal',totalMs:500});
+ const s=m.snapshot();assert.equal(s.samples.length,4);assert.equal(s.summary.length,3);
+ const q=s.summary.find(r=>r.profile==='quick');assert.equal(q.count,2);assert.equal(q.medianTotalMs,200);assert.equal(q.medianTokensPerSecond,30);assert.equal(q.truncated,1);assert.equal(q.medianFirstTextMs,null);
+ assert.equal(s.summary.find(r=>r.node==='windows').medianTotalMs,500);
+});
