@@ -66,7 +66,7 @@ export function validateGeneratedCode(source){
  if(/^\s*\$:/m.test(source))throw Error('Mother : utiliser stack, pas les labels historiques');
  const ts=scan(body).filter(t=>!['space','comment'].includes(t.type));
  const roots=new Set(['note','n','s','sound','stack','chord']);
- const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing','arp','dec','cut','ply']);
+ const methods=new Set(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing','arp','dec','cut','ply','lpq','hpq','shape','fm','fmh']);
  let i=0;
  function take(s){if(ts[i]?.text!==s)throw Error('Mother : attendu '+s);i++;}
  function literal(){
@@ -76,7 +76,8 @@ export function validateGeneratedCode(source){
   throw Error('Mother : argument littéral requis');
  }
  // Sous-grammaire LFO : ni callback, ni accès aux objets, ni expression JavaScript libre.
- const modulationRanges={gain:[0,1],pan:[0,1],lpf:[50,12000],hpf:[20,8000],room:[0,1],delay:[0,.9]};
+ const synthesisRanges={lpq:[.1,12],hpq:[.1,12],shape:[0,.8],fm:[0,8],fmh:[.25,8]};
+ const modulationRanges={gain:[0,1],pan:[0,1],lpf:[50,12000],hpf:[20,8000],room:[0,1],delay:[0,.9],...synthesisRanges};
  function numeric(min,max){const t=ts[i];if(t?.type!=='number'||!Number.isFinite(Number(t.text))||Number(t.text)<min||Number(t.text)>max)throw Error('Mother : modulation hors limites');i++;return Number(t.text);}
  function modulation(method){
   const [min,max]=modulationRanges[method];
@@ -93,7 +94,7 @@ export function validateGeneratedCode(source){
   take(')');
   while(ts[i]?.text==='.'){
    i++;const method=ts[i++]?.text;if(!methods.has(method))throw Error('Mother : effet non autorisé');
-   take('(');if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(!['rev','voicing'].includes(method))literal();take(')');
+   take('(');if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(Object.hasOwn(synthesisRanges,method))numeric(...synthesisRanges[method]);else if(!['rev','voicing'].includes(method))literal();take(')');
   }
  }
  pattern();if(i!==ts.length)throw Error('Mother : expression supplémentaire');

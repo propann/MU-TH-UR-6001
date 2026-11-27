@@ -13,7 +13,7 @@ test('audit : distinction document, fragment, projet et divergence',()=>{
  assert.equal(inspectNote(block('strudel','note("c4")')).status,'fragment-compatible');
  assert.equal(inspectNote(block('strudel',code)+block('sonic-project',encodeProject(p))).status,'project-compatible');
  assert.equal(inspectNote(block('strudel','note("c4")')+block('sonic-project',encodeProject(p))).status,'review');
- assert.equal(inspectNote(block('strudel','note("c4").shape(.2)')).status,'review');
+ assert.equal(inspectNote(block('strudel','note("c4").shape(.2)')).status,'fragment-compatible');
 });
 test('audit : inventaire sans modification et doublons',async()=>{
  const root=await mkdtemp(join(tmpdir(),'sonic-audit-'));

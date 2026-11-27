@@ -1,5 +1,5 @@
 // Analyse conservative des chaînes de patterns : aucune exécution du texte.
-export const parameters={gain:[0,.5,.01],lpf:[50,12000,50],hpf:[20,8000,20],room:[0,1,.01],delay:[0,.9,.01],pan:[0,1,.01],fast:[.25,4,.25],slow:[.25,4,.25],decay:[.01,2,.01],sustain:[0,1,.01]};
+export const parameters={gain:[0,.5,.01],lpf:[50,12000,50],hpf:[20,8000,20],room:[0,1,.01],delay:[0,.9,.01],pan:[0,1,.01],fast:[.25,4,.25],slow:[.25,4,.25],decay:[.01,2,.01],sustain:[0,1,.01],attack:[0,4,.01],release:[0,4,.01],lpq:[.1,12,.1],hpq:[.1,12,.1],shape:[0,.8,.01],fm:[0,8,.1],fmh:[.25,8,.25]};
 export function scan(source){
  const tokens=[];const re=/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60)|(\b\d+(?:\.\d+)?|\.\d+)|([a-zA-Z_$][\w$]*)|(\s+)|(.)/gs;
  for(const m of source.matchAll(re))tokens.push({text:m[0],start:m.index,end:m.index+m[0].length,type:m[1]?'comment':m[2]?'string':m[3]?'number':m[4]?'word':m[5]?'space':'punct'});
