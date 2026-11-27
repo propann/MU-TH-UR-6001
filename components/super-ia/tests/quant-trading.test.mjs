@@ -198,3 +198,20 @@ test('calcul distant opt-in : clé en mémoire uniquement, POST limité à la si
 });
 
 test('aucun raccourci web dans les modules natifs',()=>{assert.doesNotMatch(source,/Interface web complète|Ouvrir FreqUI dans le navigateur/);});
+
+test('paramètres RSI natifs : période numérique transmise sans JSON manuel',async()=>{
+ const f=await fixture({endpoint:'http://192.168.2.132:8766/'});const v=f.plugin.factory({});await v.onOpen();v.tab='indicators';v.render();await new Promise(r=>setImmediate(r));
+ const controls=v.contentEl.children[1].children[2];const walk=e=>[e,...e.children.flatMap(walk)];const field=walk(controls).find(e=>e.tag==='input'&&e['aria-label']==='timeperiod');field.value='21';
+ await controls.children.find(x=>x.text==='Calculer').onclick();
+ const req=f.requests.filter(x=>x.url.includes('/indicator-series?')).at(-1);assert.equal(JSON.parse(new URL(req.url).searchParams.get('parameters')).timeperiod,21);
+ field.value='0';const count=f.requests.length;await controls.children.find(x=>x.text==='Calculer').onclick();assert.equal(f.requests.length,count);
+ f.plugin.onunload();
+});
+test('Composer : sauvegarde nommée sans clé de calcul et conservation lors du changement de serveur',async()=>{
+ const f=await fixture({endpoint:'http://192.168.2.132:8766/'});const v=f.plugin.factory({});await v.onOpen();v.tab='composer';v.render();await new Promise(r=>setImmediate(r));
+ const actions=v.contentEl.children[1].children[2].children[1].children[0];actions.children.find(x=>x['aria-label']==='Nom de composition').value='RSI smooth';
+ await actions.children.find(x=>x.text==='Sauvegarder').onclick();
+ assert.equal(f.writes.at(-1).compositions['RSI smooth'].length,2);
+ await f.plugin.applyEndpoint('http://localhost:8766/');assert.equal(f.writes.at(-1).compositions['RSI smooth'].length,2);
+ f.plugin.onunload();
+});

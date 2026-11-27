@@ -256,12 +256,37 @@ class TradingView extends ItemView {
       void run(async()=>{
         const c=await read('indicators');if(!live())return;
         const list=c.indicators.filter(x=>x.supported);
-        const name=select('Indicateur',list.map(x=>[x.name,x.name+' · '+x.description]));
+        if(!list.length)throw Error('Catalogue vide');
+        const groups=[...new Set(list.map(x=>x.group||'Autres'))].sort();
+        const group=select('Famille',[['*','Toutes'],...groups.map(x=>[x,x])]);
+        const name=select('Indicateur',list.map(x=>[x.name,x.name+' · '+(x.description||x.name)]));
         if(list.some(x=>x.name==='RSI'))name.value='RSI';
-        const params=controls.createEl('textarea',{attr:{rows:'2','aria-label':'Paramètres JSON'}});
-        const defaults=()=>{const item=list.find(x=>x.name===name.value);params.value=JSON.stringify(Object.fromEntries(Object.keys(item?.parameter_schema||{}).map(k=>[k,item.parameters[k]])));};
+        const params=controls.createDiv({cls:'quant-indicator-params'});
+        const description=params.createEl('p');
+        const fields=params.createDiv({cls:'quant-market-tools'});
+        let inputs=[];
+        const defaults=()=>{
+          fields.empty();inputs=[];
+          const item=list.find(x=>x.name===name.value);if(!item)return;
+          description.setText((item.description||item.name)+' · Entrées : '+(item.inputs||[]).join(', ')+' · Sorties : '+(item.outputs||[]).join(', ')+' · Chauffe par défaut : '+(item.lookback??'—'));
+          for(const [key,spec] of Object.entries(item.parameter_schema||{})){
+            const label=fields.createEl('label',{text:key+' '});
+            const field=label.createEl('input',{attr:{type:'number',min:String(spec.min),max:String(spec.max),step:spec.type==='integer'?'1':'any','aria-label':key}});
+            field.value=String(item.parameters[key]);inputs.push([key,field,spec]);
+          }
+          if(!inputs.length)fields.createEl('small',{text:'Aucun paramètre modifiable pour cette fonction.'});
+        };
+        group.onchange=()=>{const old=name.value;const filtered=list.filter(x=>group.value==='*'||(x.group||'Autres')===group.value);name.empty();for(const x of filtered)name.createEl('option',{text:x.name+' · '+(x.description||x.name),attr:{value:x.name}});name.value=filtered.some(x=>x.name===old)?old:filtered[0]?.name||'';defaults();};
         name.onchange=defaults;defaults();
-        const calc=async()=>{const p=await read('indicator-series',query({pair:pair.value,name:name.value,parameters:JSON.stringify(JSON.parse(params.value))}));plot(p.rows,p.outputs,(r,k)=>r.values[k]);audit(p);table(['Date',...p.outputs],p.rows.slice(-10).reverse().map(r=>[r.date,...p.outputs.map(k=>r.values[k])]));};
+        const calc=async()=>{
+          const values={};
+          for(const [key,field,spec] of inputs){const v=Number(field.value);if(!field.value.trim()||!Number.isFinite(v)||v<spec.min||v>spec.max||(spec.type==='integer'&&!Number.isInteger(v)))throw Error('Paramètre invalide : '+key);values[key]=v;}
+          const p=await read('indicator-series',query({pair:pair.value,name:name.value,parameters:JSON.stringify(values)}));if(!live())return;
+          output.createEl('p',{text:c.library+' '+(c.version||'')+' · '+(p.candles_used??'—')+' bougies · chauffe '+(p.lookback??'—')+' · '+p.outputs.length+' sorties'});
+          plot(p.rows,p.outputs,(r,k)=>r.values[k]);audit(p);
+          table(['Date',...p.outputs],p.rows.slice(-10).reverse().map(r=>[r.date,...p.outputs.map(k=>r.values[k])]));
+          for(const note of p.limitations||[])output.createEl('small',{text:note});
+        };
         button('Calculer',calc);await calc();
       });return;
     }
@@ -277,6 +302,7 @@ class TradingView extends ItemView {
       const fields=['open','high','low','close','volume'];
       const sources=i=>[...fields,...nodes.slice(0,i).flatMap(n=>(ops[n.op]?.outputs||[]).map(k=>n.id+'.'+k))];
       const serialize=()=>{json.value=JSON.stringify(nodes,null,2);};
+      const refreshValidity=()=>{try{validate();feedback.setText('Graphe valide · '+nodes.length+'/'+max+' blocs');}catch(e){feedback.setText(e.message);}};
       const makeSelect=(parent,values,value,label)=>{
         const s=parent.createEl('select',{attr:{'aria-label':label}});
         for(const v of values)s.createEl('option',{text:v,attr:{value:v}});
@@ -300,7 +326,7 @@ class TradingView extends ItemView {
           const card=graph.createDiv({cls:'quant-composer-node'});
           card.createEl('strong',{text:'0'+(i+1)+' // '+n.id});
           const source=makeSelect(card,[...new Set([...sources(i),n.input])],n.input,'Source '+n.id);
-          source.onchange=()=>{n.input=source.value;serialize();};
+          source.onchange=()=>{n.input=source.value;serialize();refreshValidity();};
           const op=makeSelect(card,Object.keys(ops),n.op,'Opération '+n.id);
           op.onchange=()=>{n.op=op.value;n.parameters={...ops[n.op].defaults};renderGraph();};
           const params=card.createDiv({cls:'quant-composer-params'});
@@ -308,7 +334,7 @@ class TradingView extends ItemView {
             const label=params.createEl('label',{text:key});
             const field=label.createEl('input',{attr:{type:'number',min:String(spec.min),max:String(spec.max),step:spec.type==='integer'?'1':'any'}});
             field.value=String(n.parameters[key]??ops[n.op].defaults[key]??spec.min);
-            field.onchange=()=>{n.parameters[key]=field.value===''?null:Number(field.value);serialize();};
+            field.onchange=()=>{n.parameters[key]=field.value===''?null:Number(field.value);serialize();refreshValidity();};
           }
           card.createEl('small',{text:'SORTIES : '+(ops[n.op]?.outputs||[]).map(k=>n.id+'.'+k).join(' · ')});
           const remove=card.createEl('button',{text:'Supprimer',attr:{type:'button'}});
@@ -316,7 +342,7 @@ class TradingView extends ItemView {
           remove.onclick=()=>{if(nodes.length>1){nodes.splice(i,1);renderGraph();}};
         });
         serialize();
-        try{validate();feedback.setText('Graphe valide · '+nodes.length+'/'+max+' blocs');}catch(e){feedback.setText(e.message);}
+        refreshValidity();
       };
       const load=async()=>{validate();const p=await read('composer/series',query({pair:pair.value,nodes:JSON.stringify(nodes)}));if(!live())return;output.createEl('p',{text:p.candles_used+' bougies analysées · '+p.outputs.length+' sorties'});for(const key of p.outputs)plot(p.rows,[key],(r,k)=>r.values[k]);audit(p);};
       void run(async()=>{
@@ -328,6 +354,18 @@ class TradingView extends ItemView {
         add.onclick=()=>{if(nodes.length>=max){feedback.setText('Maximum '+max+' blocs');return;}let i=1;while(nodes.some(n=>n.id==='n'+i))i++;nodes.push({id:'n'+i,op:'EMA',input:sources(nodes.length).at(-1)||'close',parameters:{timeperiod:14}});renderGraph();};
         const apply=actions.createEl('button',{text:'Importer JSON',attr:{type:'button'}});
         apply.onclick=()=>{const old=nodes.slice();try{const next=JSON.parse(json.value);if(!Array.isArray(next)||next.some(n=>!n||Object.keys(n).sort().join(',')!=='id,input,op,parameters'))throw Error('Format de composition invalide');nodes.splice(0,nodes.length,...next);validate();renderGraph();}catch(e){nodes.splice(0,nodes.length,...old);feedback.setText(e.message);}};
+        const savedName=actions.createEl('input',{attr:{type:'text',placeholder:'Nom de composition','aria-label':'Nom de composition'}});
+        const library=actions.createEl('select',{attr:{'aria-label':'Compositions sauvegardées'}});
+        const refreshLibrary=()=>{library.empty();library.createEl('option',{text:'Compositions sauvegardées',attr:{value:''}});for(const n of Object.keys(this.plugin.settings.compositions||{}).sort())library.createEl('option',{text:n,attr:{value:n}});library.value='';};
+        refreshLibrary();
+        const save=actions.createEl('button',{text:'Sauvegarder',attr:{type:'button'}});
+        save.onclick=async()=>{try{validate();const n=String(savedName.value||'').trim();if(!/^[a-zA-Z0-9 _-]{1,60}$/.test(n)||['__proto__','constructor','prototype'].includes(n))throw Error('Nom : 1 à 60 caractères simples');const old=this.plugin.settings.compositions||{};if(Object.hasOwn(old,n))throw Error('Nom déjà utilisé : choisir un autre nom');if(Object.keys(old).length>=50)throw Error('Bibliothèque pleine');await this.plugin.saveCompositions({...old,[n]:JSON.parse(JSON.stringify(nodes))});if(live()){refreshLibrary();library.value=n;feedback.setText('Composition sauvegardée : '+n);}}catch(e){if(live())feedback.setText(e.message);}};
+        const open=actions.createEl('button',{text:'Charger',attr:{type:'button'}});
+        open.onclick=()=>{const old=nodes.slice();try{const next=this.plugin.settings.compositions?.[library.value];if(!Array.isArray(next))throw Error('Choisir une composition');nodes.splice(0,nodes.length,...JSON.parse(JSON.stringify(next)));validate();renderGraph();}catch(e){nodes.splice(0,nodes.length,...old);feedback.setText(e.message);}};
+        const remove=actions.createEl('button',{text:'Supprimer de la bibliothèque',attr:{type:'button'}});
+        let confirmName='';
+        remove.onclick=async()=>{const n=library.value;if(!n)return;if(confirmName!==n){confirmName=n;feedback.setText('Cliquer de nouveau pour confirmer la suppression : '+n);return;}try{const next={...this.plugin.settings.compositions};delete next[n];await this.plugin.saveCompositions(next);confirmName='';if(live()){refreshLibrary();feedback.setText('Composition supprimée');}}catch(e){if(live())feedback.setText(e.message);}};
+        library.onchange=()=>{confirmName='';};
         button('Calculer la composition',load);renderGraph();await load();
       });return;
     }
@@ -335,7 +373,7 @@ class TradingView extends ItemView {
       void run(async()=>{const history=(await read('experiments')).filter(x=>x.status==='completed');if(!live())return;
         const choices=history.slice(0,20).map(x=>{const l=controls.createEl('label',{text:x.strategy+' '+x.timerange+' · '+String(x.id).slice(0,8)+' '});const i=l.createEl('input',{attr:{type:'checkbox'}});i.checked=false;return [i,x.id];});
         if(choices.length)choices[0][0].checked=true;
-        const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await read('compare',q);output.createEl('p',{text:p.same_conditions?'Conditions de simulation comparables (historiques non figés)':'Attention : conditions de simulation différentes.'});for(const e of p.experiments){output.createEl('h3',{text:e.strategy+' · '+e.timerange});plot(e.curve,['return_pct'],(r,k)=>r[k]);}table(['Stratégie','Période','Trades','Profit %'],p.experiments.map(e=>[e.strategy,e.timerange,e.metrics.total_trades,Number.isFinite(e.metrics.profit_total)?(e.metrics.profit_total*100).toFixed(2):null]));};
+        const compare=async()=>{const ids=choices.filter(x=>x[0].checked).map(x=>x[1]);if(ids.length<1||ids.length>4)throw Error('Choisir 1 à 4 expériences');const q=new URLSearchParams();ids.forEach(x=>q.append('id',x));const p=await read('compare',q);output.createEl('p',{text:p.same_conditions?'Conditions de simulation comparables (historiques non figés)':'Attention : conditions de simulation différentes.'});const dates=[...new Set(p.experiments.flatMap(e=>e.curve.map(r=>r.date)))].sort();const keys=p.experiments.map((e,i)=>String(e.id||ids[i]).slice(0,8));const series=p.experiments.map(e=>new Map(e.curve.map(r=>[r.date,r.return_pct])));const last=series.map(()=>0);const aligned=dates.map(date=>{const values={};series.forEach((s,i)=>{if(s.has(date))last[i]=s.get(date);values[keys[i]]=last[i];});return {date,values};});output.createEl('p',{text:'Rendement réalisé cumulé (%) · dates UTC communes, report du dernier PnL connu entre clôtures.'});plot(aligned,keys,(r,k)=>r.values[k]);table(['ID','Stratégie','Période','Trades','Profit %','Drawdown','Profit factor'],p.experiments.map((e,i)=>[keys[i],e.strategy,e.timerange,e.metrics.total_trades,Number.isFinite(e.metrics.profit_total)?(e.metrics.profit_total*100).toFixed(2):null,e.metrics.max_drawdown_account,e.metrics.profit_factor]));for(const [i,e] of p.experiments.entries()){output.createEl('h3',{text:'Résultats par marché · '+keys[i]});table(['Paire','Trades','Profit USDC'],(e.per_pair||[]).map(r=>[r.pair,r.trades,r.profit_abs]));}};
         button('Comparer',compare);if(choices.length)await compare();
       });return;
     }
@@ -363,7 +401,7 @@ class TradingView extends ItemView {
         if(!live())return;
         launch.disabled=true;
         const response=await requestUrl({url:base+'api/'+tab,method:'POST',contentType:'application/json',headers,body:JSON.stringify(body),throw:false});
-        if(response.status!==202)throw Error(response.json?.error||'HTTP '+response.status);
+        if(response.status!==202){if(live())launch.disabled=!allowed;throw Error(response.json?.error||'HTTP '+response.status);}
         await load();
       });
       launch.disabled=true;
@@ -444,6 +482,7 @@ class QuantTrading extends Plugin {
     let saved;
     try { saved = await this.loadData(); } catch(error) { console.warn('[QuantCore] Preferences:',error); }
     this.settings = { endpoint: '' };
+    if(saved?.compositions&&typeof saved.compositions==='object'&&!Array.isArray(saved.compositions))this.settings.compositions=Object.fromEntries(Object.entries(saved.compositions).filter(([k,v])=>/^[a-zA-Z0-9 _-]{1,60}$/.test(k)&&!['__proto__','constructor','prototype'].includes(k)&&Array.isArray(v)&&v.length>=1&&v.length<=8).slice(0,50));
     try { if (saved?.endpoint) this.settings.endpoint = normalizeEndpoint(saved.endpoint); } catch {}
     this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
     this.addRibbonIcon('chart-candlestick', 'Ouvrir Trading · FreqUI', () => this.activateView());
@@ -457,10 +496,14 @@ class QuantTrading extends Plugin {
     });
   }
   async applyEndpoint(input) {
-    const next = { endpoint: normalizeEndpoint(input) };
+    const next = { ...this.settings, endpoint: normalizeEndpoint(input) };
     await this.saveData(next);
     this.settings = next;
     for (const view of this.views) view.render();
+  }
+  async saveCompositions(compositions) {
+    const next={...this.settings,compositions};
+    await this.saveData(next);this.settings=next;
   }
   async openAtStartup() {
     if (this.startupCancelled) return;
