@@ -35,3 +35,9 @@ Les trois noms camelCase de gammes produisent zéro événement ; les formes nat
 Sur les 30 symboles originaux, 4 produisent des notes avec le dictionnaire implicite, 21 avec iReal. Les neuf autres sont des graphies maj7/maj9 et G7sus4. Le test C^7 fonctionne dans le dictionnaire implicite ; ne pas généraliser à iReal ou aux autres symboles sans sondes. add sur note conserve les notes textuelles dans le test opérateur ; transpose ne fournit pas de champ note, ce qui ne suffit pas à conclure. Les sondes v3 comparent les valeurs complètes et l'ordre des opérations sur les degrés.
 
 `node scripts/normalize-native-scales.mjs` : prévisualisation des substitutions confirmées. `--out /tmp/sonic-native-scales.json` crée exclusivement un corpus dérivé avec historique avant/après et empreinte source. Le corpus original n'est jamais écrasé. Aucune migration d'accord ni de transposition dans ce lot. Le fichier dérivé n'est pas encore utilisé par le banc audio.
+
+## Édition Native v1
+
+Les sondes opérateur confirment les neuf graphies restantes avec iReal : maj7/maj9 deviennent ^7/^9, G7sus4 devient G7sus. L'édition dérivée choisit iReal pour toutes les progressions littérales du corpus afin de conserver une palette cohérente ; cela peut changer les voicings déjà audibles. Les 21 recettes add restent en revue sémantique : add avant scale change les degrés, après scale ne change pas les notes observées. Aucune réécriture automatique de ces transformations.
+
+`node scripts/build-native-corpus.mjs --out /tmp/sonic-native-v1.json` exporte le corpus dérivé et son historique. `node scripts/qualify-audio.mjs --native --changed --quick --out /tmp/sonic-native-quick.jsonl` teste uniquement les recettes modifiées. Recompiler le moteur avant le test : dict est autorisé par le profil Mother uniquement avec le littéral ireal. Les rapports historiques restent séparés par empreinte de corpus. Les originaux et la bibliothèque active restent inchangés.

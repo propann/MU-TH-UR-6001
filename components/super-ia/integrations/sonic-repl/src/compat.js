@@ -62,7 +62,7 @@ export function assembleTracks(before,fragment){
 
 // Grammar restricted to the documented Mother profile; no evaluation.
 export const motherRoots=Object.freeze(['note','n','s','sound','stack','chord']);
-export const motherMethods=Object.freeze(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','voicing','arp','dec','cut','ply','lpq','hpq','shape','fm','fmh','struct','add','off','every','sometimes','rarely','lastOf']);
+export const motherMethods=Object.freeze(['s','sound','gain','lpf','hpf','room','delay','pan','fast','slow','rev','decay','sustain','attack','release','scale','dict','voicing','arp','dec','cut','ply','lpq','hpq','shape','fm','fmh','struct','add','off','every','sometimes','rarely','lastOf']);
 export function validateGeneratedCode(source){
  const {body}=assemblyParts(source);
  if(/^\s*\$:/m.test(source))throw Error('Mother : utiliser stack, pas les labels historiques');
@@ -124,7 +124,7 @@ export function validateGeneratedCode(source){
     callback(depth+1);
    }else if(inCallback&&['gain','lpf','fast','slow'].includes(method)){
     const range={gain:[0,1.5],lpf:[50,12000],fast:[.125,4],slow:[.125,4]}[method];numeric(...range);
-   }else {if(method==='struct'){const t=ts[i];if(t?.type!=='string'||!/^['"]/.test(t.text)||t.text.length>256||!/^[x~0-9. ?*!,<>()[\]{}\s%/]+$/.test(t.text.slice(1,-1)))throw Error('Mother : structure rythmique littérale requise');literal();}else if(method==='add'){let sign=1;if(ts[i]?.text==='-'){i++;sign=-1;}const value=numeric(0,24)*sign;if(!Number.isFinite(value))throw Error('Mother : transposition invalide');}else if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(method==='pan'&&ts[i]?.text==='rand'){i++;}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(Object.hasOwn(synthesisRanges,method))numeric(...synthesisRanges[method]);else if(!['rev','voicing'].includes(method))literal();}
+   }else {if(method==='struct'){const t=ts[i];if(t?.type!=='string'||!/^['"]/.test(t.text)||t.text.length>256||!/^[x~0-9. ?*!,<>()[\]{}\s%/]+$/.test(t.text.slice(1,-1)))throw Error('Mother : structure rythmique littérale requise');literal();}else if(method==='add'){let sign=1;if(ts[i]?.text==='-'){i++;sign=-1;}const value=numeric(0,24)*sign;if(!Number.isFinite(value))throw Error('Mother : transposition invalide');}else if(method==='dict'){if(!['"ireal"',"'ireal'"].includes(ts[i]?.text))throw Error('Mother : dictionnaire non autorisé');literal();}else if(method==='scale'||method==='arp'){if(ts[i]?.type!=='string'||!/^['"]/.test(ts[i].text))throw Error('Mother : gamme littérale requise');literal();}else if(['cut','ply'].includes(method)){const v=ts[i];if(v?.type!=='number'||!Number.isInteger(Number(v.text))||Number(v.text)<1||Number(v.text)>(method==='ply'?16:128))throw Error('Mother : entier borné requis');literal();}else if(method==='pan'&&ts[i]?.text==='rand'){i++;}else if(Object.hasOwn(modulationRanges,method)&&['sine','cosine'].includes(ts[i]?.text))modulation(method);else if(Object.hasOwn(synthesisRanges,method))numeric(...synthesisRanges[method]);else if(!['rev','voicing'].includes(method))literal();}
    take(')');
   }
  }
