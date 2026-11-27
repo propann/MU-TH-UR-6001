@@ -21,3 +21,7 @@ Documentation officielle : https://strudel.cc/learn/tonal/ et https://strudel.cc
 ## Inventaire des capacités
 
 `node scripts/audit-native-capabilities.mjs` produit les exports de core/mini/tonal, les méthodes du prototype de pattern et leur comparaison avec le profil Mother, désormais exporté directement par le validateur. Les fonctions hors profil ne sont pas automatiquement autorisées. Le module webaudio n'est pas chargé dans Node : une absence dans cet inventaire ne démontre pas une absence dans le moteur navigateur. Aucun changement de grammaire dans ce lot.
+
+## Sorties machine
+
+Les audits natifs redirigent la console vers stderr avant les imports dynamiques de Strudel ; stdout est réservé au JSON. Les avertissements Node hors navigateur restent visibles ou peuvent être capturés séparément avec `2> /tmp/sonic-native.log`. Aucun avertissement n'est filtré. Les accords du corpus sont tous reconnus par Tonal selon le premier audit opérateur ; cela ne valide pas les voicings Strudel.

@@ -1,7 +1,11 @@
 // Audit natif des patterns : aucune sortie audio, aucune exécution du corpus importé.
-import * as core from '@strudel/core';
-import * as mini from '@strudel/mini';
-import * as tonal from '@strudel/tonal';
+import {Console} from 'node:console';
+// Avant le chargement des bibliothèques : stdout réservé au document JSON.
+const emitJSON=process.stdout.write.bind(process.stdout);
+globalThis.console=new Console({stdout:process.stderr,stderr:process.stderr});
+const core=await import('@strudel/core');
+const mini=await import('@strudel/mini');
+const tonal=await import('@strudel/tonal');
 import {readFile} from 'node:fs/promises';
 const cases=[
  ...['minor','harmonicMinor','harmonic minor','minorPentatonic','minor pentatonic','phrygianDominant','phrygian dominant','dorian','lydian','major'].map(name=>({kind:'scale',name,make:()=>mini.mini('0 1 2 3 4 5 6 7').n().scale('C4:'+name)})),
@@ -20,4 +24,4 @@ for(const c of cases){
   results.push({kind:c.kind,name:c.name,status:haps.length&&notes.length?'events-with-notes':haps.length?'events-without-notes':'empty',events:haps.length,notes,values});
  }catch(e){results.push({kind:c.kind,name:c.name,status:'error',error:String(e.message||e)});}
 }
-console.log(JSON.stringify({format:'sonic-native-pattern-audit-v1',dependencies:Object.fromEntries(Object.entries(pkg.dependencies).filter(([k])=>k.startsWith('@strudel/'))),results},null,2));
+emitJSON(JSON.stringify({format:'sonic-native-pattern-audit-v1',dependencies:Object.fromEntries(Object.entries(pkg.dependencies).filter(([k])=>k.startsWith('@strudel/'))),results},null,2)+'\n');
