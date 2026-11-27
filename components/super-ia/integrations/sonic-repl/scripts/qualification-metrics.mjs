@@ -8,7 +8,8 @@ export function summarize(played,stopped,errors=[]){
  if(errors.length||[...played,...stopped].some(x=>x.finite===false||x.status?.startsWith('Audio :')))return {...result,status:'runtime-review',reason:'Erreur moteur ou signal non fini'};
  if(!active.length)return {...result,status:'runtime-review',reason:'Aucune confirmation de lecture'};
  if(stopped.length<10||stopped.some(x=>x.status!=='STOP')||stopPeak>=.0001)return {...result,status:'stop-review',reason:'Silence STOP non confirmé'};
- if(peak<=.0001||!events)return {...result,status:'signal-review',reason:'Signal ou événements insuffisants'};
+ if(peak<=.0001)return {...result,status:'signal-review',reason:peak===0?'Silence total':'Signal sous le seuil'};
+ if(!events)return {...result,status:'event-review',reason:'Signal mesuré sans événement comptabilisé'};
  if(clippingWindows)return {...result,status:'level-review',reason:'Crêtes proches de 0 dBFS'};
  return {...result,status:'signal-pass'};
 }
