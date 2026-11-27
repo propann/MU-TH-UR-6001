@@ -227,3 +227,17 @@ test('Barrière restauration : erreur de gain annule le chargement',async()=>{
 test('Mother V4 : demandes d’allongement et cibles piste',()=>{const {v}=fixture();assert.equal(v.projectWritingIntent('Allonge les boucles sur quatre mesures'),true);assert.equal(v.projectWritingIntent('Varie la piste 2'),true);assert.equal(v.projectWritingIntent('Explique comment allonger'),false);assert.equal(JSON.stringify(v.projectRequestedTargets('Corrige la piste 2')), '["02"]');assert.equal(v.projectRequestedTargets('Allonge les 3 partitions'),null);assert.ok(!source.includes('profil système Native V3'));});
 
 test('Native V4 privé : consentement explicite et budget',async()=>{const {v}=fixture();v.musicReferenceToggle={checked:true};const refs=[{source:'private:native-v4/drive-v2-2-33',category:'Basses',code:'note("c2")',license:'non vérifiée',bpm:136},{source:'builtin:strudel/bass-sub',category:'Sons',code:'note("c3")',license:'AGPL'}];assert.equal((await v.musicalReferences('acid',1500,v.generation,refs)).length,1);v.privateReferenceToggle={checked:true};const result=await v.musicalReferences('acid',1500,v.generation,refs);assert.equal(result.length,2);assert.equal(result[0].bpm,136);assert.ok(JSON.stringify(result).length<=1500);v.musicReferenceToggle.checked=false;assert.equal((await v.musicalReferences('acid',1500,v.generation,refs)).length,0);});
+
+test('Mother Auto-Fix : JSON invalide puis code invalide puis proposition valide',async()=>{
+ const {v,sent}=fixture();const project={format:'sonic-project-v1',bpm:120,active:'01',scores:['01','02','03'].map(id=>({id,name:'P'+id,code:''}))};
+ let calls=0,checks=0;const payloads=[];
+ Object.assign(v,{instruction:'Compose la partition 02',prompt:{value:''},log:{createEl(){}},plugin:{api:async(path,p)=>{payloads.push(JSON.parse(p.messages.at(-1).content));calls++;return {message:calls===1?'pas du JSON':JSON.stringify({message:'OK',changes:[{partitionId:'02',code:calls===2?'note("c2").unknown(1)':'note("c2").gain(.1)'}]})};}}});
+ v.checkProjectProposal=async()=>({valid:++checks===2,message:'Effet non autorisé'});
+ await v.composeProject({project,revision:'r',validationVersion:1});assert.equal(calls,3);assert.equal(checks,2);assert.equal(sent.length,1);assert.equal(sent[0].type,'project-change');assert.equal(sent[0].changes[0].code,'note("c2").gain(.1)');assert.ok(payloads[1].correction);assert.match(payloads[2].correction,/Effet non autorisé/);
+});
+test('Mother Auto-Fix : conflit et épuisement ne modifient rien',async()=>{
+ const {v,sent,status}=fixture();const project={format:'sonic-project-v1',bpm:120,active:'01',scores:['01','02','03'].map(id=>({id,name:'P'+id,code:''}))};let calls=0;
+ Object.assign(v,{instruction:'Compose la partition 02',prompt:{value:''},log:{createEl(){}},plugin:{api:async()=>{calls++;return {message:JSON.stringify({message:'OK',changes:[{partitionId:'02',code:'note("c2")'}]})};}}});
+ v.checkProjectProposal=async()=>({valid:false,conflict:true});await v.composeProject({project,revision:'r',validationVersion:1});assert.equal(calls,1);assert.equal(sent.length,0);assert.match(status.at(-1),/Projet modifié/);
+ v.checkProjectProposal=async()=>({valid:false,message:'Code invalide'});await v.composeProject({project,revision:'r',validationVersion:1});assert.equal(calls,4);assert.equal(sent.length,0);assert.match(status.at(-1),/trois propositions refusées/);
+});

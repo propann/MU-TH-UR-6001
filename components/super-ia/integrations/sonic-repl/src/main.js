@@ -11,7 +11,7 @@ import {sampleBank,sampleSoundName} from './sample-bank.js';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
 import {createProjectUI} from './project-ui.js';
-import {projectFingerprint,compileProject,normalizeProject} from './project.js';
+import {projectFingerprint,compileProject,normalizeProject,applyProjectChanges} from './project.js';
 import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
@@ -219,12 +219,13 @@ window.addEventListener('message',e=>{
   if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose)){
    const examples=m.purpose==='compose'&&typeof m.query==='string'?catalogReferences(m.query,1500):[];
    const privateExamples=m.purpose==='compose'&&m.privateReferences===true&&typeof m.query==='string'?nativeReferences(m.query,projectUI.enabled?projectUI.snapshot().bpm:null,1500):[];
-   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project),examples:[...privateExamples,...examples]});}
+   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project),validationVersion:1,examples:[...privateExamples,...examples]});}
    else send('result',{id:m.id,ok:true,code:read(),examples:[...privateExamples,...examples]});
   }
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-load'){const next=normalizeProject(m.project);if(compileProject(next)!==m.code)throw Error('Projet et code Strudel incohérents');if(projectFingerprint(projectUI.snapshot())!==m.expected)throw Error('Projet modifié');generation++;explicitlyStopped=true;stop();projectUI.load(next,m.expected);render();status('STOP');send('result',{id:m.id,ok:true});}
+  else if(m.type==='project-check'){if(!projectUI.enabled)throw Error('Mode projet fermé');const current=projectUI.snapshot();if(projectFingerprint(current)!==m.expected){send('result',{id:m.id,ok:true,valid:false,conflict:true,message:'Projet modifié depuis la demande'});}else{try{applyProjectChanges(current,m.expected,m.changes);send('result',{id:m.id,ok:true,valid:true});}catch(e){send('result',{id:m.id,ok:true,valid:false,message:String(e.message).slice(0,300)});}}}
   else if(m.type==='project-change'){projectUI.apply(m.expected,m.changes);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled&&['append','replace'].includes(m.type)){const p=projectUI.snapshot();if(compileProject(p)!==m.expected||p.active!==m.partitionId)throw Error('Projet ou partition active modifié');const before=projectUI.activeCode();const fragment=importScoreFragment(m.type==='append'?m.fragment:m.code);const code=m.type==='append'&&before.trim()?assembleTracks(before,fragment):fragment;projectUI.replaceActive(code,before,p.active);send('result',{id:m.id,ok:true});}
   else if(projectUI.enabled)throw Error('Commande indisponible en mode projet');
