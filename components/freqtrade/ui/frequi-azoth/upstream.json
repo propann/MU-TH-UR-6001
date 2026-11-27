@@ -1,0 +1,60 @@
+{
+  "repository": "https://github.com/freqtrade/frequi",
+  "commit": "ba9f272efe8cf42ed8bff33d382a2c26d015af2c",
+  "files": {
+    "src/main.ts": {
+      "git_blob": "140a2f8a5df8cdfb07ca2a2a7c20982318c79b13"
+    },
+    "src/App.vue": {
+      "git_blob": "6b95aff97583cfa63f72b2f06e7b1381670c3d5e"
+    },
+    "src/components/layout/NavBar.vue": {
+      "git_blob": "0b07fb074d2e2e257bb97209915ee6a0285455a2"
+    },
+    "src/components/layout/NavFooter.vue": {
+      "git_blob": "6d9fae9f95f65a6dee523991fc3d4a7b5941ce0e"
+    },
+    "src/components/ThemeSelect.vue": {
+      "git_blob": "1ee6fc13d1fd39333883902c57538365cd000491"
+    },
+    "src/components/BotLogin.vue": {
+      "git_blob": "76862c04f5cc8e248dbc4efb88b48674c55f289e"
+    },
+    "src/components/BotList.vue": {
+      "git_blob": "dfc5a510bf518ab793688a859cdb14d3703007d1"
+    },
+    "src/pages/login.vue": {
+      "git_blob": "d5d5855842d250cfbb93ed89fc9091288c574f45"
+    },
+    "src/pages/trade.vue": {
+      "git_blob": "f134c89510ccfb24d6f635093d0e46f60cfe0028"
+    },
+    "src/pages/dashboard.vue": {
+      "git_blob": "fbc59b0ed268048939e8efa5fe84aa683563cb35"
+    },
+    "src/components/AppText.vue": {
+      "git_blob": "baf8b1196b671e7d5e8336859a8b02987212f9da"
+    },
+    "src/components/ftbot/TradeList.vue": {
+      "git_blob": "eeb0a2d31de0e40da011b2f43675e9bad7821298"
+    },
+    "src/components/ftbot/BotBalance.vue": {
+      "git_blob": "a934b21f9f3c3feb8c8ab58d8b12cddb6c8c1bd3"
+    },
+    "src/components/ftbot/LogViewer.vue": {
+      "git_blob": "28c2acbdbb8a73c4d1a45c8f68e457205a014ce2"
+    },
+    "src/components/ftbot/BotControls.vue": {
+      "git_blob": "8f24678255ac2189343b705e7ebbb1b9b0174464"
+    },
+    "src/components/ftbot/TradeActions.vue": {
+      "git_blob": "eb8f553b70cd817fa0fff5b4dbe97ab289031ecf"
+    },
+    "src/components/ftbot/TradeActionsPopover.vue": {
+      "git_blob": "0299f8db85683ef29029e1de4d37ae864a9140b3"
+    },
+    "src/stores/ftbot.ts": {
+      "git_blob": "cc2eaceee5fa7b2c8fa03150e5c1c3f23ab4b52f"
+    }
+  }
+}
