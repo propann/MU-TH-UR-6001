@@ -45,8 +45,8 @@ function marketTerminal(parent, payload, live) {
   const info=header.createEl('span',{text:''});
   const toolbar=panel.createDiv({cls:'quant-market-tools'});
   let count=Math.min(120,rows.length),end=rows.length,hover=null;
-  const colors=['#70d6b3','#e5b96e','#72a8e8','#d49bdc','#b2d881','#d18179'];
-  const overlays=['ema_fast','ema_slow','senkou_a','senkou_b','tenkan_sen','kijun_sen'].filter(k=>rows.some(r=>Number.isFinite(r[k])));
+  const colors=['#70d6b3','#e5b96e','#72a8e8','#d49bdc','#b2d881','#d18179','#83d5ae','#f3ad7d'];
+  const overlays=['ema_fast','ema_slow','senkou_a','senkou_b','tenkan_sen','kijun_sen','ema50','ema200'].filter(k=>rows.some(r=>Number.isFinite(r[k])));
   const selected=new Set(overlays.slice(0,4));
   const controls=[];
   const btn=(label,fn)=>{const b=toolbar.createEl('button',{text:label,attr:{type:'button'}});b.onclick=()=>{fn();draw();};controls.push(b);return b;};
