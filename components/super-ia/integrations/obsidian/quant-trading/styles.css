@@ -10,3 +10,13 @@
 .quant-trading-toolbar .quant-trading-tab { margin-left: 0; border: 1px solid #48654a; color: #b8f5b0; background: #101c13; }
 .quant-trading-toolbar .quant-trading-tab[aria-pressed="true"] { background: #31523b; border-color: #97e59a; }
 .quant-trading-view iframe { min-height: 0; flex: 1 1 300px; }
+
+/* Native workspace home remains visible even when embedded pages are blocked. */
+.quant-trading-view { min-height: 0; overflow: auto; }
+.quant-native-home { padding: 12px; min-width: 0; }
+.quant-native-home h2 { margin: 0 0 12px; }
+.quant-native-metrics { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0; }
+.quant-native-metric { padding:14px;border:1px solid var(--background-modifier-border);border-radius:8px;background:var(--background-secondary);overflow-wrap:anywhere; }
+.quant-native-metric strong { display:block;margin-top:8px;font-size:1.15em;color:var(--text-normal); }
+.quant-native-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px; }
+.quant-native-actions button { min-height:36px;white-space:normal;height:auto; }

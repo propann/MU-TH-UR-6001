@@ -16,7 +16,7 @@ class Element {
 
 async function fixture(saved) {
   const writes = [], registrations = [], icons = [], commands = [];
-  const leaf = { setViewState: async value => { leaf.state = value; } };
+  const leaf = { setViewState: async value => { leaf.state = value; leaf.view = plugin.factory(leaf); await leaf.view.onOpen(); } };
   const startup = [], revealed = [], existing = []; let created = 0;
   class Plugin {
     constructor() { this.app = { workspace: { getLeavesOfType: () => existing, getLeaf: () => { created++; return leaf; }, revealLeaf: async value => { revealed.push(value); }, onLayoutReady: fn => startup.push(fn) } }; }
@@ -41,9 +41,9 @@ async function fixture(saved) {
     }
   }
   class ItemView { constructor() { this.contentEl = new Element(); } }
-  const context = { URL, module: { exports: {} }, require: name => {
+  const context = { URL, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url})=>{const route=url.split('/api/')[1]; const payload={inventory:[{status:'complete'}],experiments:[{status:'completed'}],indicators:{indicators:[{}],library:'TA-Lib'},strategies:[{}],'backtest/status':{enabled:true,status:'idle'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -172,4 +172,18 @@ test('aucune ouverture automatique après désactivation', async () => {
   await f.plugin.openAtStartup();
   assert.equal(f.created(), 0);
   assert.equal(f.revealed.length, 0);
+});
+
+test('accueil natif au démarrage sans iframe et données API visibles', async () => {
+  const f=await fixture();
+  await f.plugin.openAtStartup();
+  const view=f.leaf.view;
+  assert.equal(view.tab,'home');
+  assert.equal(view.frame,null);
+  await new Promise(resolve=>setImmediate(resolve));
+  const home=view.contentEl.children[1];
+  assert.match(home.children[1].text,/Laboratoire connecté/);
+  assert.equal(home.children[2].children.length,5);
+  assert.match(home.children[2].children[0].children[1].text,/1 \/ 1/);
+  f.plugin.onunload();
 });
