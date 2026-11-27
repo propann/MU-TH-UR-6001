@@ -15,7 +15,7 @@ class Element {
 }
 
 async function fixture(saved) {
-  const writes = [], registrations = [], icons = [], commands = [];
+  const writes = [], registrations = [], icons = [], commands = [], requests=[];
   const leaf = { setViewState: async value => { leaf.state = value; leaf.view = plugin.factory(leaf); await leaf.view.onOpen(); } };
   const startup = [], revealed = [], existing = []; let created = 0;
   class Plugin {
@@ -43,12 +43,12 @@ async function fixture(saved) {
   class ItemView { constructor() { this.contentEl = new Element(); } }
   const context = { URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url})=>{const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{}}}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{rows:[{date:'2026-11-01',close:1}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/series':{rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url,method})=>{requests.push({url,method});const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{}}}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{rows:[{date:'2026-11-01',close:1}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/series':{rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
   await plugin.onload();
-  return { plugin, writes, registrations, icons, commands, leaf, startup, revealed, existing, created: () => created };
+  return { plugin, writes, registrations, icons, commands, requests, leaf, startup, revealed, existing, created: () => created };
 }
 
 test('le plugin trading démarre sans IA et sans adresse inventée', async () => {
@@ -144,4 +144,18 @@ test('la vue différée est révélée avant la sélection de l’accueil natif'
   assert.equal(restored.view.tab,'home');
   assert.equal(restored.view.frame,null);
   f.plugin.onunload();
+});
+
+test('adresse LAN synchronisée : le laboratoire utilise le même serveur que FreqUI',async()=>{
+ const f=await fixture({endpoint:'http://192.168.2.132:8766/'});
+ const v=f.plugin.factory({});await v.onOpen();await new Promise(r=>setImmediate(r));
+ assert.ok(f.requests.length>=5);
+ assert.ok(f.requests.every(x=>x.url.startsWith('http://192.168.2.132:8787/api/')));
+ v.tab='backtest';v.render();await new Promise(r=>setImmediate(r));
+ const controls=v.contentEl.children[1].children[2];
+ const launch=controls.children.find(x=>x.text==='Lancer la simulation');
+ assert.equal(launch.disabled,true);
+ await launch.onclick();
+ assert.ok(f.requests.every(x=>x.method==='GET'));
+ f.plugin.onunload();
 });
