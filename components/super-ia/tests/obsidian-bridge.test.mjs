@@ -60,7 +60,7 @@ function fixture(saved = null, browser = undefined, clock = {}, desktopClipboard
     };
     return request;
   }};
-  const context = { module: { exports: {} }, URL, URLSearchParams, TextEncoder, btoa, atob, Blob, setInterval,clearInterval, setTimeout,clearTimeout, ...clock, window: browser, require: name => ['http','https'].includes(name)?fakeHttp:name==='electron'?{clipboard:desktopClipboard}:({ ItemView, Modal, Menu, Plugin, PluginSettingTab, Setting }) };
+  const context = { module: { exports: {} }, URL, URLSearchParams, Buffer, TextEncoder, btoa, atob, Blob, setInterval,clearInterval, setTimeout,clearTimeout, ...clock, window: browser, require: name => ['http','https'].includes(name)?fakeHttp:name==='electron'?{clipboard:desktopClipboard}:({ ItemView, Modal, Menu, Plugin, PluginSettingTab, Setting }) };
   vm.runInNewContext(source, context, { filename: 'superia-bridge/main.js' });
   const plugin = new context.module.exports();
   return { plugin, requests, writes, opened, get modal(){return lastModal;},get menu(){return lastMenu;},get settingTab(){return lastSettingTab;}, setHistoryResponse(value){historyResponse=value;}, setRestoredConversation(value){restoredConversation=value;}, setRespond(fn) { respond = fn; } };
@@ -87,7 +87,8 @@ test('panneau Obsidian natif : modèle, chat local, sources et brouillon dans In
   assert.deepEqual(JSON.parse(draftRequest.body).sources, ['Serveur.md']);
   assert.equal(JSON.parse(draftRequest.body).title,'Résumé du serveur');
   assert.match(view.status.text, /Inbox\/Note.md/);
-  assert.doesNotMatch(source, /createEl\(['"]iframe/);
+  const walk=element=>[element,...element.children.flatMap(walk)];
+  assert.ok(walk(view.contentEl).every(element=>element.tag!=='iframe'),'Le chat Mother reste natif');
 });
 
 test('migration du port obsolète et message visible en cas de refus HTTP', async () => {
@@ -310,7 +311,7 @@ test('entrée sans code : aucun formulaire de connexion ni accès au stockage de
 test('trading natif : vue redimensionnable, données bornées et journaux filtrés en lecture seule', async()=>{
   const f=fixture();await f.plugin.onload();
   f.setRespond(input=>input.url.includes('/trading/logs')?{status:200,json:{data:{messages:['INFO moteur prêt','ERROR exemple']}}}:{status:200,json:{readOnly:true,dryRun:true,observedAt:new Date().toISOString(),data:{state:'running',positions:[],daily:[]}}});
-  const view=f.plugin.tradingFactory({});await view.onOpen();
+  const view=f.plugin.tradingFactory({});view.tab='overview';await view.onOpen();
   assert.equal(view.getViewType(),'superia-trading-view');assert.match(view.status.text,/DRY-RUN/);
   view.tab='logs';await view.refresh();view.logSearch.value='exemple';view.logSearch.oninput();assert.equal(view.logOutput.text,'ERROR exemple');
   assert.ok(f.requests.filter(request=>request.url.includes('/trading/')).every(request=>request.method==='GET'));
@@ -602,4 +603,15 @@ test('voix : préférences persistées, modèle installé transmis, pause/repris
   await view.pauseButton.onclick();assert.equal(players[0].paused,true);await view.pauseButton.onclick();assert.equal(players[0].paused,false);
   view.voiceEnabled.checked=false;view.voiceEnabled.onchange();await f.plugin.preferenceSave;assert.equal(players[0].paused,true);assert.equal(f.writes.at(-1).voiceEnabled,false);assert.equal(f.writes.at(-1).autoVoice,true);
   const count=players.length;await view.speak('Silence');assert.equal(players.length,count);f.plugin.onunload();
+});
+
+test('la recherche du panneau Mother utilise le même hôte LAN et ne prétend pas confirmer le dry-run',async()=>{
+ const f=fixture({endpoint:'http://192.168.2.132:8765/ia/'});await f.plugin.onload();
+ f.setRespond(input=>({status:200,json:input.url.endsWith('/inventory')?[{status:'complete',rows:2256,pair:'BTC'}]:[]}));
+ const view=f.plugin.tradingFactory({});await view.onOpen();
+ assert.match(view.status.text,/LABORATOIRE/);
+ assert.equal(f.requests.length,3);
+ assert.ok(f.requests.every(r=>r.method==='GET'&&r.url.startsWith('http://192.168.2.132:8787/api/')));
+ await assert.rejects(f.plugin.localQuant('backtest/session'),/interdite/);
+ view.onClose();f.plugin.onunload();
 });

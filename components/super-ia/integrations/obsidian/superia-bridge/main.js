@@ -138,7 +138,7 @@ class TradingView extends ItemView {
         const [inventory,experiments,strategies]=await Promise.all(['inventory','experiments','strategies'].map(name=>this.plugin.localQuant(name)));
         if(this.closed || seq!==this.sequence || tab!==this.tab)return;
         this.body.empty();
-        this.status.setText('LABORATOIRE LOCAL · lecture seule · '+new Date().toLocaleTimeString('fr-FR'));
+        this.status.setText('LABORATOIRE · lecture seule · '+new Date().toLocaleTimeString('fr-FR'));
         this.grid(this.body,[['Séries continues',inventory.filter(x=>x.status==='complete').length+'/'+inventory.length],['Enregistrements',inventory.reduce((a,x)=>a+(x.rows||0),0)],['Expériences affichées',experiments.length],['Bot dry-run','Non confirmé par le laboratoire']]);
         this.body.createEl('h3',{text:'Historiques locaux'});
         this.table(this.body,[['pair','Paire'],['timeframe','Période'],['kind','Type'],['rows','Lignes'],['end','Fin UTC'],['status','État']],inventory);
@@ -146,7 +146,7 @@ class TradingView extends ItemView {
         this.table(this.body,[['strategy','Stratégie'],['timerange','Période'],['status','État'],['trades','Trades'],['profit','Profit %']],experiments.map(x=>({...x,trades:x.metrics?.total_trades,profit:typeof x.metrics?.profit_total==='number'?(100*x.metrics.profit_total).toFixed(2):null})));
         this.body.createEl('h3',{text:'Stratégies autorisées'});
         this.table(this.body,[['name','Nom'],['sha256','SHA256']],strategies);
-        this.body.createEl('a',{text:'Ouvrir le terminal graphique QuantCore',href:'http://127.0.0.1:8787/',attr:{target:'_blank',rel:'noopener noreferrer'}});
+        this.body.createEl('a',{text:'Ouvrir le terminal graphique QuantCore',href:this.plugin.quantEndpoint(),attr:{target:'_blank',rel:'noopener noreferrer'}});
         return;
       }
       if(tab==='logs'){
@@ -1542,17 +1542,27 @@ class SuperIABridge extends Plugin {
       }catch(error){fail(error);request?.destroy();}
     });
   }
+  quantEndpoint(){
+    const url=new URL(normalizeEndpoint(this.settings.endpoint));
+    url.port='8787';url.pathname='/';return url.href;
+  }
   async localQuant(name){
     if(!['inventory','experiments','strategies'].includes(name))throw new Error('Route QuantCore interdite.');
+    const url=new URL('api/'+name,this.quantEndpoint());
     return new Promise((resolve,reject)=>{
-      const req=require('http').get('http://127.0.0.1:8787/api/'+name,{headers:{Accept:'application/json'}},res=>{
-        let size=0;const chunks=[];
-        res.on('data',chunk=>{size+=chunk.length;if(size>1000000)req.destroy(new Error('Réponse QuantCore trop grande.'));else chunks.push(chunk);});
-        res.on('error',reject);
-        res.on('end',()=>{try{if(res.statusCode!==200)throw Error('QuantCore HTTP '+res.statusCode);const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!Array.isArray(value))throw Error('Réponse QuantCore invalide');resolve(value);}catch(e){reject(e);}});
-      });
-      const timer=setTimeout(()=>req.destroy(new Error('Délai QuantCore dépassé')),10000);
-      req.on('close',()=>clearTimeout(timer));req.on('error',()=>reject(new Error('Laboratoire local inaccessible sur 127.0.0.1:8787. Vérifie le conteneur dashboard sur ce poste.')));
+      let req,timer,settled=false;
+      const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(value);};
+      try{
+        req=require(url.protocol==='https:'?'https':'http').request(url,{method:'GET',headers:{Accept:'application/json'}},res=>{
+          let size=0;const chunks=[];
+          res.on('data',chunk=>{const b=Buffer.from(chunk);size+=b.length;if(size>1000000)req.destroy(new Error('Réponse QuantCore trop grande.'));else chunks.push(b);});
+          res.on('error',error=>finish(error));
+          res.on('end',()=>{try{if(res.statusCode!==200)throw Error('QuantCore HTTP '+res.statusCode);const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!Array.isArray(value))throw Error('Réponse QuantCore invalide');finish(null,value);}catch(e){finish(e);}});
+        });
+        req.on('error',error=>finish(new Error('QuantCore '+url.origin+' : '+error.message)));
+        timer=setTimeout(()=>req.destroy(new Error('Délai QuantCore dépassé')),10000);
+        req.end();
+      }catch(error){finish(error);}
     });
   }
   async api(path, body, options={}) {
