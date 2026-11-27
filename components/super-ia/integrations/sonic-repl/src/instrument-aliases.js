@@ -14,7 +14,7 @@ function soundTokens(code){
 const names=s=>s.match(/[a-zA-Z_][a-zA-Z0-9_-]*/g)||[];
 export function requiredAliases(code){return [...new Set(soundTokens(code).flatMap(t=>names(t.text).filter(x=>aliases.has(x))))];}
 export function resolveAliases(code,mapping){
- for(const alias of requiredAliases(code))if(!/^az_[a-f0-9]{64}$/.test(mapping[alias]||''))throw Error('Instrument local non configuré : '+alias);
+ for(const alias of requiredAliases(code))if(!(alias==='piano'?/^az_[a-f0-9]{64}_c3$/:/^az_[a-f0-9]{64}$/).test(mapping[alias]||''))throw Error('Instrument local non configuré : '+alias);
  for(const t of soundTokens(code).reverse()){
   const next=t.text.replace(/[a-zA-Z_][a-zA-Z0-9_-]*/g,x=>aliases.has(x)?mapping[x]:x);
   code=code.slice(0,t.start)+next+code.slice(t.end);

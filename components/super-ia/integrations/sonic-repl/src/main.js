@@ -6,6 +6,7 @@ import {transpiler} from '@strudel/transpiler';
 import './style.css';
 import {sampleBrowser} from './sample-browser.js';
 import {requiredAliases,resolveAliases} from './instrument-aliases.js';
+import {sampleBank,sampleSoundName} from './sample-bank.js';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
 import {createProjectUI} from './project-ui.js';
@@ -179,19 +180,20 @@ const azothBuffers=new Map(),sampleHandles=new Set();globalThis.__azothBuffers=a
 let sampleBytes=0;
 async function registerLocal(r){
  if(!/^az_[a-f0-9]{64}$/.test(r.soundId)||!(r.bytes instanceof ArrayBuffer)||r.bytes.byteLength>8*1024*1024)throw Error('Sample invalide');
- const id=r.soundId;if(azothBuffers.has(id))return id;
+ const id=r.soundId,bank=sampleBank(id,r.root),name=sampleSoundName(id,r.root);
+ if(!azothBuffers.has(id)){
  if(typeof audio.registerSound!=='function'||typeof audio.onTriggerSample!=='function')throw Error('API sampler indisponible');
  const buffer=await audio.getAudioContext().decodeAudioData(r.bytes);const bytes=buffer.length*buffer.numberOfChannels*4;
  if(sampleBytes+bytes>128*1024*1024||azothBuffers.size>=128)throw Error('Cache audio plein · rouvrir Sonic Lab');
- if(azothBuffers.has(id))return id;
- azothBuffers.set(id,buffer);sampleBytes+=bytes;
- audio.registerSound(id,async(t,value,onended)=>{
+ if(!azothBuffers.has(id)){azothBuffers.set(id,buffer);sampleBytes+=bytes;}
+ }
+ audio.registerSound(name,async(t,value,onended)=>{
  const ticket=generation;let handle;
- handle=await audio.onTriggerSample(t,value,()=>{sampleHandles.delete(handle);onended();},['azoth:'+id]);
+ handle=await audio.onTriggerSample(t,value,()=>{sampleHandles.delete(handle);onended();},bank);
  if(handle){if(ticket!==generation||explicitlyStopped){try{handle.bufferSource.stop();}catch{}return;}sampleHandles.add(handle);}
  return handle;
- },{type:'sample',samples:['azoth:'+id],tag:'Azothwave'});
- return id;
+ },{type:'sample',samples:bank,tag:'Azothwave'});
+ return name;
 }
 samplesUI=sampleBrowser({send,context:()=>previewContext ||= new AudioContext(),status,insert:async(e,request)=>{
  if(!ready||pending)throw Error('Moteur occupé');
