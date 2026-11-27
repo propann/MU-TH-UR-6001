@@ -66,3 +66,7 @@ Les cinq premiers morceaux ont produit des crêtes de .558 à .920, mais le comp
 ## Reprise ciblée après la campagne rapide
 
 `node scripts/qualify-audio.mjs --retry /tmp/sonic-full-quick-1795789899.jsonl --cycles 4 --out /tmp/sonic-retry.jsonl` rejoue seulement les résultats en revue, hors syntax-review, en conservant les indices originaux. Le SHA du corpus doit correspondre. Les recettes non présentes dans le rapport ne sont pas sélectionnées (rapport incomplet). `--ids id1,id2` permet une sélection explicite, incompatible avec --retry et --start. Un signal significatif sans événement devient event-review, pas une réussite ; un signal sous seuil reste signal-review. Aucun assouplissement de STOP. Campagne opérateur : 443 quick-pass, 55 signal-review, 2 syntax-review ; 53 des 55 ont compteur zéro. La cause exacte (scheduler, gamme/voicing, réutilisation iframe) reste à isoler, le test approfondi recrée une iframe à chaque recette. Les rapports restent distincts et ne sont pas automatiquement fusionnés.
+
+## Audit tonal
+
+`node scripts/audit-tonal.mjs` : inventaire des gammes et accords du corpus, reconnaissance via Tonal installé, alternatives candidates. Voir [AUDIT-TONAL.md](AUDIT-TONAL.md). Aucun changement de code musical.
