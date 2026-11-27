@@ -42,14 +42,17 @@ def market_series(pair, strategy):
                     for _,row in frame.iterrows()]}
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, body, content_type, status=200):
+    def send(self, body, content_type, status=200, embedded_page=False):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        # Only the read-only HTML page may be embedded by Obsidian. JSON and errors remain unframeable.
+        ancestors = "app://obsidian.md" if embedded_page else "'none'"
+        if not embedded_page:
+            self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", f"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors {ancestors}; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -57,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in {"localhost:8787", "127.0.0.1:8787"}:
             return self.send(b"Forbidden", "text/plain", 403)
         if self.path == "/":
-            return self.send(PAGE.read_bytes(), "text/html; charset=utf-8")
+            return self.send(PAGE.read_bytes(), "text/html; charset=utf-8", embedded_page=True)
         route = urlsplit(self.path)
         q = parse_qs(route.query)
         pair = q.get("pair", [lab.PAIRS[0]])[0]
