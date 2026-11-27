@@ -14,7 +14,7 @@ def validate(body):
     fields = {"epochs", "workers", "spaces", "loss", "seed"}
     if not isinstance(body, dict) or set(body) != fields | {"strategy","timerange","fee","pairs"}:
         raise ValueError("Invalid Hyperopt fields")
-    for key, low, high in (("epochs",1,500),("workers",1,4),("seed",1,2147483647)):
+    for key, low, high in (("epochs",1,500),("workers",1,2),("seed",1,2147483647)):
         if type(body[key]) is not int or not low <= body[key] <= high:
             raise ValueError("Invalid "+key)
     spaces = body["spaces"]
