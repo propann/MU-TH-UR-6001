@@ -38,6 +38,8 @@ case "$MODE" in
   status) status;;
   check) tests;;
   quant-tools) shift; bash components/super-ia/scripts/mother-quant-control.sh "$@";;
+  ai-cluster) shift; bash components/super-ia/scripts/mother-cluster-control.sh "$@";;
+  ai-qualify) shift; node components/super-ia/scripts/mother-qualify.mjs "$@";;
   ai-catalog) shift; node components/super-ia/scripts/mother-catalog.mjs "$@";;
   bench) shift; node components/super-ia/scripts/mother-bench.mjs "$@";;
   ai-deploy|ai-release)
@@ -97,5 +99,5 @@ case "$MODE" in
     echo "Livraison $(git rev-parse --short HEAD) · journal : $LOG"
     echo "Synchroniser Drive puis relancer Obsidian. Aucun ordre réel envoyé."
     ;;
-  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-catalog|quant-tools|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
+  *) echo "Usage : bash components/super-ia/scripts/muthur-maintenance.sh {status|check|doctor|bench|ai-catalog|ai-qualify|ai-cluster|quant-tools|ai-status|ai-deploy|ai-release|deploy}"; exit 2;;
 esac
