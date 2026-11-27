@@ -1,6 +1,7 @@
 /** Surface LAN limitée au panneau Obsidian, sans ancien cockpit ni collecteur RSS. */
 const routes = new Set([
   'GET /api/chat/models', 'POST /api/chat',
+  'GET /api/ai/nodes', 'GET /api/ai/metrics',
   'GET /api/conversations', 'POST /api/conversations',
   'GET /api/conversations/item', 'POST /api/conversations/delete',
   'GET /api/memory', 'POST /api/memory',

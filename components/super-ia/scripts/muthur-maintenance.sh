@@ -28,7 +28,7 @@ tests(){
   node --check components/super-ia/integrations/obsidian/quant-trading/main.js
   node --check components/super-ia/scripts/mother-mcp.mjs
   (cd components/super-ia && npm run build)
-  node --test components/super-ia/tests/mother-metrics.test.mjs components/super-ia/tests/mother-router.test.mjs components/super-ia/tests/mother-identity.test.mjs components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
+  node --test components/super-ia/tests/obsidian-entry.test.mjs components/super-ia/tests/mother-metrics.test.mjs components/super-ia/tests/mother-router.test.mjs components/super-ia/tests/mother-identity.test.mjs components/super-ia/tests/chat-node-pool-gpu.test.mjs components/super-ia/tests/chat-policy.test.mjs components/super-ia/tests/quant-tools.test.mjs components/super-ia/tests/quant-trading.test.mjs components/super-ia/tests/ollama-stream.test.mjs components/super-ia/tests/obsidian-bridge.test.mjs components/super-ia/tests/sonic-bridge-v2.test.mjs components/super-ia/tests/trading.test.mjs components/freqtrade/tests/frequi-azoth.test.mjs
   (cd components/freqtrade && python3 -m unittest discover -s tests -p test_strategy_studio.py)
 }
 idle(){
@@ -50,9 +50,10 @@ case "$MODE" in
     for i in $(seq 1 30); do if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3210/api/chat/models; then ready=1; break; fi; sleep 1; done
     [[ "$ready" == 1 ]] || { echo "Mother indisponible après redémarrage"; exit 1; }
     if [[ "$MODE" == ai-release ]]; then
-      curl -fsS --max-time 10 http://127.0.0.1:3210/api/ai/nodes >/dev/null
-      curl -fsS --max-time 10 http://127.0.0.1:3210/api/ai/metrics >/dev/null
-      curl -fsS --max-time 10 "http://$QUANT_LAN_IP:8765/ia/api/ai/nodes" >/dev/null
+      for endpoint in http://127.0.0.1:3210/api/ai/nodes http://127.0.0.1:3210/api/ai/metrics "http://$QUANT_LAN_IP:8765/ia/api/ai/nodes" "http://$QUANT_LAN_IP:8765/ia/api/ai/metrics"; do
+        echo "Vérification $endpoint"
+        curl -fsS --max-time 10 "$endpoint" >/dev/null || { echo "Échec de la route $endpoint ; installation plugin interrompue"; exit 1; }
+      done
       node components/super-ia/scripts/installer-panneau-obsidian.mjs "$VAULT"
       echo "Mother et SuperIA Bridge mis à jour ; synchroniser Drive puis rouvrir Obsidian. Docker inchangé."
     else

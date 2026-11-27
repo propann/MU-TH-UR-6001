@@ -51,3 +51,14 @@ test('requête LAN malformée : erreur HTTP, aucun appel du serveur privé',()=>
     assert.doesNotThrow(()=>entry({url,method:'GET'},response));assert.equal(response.statusCode,400);
   }
 });
+
+test('AI Lab LAN : uniquement les deux routes GET explicitement publiées',()=>{
+ const called=[];const entry=createObsidianEntry(req=>called.push(req.url));
+ for(const path of ['/ia/api/ai/nodes','/ia/api/ai/metrics']){
+  const response={statusCode:200,setHeader(){},end(){}};
+  entry({url:path,method:'GET'},response);assert.equal(response.statusCode,200);
+  for(const method of ['POST','PUT','DELETE']){response.statusCode=200;entry({url:path,method},response);assert.equal(response.statusCode,404);}
+ }
+ assert.deepEqual(called,['/api/ai/nodes','/api/ai/metrics']);
+ const response={statusCode:200,setHeader(){},end(){}};entry({url:'/ia/api/ai/unknown',method:'GET'},response);assert.equal(response.statusCode,404);
+});
