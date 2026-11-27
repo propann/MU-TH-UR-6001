@@ -41,12 +41,16 @@ def coverage(item):
 def launch(body):
     if not enabled():
         raise PermissionError("Studio disabled")
-    item = validate(body)
+    return submit(validate(body), lab.run, "backtest")
+
+def submit(item, runner, kind):
+    if not enabled():
+        raise PermissionError("Studio disabled")
     with _guard:
         if _state["status"] in ("queued","running"):
             raise BlockingIOError("Job active")
         _state.clear()
-        _state.update(status="queued", strategy=item["strategy"], timerange=item["timerange"])
+        _state.update(status="queued", kind=kind, strategy=item["strategy"], timerange=item["timerange"])
     def work():
         try:
             lab.common.RESEARCH_DIR = lab.DATA
@@ -55,7 +59,7 @@ def launch(body):
                 coverage(item)
                 with _guard:
                     _state["status"] = "running"
-                result = lab.run(item)
+                result = runner(item)
             with _guard:
                 _state.update(status="completed", experiment_id=result["id"])
         except Exception as exc:
