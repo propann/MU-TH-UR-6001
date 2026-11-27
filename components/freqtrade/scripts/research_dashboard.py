@@ -10,6 +10,7 @@ import research_indicator_audit as inspector
 import mother_quant
 import research_jobs as jobs
 import research_compare
+import research_hyperopt as hyperopt
 import secrets
 
 import hyperliquid_research as lab
@@ -63,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(json.dumps(value, allow_nan=False).encode(), "application/json", status)
 
     def do_POST(self):
-        if self.path != "/api/backtest" or not jobs.enabled():
+        if self.path not in {"/api/backtest", "/api/hyperopt"} or not jobs.enabled():
             return self.json_response({"error":"Studio disabled or unknown route"}, 403)
         host = self.headers.get("Host")
         if host not in {"localhost:8787", "127.0.0.1:8787"} or self.headers.get("Origin") != "http://" + host:
@@ -78,7 +79,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json_response({"error":"Invalid body size"}, 400)
             self.connection.settimeout(10)
             body = json.loads(self.rfile.read(length))
-            return self.json_response(jobs.launch(body), 202)
+            result = jobs.launch(body) if self.path == "/api/backtest" else jobs.submit(hyperopt.validate(body), hyperopt.run, "hyperopt")
+            return self.json_response(result, 202)
         except BlockingIOError:
             return self.json_response({"error":"Un calcul est déjà actif"}, 409)
         except (ValueError, TypeError, lab.common.ResearchError):
@@ -96,7 +98,9 @@ class Handler(BaseHTTPRequestHandler):
         pair = q.get("pair", [lab.PAIRS[0]])[0]
         strategy = q.get("strategy", ["IchiV1Research"])[0]
         try:
-            if route.path == "/api/compare":
+            if self.path == "/api/hyperopt/history":
+                data = hyperopt.history()
+            elif route.path == "/api/compare":
                 data = research_compare.compare(q.get("id", []))
             elif self.path == "/api/backtest/status":
                 data = {"enabled": jobs.enabled(), **jobs.status()}
