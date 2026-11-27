@@ -110,3 +110,7 @@ Référence fonctionnelle : afa2947fbadc97dde76a93d327899d8e9b0192d6. [CI 458850
 - [ ] Favoris/presets, qualification de chaque entrée historique sample, licences, redistribution, MIDI et export audio : non clôturés par ce lot.
 
 Aucune promotion main, aucune modification des fichiers WAV ou du coffre par ce lot documentaire.
+
+## Journal — 27 novembre 2026, 20 h 30
+
+Native V4 247484b : installation Linux rapportée réussie, 98 tests et CI verte rapportés, 500 recettes intégrées. Test navigateur local non validé, recette Obsidian 0/10 contrôles confirmés. Voir [journal de livraison](SONIC_LAB_JOURNAL_2026-11-27.md). La roadmap V2 reste la référence ; aucune fusion main.
