@@ -1,0 +1,9 @@
+{
+  "id": "quant-trading",
+  "name": "Quant Trading",
+  "version": "1.0.1",
+  "minAppVersion": "1.5.0",
+  "description": "FreqUI Azoth dans un onglet dédié, indépendant du panneau IA.",
+  "author": "Azoth",
+  "isDesktopOnly": true
+}
