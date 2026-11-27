@@ -25,3 +25,7 @@ Documentation officielle : https://strudel.cc/learn/tonal/ et https://strudel.cc
 ## Sorties machine
 
 Les audits natifs redirigent la console vers stderr avant les imports dynamiques de Strudel ; stdout est réservé au JSON. Les avertissements Node hors navigateur restent visibles ou peuvent être capturés séparément avec `2> /tmp/sonic-native.log`. Aucun avertissement n'est filtré. Les accords du corpus sont tous reconnus par Tonal selon le premier audit opérateur ; cela ne valide pas les voicings Strudel.
+
+## Résultats opérateur et sondes des dictionnaires
+
+Les trois noms camelCase de gammes produisent zéro événement ; les formes natives avec espaces produisent 16 événements chacune. Le dictionnaire Tonal reconnaît les 30 symboles recensés, mais 11 des 12 sondes voicing initiales sont vides. Le profil Node ne trouve pas add. Le banc étendu compare tous les symboles du corpus avec le dictionnaire implicite et `dict('ireal')`, quelques graphies iReal natives, et les méthodes add/transpose. Ces sondes ne changent aucune partition. Référence actuelle : https://strudel.cc/learn/tonal/ ; la disponibilité de dict et transpose en 1.0.1 est à confirmer par les résultats. Aucun accord ne sera simplifié automatiquement.
