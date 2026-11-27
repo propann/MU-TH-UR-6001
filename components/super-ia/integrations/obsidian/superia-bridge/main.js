@@ -49,6 +49,40 @@ function permittedChatModels(input) {
   });
 }
 
+// Deliberately inert Markdown subset: no HTML, external resources or plugin execution.
+function cleanAssistantText(value) {
+  let text=String(value||'').replace(/<think>[\s\S]*?(?:<\/think>|$)/gi,'');
+  const orphan=text.toLowerCase().lastIndexOf('</think>');
+  if(orphan>=0)text=text.slice(orphan+8);
+  return text.trim();
+}
+function renderAssistantText(target,value) {
+  const text=cleanAssistantText(value);
+  target.empty();target.setText('');
+  if(!/[*\x60#]|(?:^|\n)\s*[-+>]\s/.test(text)){target.setText(text);return;}
+  const inline=(el,line)=>{
+    const re=/(\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*)/g;
+    let end=0,m;
+    while((m=re.exec(line))){el.appendText(line.slice(end,m.index));el.createEl(m[2]?'strong':m[3]?'code':'em',{text:m[2]||m[3]||m[4]});end=re.lastIndex;}
+    el.appendText(line.slice(end));
+  };
+  let fence=false,code=[],list=null;
+  for(const line of text.split(/\r?\n/)){
+    if(/^\s*\x60{3}/.test(line)){
+      if(fence){target.createEl('pre').createEl('code',{text:code.join('\n')});code=[];}
+      fence=!fence;list=null;continue;
+    }
+    if(fence){code.push(line);continue;}
+    const bullet=line.match(/^\s*([-+*]|\d+\.)\s+(.+)$/);
+    if(bullet){const tag=/\d/.test(bullet[1])?'ol':'ul';if(!list||list.tag!==tag)list={tag,el:target.createEl(tag)};inline(list.el.createEl('li'),bullet[2]);continue;}
+    list=null;
+    const heading=line.match(/^(#{1,6})\s+(.+)$/);
+    if(heading){inline(target.createEl('h'+Math.min(heading[1].length+2,6)),heading[2]);continue;}
+    if(line.trim())inline(target.createEl('p'),line);
+  }
+  if(fence&&code.length)target.createEl('pre').createEl('code',{text:code.join('\n')});
+}
+
 class BackendConnection {
   constructor(plugin){this.plugin=plugin;this.state='idle';this.models=[];this.attempts=0;this.revision=0;this.disposed=false;this.notice='';}
   views(){return [...this.plugin.views].filter(view=>!view.closed && view.sendButton);}
@@ -604,7 +638,8 @@ class SuperIAView extends ItemView {
   addMessage(role, text, sources = []) {
     const item=this.log.createDiv({cls:'superia-bridge-message '+role});
     item.createEl('strong',{text:role==='user'?'> ÉQUIPAGE':'MU-TH-UR // RÉPONSE'});
-    const content=item.createEl('div',{text,cls:'superia-message-text',attr:{tabindex:'0'}});
+    const content=item.createEl('div',{text:role==='assistant'?cleanAssistantText(text):text,cls:'superia-message-text',attr:{tabindex:'0'}});
+    if(role==='assistant')renderAssistantText(content,text);
     content.oncontextmenu=event=>this.showTextMenu(event,content);
     this.addSources(item,sources);this.log.scrollTop=this.log.scrollHeight;return {item,content};
   }
@@ -667,10 +702,12 @@ class SuperIAView extends ItemView {
       if(data.conversation?.id===this.conversationId)this.conversationRevision=data.conversation.revision;
       if(this.closed)return;
       if(!data.message)throw new Error('Le modèle a répondu sans texte.');
-      answer=data.message;reply.content.setText(answer);this.sources=noteSources(data.sources);this.addSources(reply.item,this.sources);
+      answer=cleanAssistantText(data.message);if(!answer)throw new Error('Aucun texte final exploitable.');renderAssistantText(reply.content,answer);this.sources=noteSources(data.sources);this.addSources(reply.item,this.sources);
       this.messages.push({role:'assistant',content:answer,sources:this.sources});
       this.status.setText((data.truncated?'Réponse incomplète · limite de génération atteinte':data.conversation?'Conversation enregistrée':'Réponse reçue · historique non disponible sur le serveur')+(this.sources.length?' · '+this.sources.length+' source(s)':'')+' · '+Math.floor((Date.now()-started)/1000)+' s');
       this.signal.setText(data.truncated?'○ RÉPONSE INCOMPLÈTE':'● RÉPONSE TERMINÉE');
+       if(data.model){this.modelSummary?.setText(data.model+(data.node?' · '+data.node:'')+(data.toolCompatibilityFallback?' · MCP indisponible':''));}
+       if(data.toolCompatibilityFallback)this.status.setText(this.status.textContent+' · Ce modèle ne prend pas en charge les outils MCP.');
       this.saveButton.disabled=false;this.readButton.disabled=!this.voiceAvailable();
       if(this.autoVoice.checked)void this.speak(answer);
     }catch(error){
@@ -1621,7 +1658,7 @@ class SuperIABridge extends Plugin {
     return result;
   }
   async streamChat(body, event, onRequest) {
-    let buffer='',sse=false,done=false,error='',message='',sources=[],conversation=null,truncated=false;
+    let buffer='',sse=false,done=false,error='',message='',sources=[],conversation=null,truncated=false,model='',node='',toolCompatibilityFallback=false;
     const consume=value=>{
       if(value.type==='error')error=String(value.error || 'Erreur du modèle.');
       if(value.type==='reset')message='';
@@ -1629,7 +1666,7 @@ class SuperIABridge extends Plugin {
       if(value.type==='sources')sources=noteSources(value.sources);
       if(value.type==='conversation')conversation=value.conversation;
       if(value.type==='truncated')truncated=true;
-      if(value.type==='done')done=true;
+      if(value.type==='done'){done=true;model=String(value.model||'');node=String(value.node||'');toolCompatibilityFallback=value.toolCompatibilityFallback===true;}
       event(value);
     };
     const response=await this.request('api/chat?stream=1',body,{
@@ -1655,7 +1692,7 @@ class SuperIABridge extends Plugin {
     }
     if(error)throw new Error(error);
     if(!done)throw new Error('Flux interrompu avant la fin de la réponse.');
-    return {message:message.trim(),sources,conversation,truncated};
+    return {message:message.trim(),sources,conversation,truncated,model,node,toolCompatibilityFallback};
   }
   async activateView() {
     let leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];

@@ -628,3 +628,5 @@ test('la recherche du panneau Mother utilise le même hôte LAN et ne prétend p
  await f.modal.refresh();const items=walk(f.modal.contentEl);
  assert.ok(items.some(e=>e.text.includes('Windows · HORS LIGNE')));assert.ok(items.some(e=>e.text.includes('78.42 tok/s')));assert.ok(items.every(e=>e.tag!=='iframe'));f.modal.close();await view.onClose();f.plugin.onunload();
 });
+
+ test('Markdown Mother rendu sans HTML actif et modèle réel affiché',async()=>{const f=fixture();await f.plugin.onload();const view=f.plugin.factory({});await view.onOpen();f.setRespond(input=>({status:200,json:{message:'**Bonjour**\n- Test\n<script>alert(1)</script>',model:'qwen3:8b',node:'windows',toolCompatibilityFallback:true,sources:[]}}));view.prompt.value='Salut';await view.sendMessage();const walk=e=>[e,...e.children.flatMap(walk)];const els=walk(view.log);assert.ok(els.some(e=>e.tag==='strong'&&e.text==='Bonjour'));assert.ok(els.some(e=>e.tag==='li'&&e.text==='Test'));assert.ok(!els.some(e=>e.tag==='script'));assert.match(view.modelSummary.text,/windows/);assert.match(view.status.text,/MCP/);await view.onClose();});

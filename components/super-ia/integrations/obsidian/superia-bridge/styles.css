@@ -208,3 +208,11 @@
 /* Compact chat mixer: four controls under the conversation, no extra strip above code. */
 .sonic-integrated-header{height:30px;min-height:30px;padding:2px 5px;flex-wrap:nowrap}.sonic-integrated-header strong{display:none}.sonic-integrated-header .sonic-song-title{height:24px}.sonic-integrated-header button{height:24px}.sonic-integrated-grid{grid-template-columns:minmax(0,1fr) minmax(235px,25%)}.sonic-integrated-grid iframe{min-height:0}.sonic-integrated-chat{gap:4px;padding:5px;min-height:0}.sonic-integrated-chat .sonic-fold{padding:3px 5px}.sonic-side-mixer{flex:0 0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px;border:1px solid #304b35;margin-top:3px}.sonic-side-fader{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;position:relative}.sonic-side-fader>span:first-child{max-width:100%;font-size:10px}.sonic-side-fader input[type=range]{width:100%;height:18px;margin:0}.sonic-side-fader:before{content:'';display:block;width:27px;height:27px;border:1px solid #718b7a;border-radius:50%;background:conic-gradient(from 0deg,#a7e88b 0deg 7deg,#203626 7deg 360deg);transform:rotate(var(--knob-angle,0deg));order:0}.sonic-side-fader>span:first-child{order:-1}.sonic-side-fader button{height:18px;width:24px;min-width:0}.sonic-side-fader>span:nth-of-type(2){font-size:10px}.sonic-chat-log{min-height:45px}.sonic-integrated-chat>textarea{min-height:48px;max-height:90px}
 @media(max-width:750px){.sonic-integrated-grid{grid-template-columns:1fr}.sonic-integrated-header{height:auto;flex-wrap:wrap}.sonic-integrated-grid iframe{height:65vh}}
+
+/* Mother: readable inert Markdown in the native chat. */
+.superia-message-text p{margin:0 0 .65em;white-space:pre-wrap}
+.superia-message-text p:last-child{margin-bottom:0}
+.superia-message-text ul,.superia-message-text ol{padding-inline-start:1.5em;margin:.4em 0}
+.superia-message-text pre{overflow:auto;white-space:pre;margin:.5em 0;padding:.6em;border:1px solid var(--background-modifier-border);border-radius:4px}
+.superia-message-text code{font-family:var(--font-monospace)}
+.superia-message-text h3,.superia-message-text h4,.superia-message-text h5,.superia-message-text h6{margin:.65em 0 .35em;font-size:1em}

@@ -1114,7 +1114,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               ? "Le modèle a atteint la limite de génération dans son raisonnement avant de produire une réponse. Augmente la longueur maximale, puis réessaie."
               : "Le modèle n’a renvoyé aucun texte. Réessaie avec une autre longueur ou un autre modèle.";
             writeChatEvent(response, { type: "error", error });
-            writeChatEvent(response, { type: "done", model, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+            writeChatEvent(response, { type: "done", model, node:lease?.node??"pop-os",toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
             response.end();
             return;
           }
@@ -1125,7 +1125,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           if (savedConversation) writeChatEvent(response,{ type:"conversation",conversation:savedConversation });
           if (finalText && !streamedRound) writeChatEvent(response, { type: "delta", text: finalText });
           if (payload?.done_reason === "length") writeChatEvent(response, { type: "truncated" });
-          writeChatEvent(response, { type: "done", model, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+          writeChatEvent(response, { type: "done", model, node:lease?.node??"pop-os",toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
           response.end();
           return;
         }
@@ -1133,7 +1133,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         if (!message) throw new Error("Ollama n'a renvoyé aucun texte.");
         const savedConversation = await saveConversation(message,[...citedPaths]);
         const stats=timing();motherMetrics.record(model,stats,payload?.done_reason==="length");console.info("MOTHER_TIMING "+JSON.stringify({model,...stats}));
-        sendJson(response, 200, { provider, model, message, truncated:payload?.done_reason==="length",ragWarning,timing:timing(), conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+        sendJson(response, 200, { provider, model, node:lease?.node??"pop-os",toolCompatibilityFallback, message, truncated:payload?.done_reason==="length",ragWarning,timing:timing(), conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
         return;
         } finally { lease?.release(); response.off?.("close",onClientClose);if (conversationId) conversationLocks.delete(conversationId); }
       }
