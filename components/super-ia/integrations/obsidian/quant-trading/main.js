@@ -1,6 +1,7 @@
 const { ItemView, Plugin, PluginSettingTab, Setting } = require('obsidian');
 
 const VIEW_TYPE = 'quant-trading-view';
+const RESEARCH_URL = 'http://127.0.0.1:8787/';
 
 function normalizeEndpoint(value) {
   const url = new URL(String(value).trim());
@@ -13,9 +14,9 @@ function normalizeEndpoint(value) {
 
 class TradingView extends ItemView {
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return 'Trading · FreqUI'; }
+  getDisplayText() { return 'QuantCore · Studio'; }
   getIcon() { return 'chart-candlestick'; }
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.tab = 'trading'; }
   async onOpen() { this.plugin.views.add(this); this.render(); }
   render() {
     if (this.frame) this.frame.src = 'about:blank';
@@ -23,10 +24,21 @@ class TradingView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass('quant-trading-view');
     const tools = this.contentEl.createDiv({ cls: 'quant-trading-toolbar' });
-    tools.createEl('strong', { text: 'AZOTH · TRADING' });
-    tools.createEl('span', { text: 'FreqUI · consultation', cls: 'quant-trading-hint' });
+    tools.createEl('strong', { text: 'AZOTH · QUANTCORE' });
+    for (const [id, label] of [['trading', 'Trading · FreqUI'], ['research', 'Recherche · Lab']]) {
+      const button = tools.createEl('button', { text: label, cls: 'quant-trading-tab', attr: { type: 'button', 'aria-pressed': String(this.tab === id) } });
+      button.onclick = () => { if (this.tab !== id) { this.tab = id; this.render(); } };
+    }
     const reload = tools.createEl('button', { text: 'Actualiser', type: 'button' });
     reload.onclick = () => this.render();
+    if (this.tab === 'research') {
+      this.contentEl.createEl('p', { text: 'Laboratoire local · données, indicateurs, audits, expériences et Mother. Aucun ordre ni lancement de calcul depuis cette vue.', cls: 'quant-trading-hint' });
+      this.frame = this.contentEl.createEl('iframe', { attr: {
+        src: RESEARCH_URL, title: 'QuantCore Research — laboratoire local',
+        sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer',
+      } });
+      return;
+    }
     if (!this.plugin.settings.endpoint) {
       this.contentEl.createEl('p', { text: 'Renseigne l’adresse de FreqUI dans Réglages → Quant Trading.' });
       return;
