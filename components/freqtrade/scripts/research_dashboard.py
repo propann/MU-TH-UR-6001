@@ -8,6 +8,8 @@ from urllib.parse import urlsplit, parse_qs
 import pandas as pd
 import research_indicator_audit as inspector
 import mother_quant
+import research_jobs as jobs
+import secrets
 
 import hyperliquid_research as lab
 
@@ -56,6 +58,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def json_response(self, value, status=200):
+        return self.send(json.dumps(value, allow_nan=False).encode(), "application/json", status)
+
+    def do_POST(self):
+        if self.path != "/api/backtest" or not jobs.enabled():
+            return self.json_response({"error":"Studio disabled or unknown route"}, 403)
+        host = self.headers.get("Host")
+        if host not in {"localhost:8787", "127.0.0.1:8787"} or self.headers.get("Origin") != "http://" + host:
+            return self.json_response({"error":"Forbidden origin"}, 403)
+        if not secrets.compare_digest(self.headers.get("X-Quant-Token", ""), jobs.TOKEN):
+            return self.json_response({"error":"Invalid token"}, 403)
+        if self.headers.get("Content-Type") != "application/json":
+            return self.json_response({"error":"JSON required"}, 415)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                return self.json_response({"error":"Invalid body size"}, 400)
+            self.connection.settimeout(10)
+            body = json.loads(self.rfile.read(length))
+            return self.json_response(jobs.launch(body), 202)
+        except BlockingIOError:
+            return self.json_response({"error":"Un calcul est déjà actif"}, 409)
+        except (ValueError, TypeError, lab.common.ResearchError):
+            return self.json_response({"error":"Paramètres invalides"}, 400)
+        except Exception:
+            return self.json_response({"error":"Lancement indisponible"}, 503)
+
     def do_GET(self):
         if self.headers.get("Host") not in {"localhost:8787", "127.0.0.1:8787"}:
             return self.send(b"Forbidden", "text/plain", 403)
@@ -66,7 +95,11 @@ class Handler(BaseHTTPRequestHandler):
         pair = q.get("pair", [lab.PAIRS[0]])[0]
         strategy = q.get("strategy", ["IchiV1Research"])[0]
         try:
-            if route.path == "/api/series":
+            if self.path == "/api/backtest/status":
+                data = {"enabled": jobs.enabled(), **jobs.status()}
+            elif self.path == "/api/backtest/session":
+                data = {"enabled": jobs.enabled(), "token": jobs.TOKEN if jobs.enabled() else None}
+            elif route.path == "/api/series":
                 data = market_series(pair, strategy)
             elif route.path == "/api/indicator-audit":
                 if pair not in lab.PAIRS or strategy not in lab.STRATEGIES:
