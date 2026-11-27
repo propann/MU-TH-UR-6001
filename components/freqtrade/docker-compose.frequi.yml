@@ -1,0 +1,14 @@
+# Complément au Compose existant ; le port privé du moteur reste non publié.
+services:
+  freqtrade-ui:
+    profiles: ["trading-ui"]
+    build:
+      context: .
+      dockerfile: Dockerfile.frequi
+    image: quant-core/frequi-azoth:local
+    restart: unless-stopped
+    ports:
+      - "${FREQUI_BIND_ADDRESS:-127.0.0.1}:8766:8080"
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 100
