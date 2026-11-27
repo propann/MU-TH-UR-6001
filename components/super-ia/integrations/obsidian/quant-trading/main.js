@@ -143,7 +143,8 @@ class TradingSettings extends PluginSettingTab {
 class QuantTrading extends Plugin {
   async onload() {
     this.views = new Set();
-    const saved = await this.loadData();
+    let saved;
+    try { saved = await this.loadData(); } catch(error) { console.warn('[QuantCore] Preferences:',error); }
     this.settings = { endpoint: '' };
     try { if (saved?.endpoint) this.settings.endpoint = normalizeEndpoint(saved.endpoint); } catch {}
     this.registerView(VIEW_TYPE, leaf => new TradingView(leaf, this));
@@ -178,11 +179,12 @@ class QuantTrading extends Plugin {
       leaf = this.app.workspace.getLeaf('tab');
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
+    await this.app.workspace.revealLeaf(leaf);
+    if (this.startupCancelled) return;
     if ((tab === HOME || sectionUrl(tab)) && leaf.view instanceof TradingView) {
       leaf.view.tab = tab;
       leaf.view.render();
     }
-    await this.app.workspace.revealLeaf(leaf);
   }
   onunload() {
     this.startupCancelled = true;

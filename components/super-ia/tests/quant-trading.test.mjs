@@ -187,3 +187,13 @@ test('accueil natif au démarrage sans iframe et données API visibles', async (
   assert.match(home.children[2].children[0].children[1].text,/1 \/ 1/);
   f.plugin.onunload();
 });
+
+test('la vue différée est révélée avant la sélection de l’accueil natif', async () => {
+  const f=await fixture();
+  const restored={view:{}};f.existing.push(restored);
+  f.plugin.app.workspace.revealLeaf=async leaf=>{leaf.view=f.plugin.factory(leaf);await leaf.view.onOpen();};
+  await f.plugin.openAtStartup();
+  assert.equal(restored.view.tab,'home');
+  assert.equal(restored.view.frame,null);
+  f.plugin.onunload();
+});
