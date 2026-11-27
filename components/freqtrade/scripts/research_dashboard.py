@@ -11,6 +11,7 @@ import mother_quant
 import research_jobs as jobs
 import research_compare
 import research_indicator_catalog as indicators
+import research_indicator_composer as composer
 import research_hyperopt as hyperopt
 import secrets
 
@@ -99,7 +100,14 @@ class Handler(BaseHTTPRequestHandler):
         pair = q.get("pair", [lab.PAIRS[0]])[0]
         strategy = q.get("strategy", ["IchiV1Research"])[0]
         try:
-            if self.path == "/api/indicators":
+            if route.path == "/api/composer/catalog":
+                data = {"functions": sorted(composer.FUNCTIONS), "transforms": sorted(composer.TRANSFORMS), "max_nodes": composer.MAX_NODES}
+            elif route.path == "/api/composer/series":
+                raw = q.get("nodes", [])
+                if len(raw) != 1 or len(raw[0]) > 4096:
+                    raise ValueError("Invalid graph")
+                data = composer.evaluate(pair, json.loads(raw[0]))
+            elif self.path == "/api/indicators":
                 data = indicators.catalogue()
             elif route.path == "/api/indicator-series":
                 raw = q.get("parameters", ["{}"])
