@@ -32,7 +32,7 @@ class TradingView extends ItemView {
     const reload = tools.createEl('button', { text: 'Actualiser', type: 'button' });
     reload.onclick = () => this.render();
     if (this.tab === 'research') {
-      this.contentEl.createEl('p', { text: 'Laboratoire local · données, indicateurs, audits, expériences et Mother. Aucun ordre ni lancement de calcul depuis cette vue.', cls: 'quant-trading-hint' });
+      this.contentEl.createEl('p', { text: 'Laboratoire local · données, indicateurs, audits, expériences et Mother. Simulation uniquement ; lancement de calcul si le Studio local est activé. Aucun ordre réel.', cls: 'quant-trading-hint' });
       this.frame = this.contentEl.createEl('iframe', { attr: {
         src: RESEARCH_URL, title: 'QuantCore Research — laboratoire local',
         sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer',
