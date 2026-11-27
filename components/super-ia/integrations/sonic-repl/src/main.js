@@ -13,7 +13,7 @@ import {createMixer} from './mixer.js';
 import {createMeter} from './meter.js';
 import {createEventsView} from './events-view.js';
 import {playbackCode,assembleTracks,formatGeneratedCode,importScoreFragment} from './compat.js';
-import {categories,searchCatalog,catalogPage,appendTrack,simpleTracks,insertModifier} from './library.js';
+import {categories,searchCatalog,catalogPage,catalogReferences,appendTrack,simpleTracks,insertModifier} from './library.js';
 const $=id=>document.getElementById(id);
 const editor=document.createElement('textarea');
 editor.id='live-code';editor.spellcheck=false;editor.setAttribute('aria-label','Code Strudel');
@@ -194,8 +194,9 @@ window.addEventListener('message',e=>{
  const m=e.data;if(m.type==='sample-response'){samplesUI.receive(m);return;}if(typeof m.id!=='string'||!/^\d{1,12}$/.test(m.id))return;
  try{
   if(m.type==='snapshot'&&['compose','save','export','import'].includes(m.purpose)){
-   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project)});}
-   else send('result',{id:m.id,ok:true,code:read()});
+   const examples=m.purpose==='compose'&&typeof m.query==='string'?catalogReferences(m.query,1500):[];
+   if(projectUI.enabled){const project=projectUI.snapshot();send('result',{id:m.id,ok:true,code:compileProject(project),project,revision:projectFingerprint(project),examples});}
+   else send('result',{id:m.id,ok:true,code:read(),examples});
   }
   else if(m.type==='master-gain'){if(!meter)throw Error('Master indisponible');meter.setVolume(m.gain);send('result',{id:m.id,ok:true});}
   else if(m.type==='project-gain'){projectUI.setGain(m.partitionId,m.gain);send('result',{id:m.id,ok:true});}

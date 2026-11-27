@@ -37,3 +37,6 @@ test('la bibliothèque UI utilise la source Strudel unique',()=>{assert.equal(ca
 
 import {catalogPage} from '../src/library.js';
 test('pagination bornée même avec 100000 fragments',()=>{const entries=Array.from({length:100000},(_,id)=>({id}));const first=catalogPage(entries);assert.equal(first.entries.length,30);assert.equal(first.pages,3334);assert.equal(catalogPage(entries,99999).entries.length,10);assert.equal(catalogPage(entries,-1).page,0);assert.deepEqual(catalogPage([],9).entries,[]);});
+
+import {catalogReferences} from '../src/library.js';
+test('références Mother : recherche française, provenance, budget et exclusion samples',()=>{const refs=catalogReferences('Ajoute une basse acid',1500);assert.ok(refs.some(r=>r.source.includes('bass-acid')));assert.ok(refs.length<=3);assert.ok(refs.every(r=>r.license&&r.source.startsWith('builtin:strudel/')));assert.deepEqual(catalogReferences('zzzz'),[]);assert.deepEqual(catalogReferences('basse',100),[]);});

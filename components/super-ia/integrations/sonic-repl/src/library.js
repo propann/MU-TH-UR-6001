@@ -22,3 +22,13 @@ export function insertModifier(code,target,modifier){
 
 // Pagination bornée : jamais plus de 30 cartes par rendu.
 export function catalogPage(entries,page=0,size=30){if(!Array.isArray(entries)||!Number.isInteger(size)||size<1||size>100)throw Error('Pagination invalide');const pages=Math.max(1,Math.ceil(entries.length/size));const index=Math.max(0,Math.min(pages-1,Number.isInteger(page)?page:0));return {entries:entries.slice(index*size,(index+1)*size),page:index,pages,total:entries.length};}
+
+ // Références intégrées : données musicales uniquement, jamais évaluées ici.
+export function catalogReferences(query,budget=1500){
+ if(typeof query!=='string'||!Number.isFinite(budget)||budget<180)return [];
+ const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const words=[...new Set(norm(query.slice(0,1500)).match(/[a-z0-9]{3,}/g)||[])].filter(w=>!['une','des','les','dans','avec','pour','ajoute','compose','morceau','partition'].includes(w));
+ const aliases={'bass-sub':'basse bass sub','bass-acid':'basse bass acid techno','lead':'melodie melody lead','pad':'nappe pad accord chord ambient','arp':'arpege arp arpeggio','perc-kick':'batterie drum kick percussion','perc-click':'batterie drum percussion','perc-metal':'batterie drum percussion','drone':'texture nappe drone ambient'};
+ const hits=catalog.filter(e=>e.kind==='track'&&!e.requires.length).map(e=>({e,score:words.reduce((n,w)=>n+(norm(e.title+' '+e.id+' '+(aliases[e.id]||'')).includes(w)?3:0),0)})).filter(x=>x.score).sort((a,b)=>b.score-a.score||a.e.id.localeCompare(b.e.id));
+ const out=[];for(const {e} of hits){const ref={source:'builtin:strudel/'+e.id,category:e.category,code:e.code,license:e.license};if(JSON.stringify([...out,ref]).length<=Math.min(1800,budget))out.push(ref);if(out.length===3)break;}return out;
+}
