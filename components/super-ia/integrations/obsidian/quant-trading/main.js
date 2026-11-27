@@ -35,6 +35,71 @@ function normalizeEndpoint(value) {
   return url.href;
 }
 
+// Historical market terminal; all rendering and interaction stay on the client.
+function marketTerminal(parent, payload, live) {
+  const rows=payload.rows.filter(r=>[r.open,r.high,r.low,r.close].every(Number.isFinite));
+  if(!rows.length){parent.createEl('p',{text:'Aucune bougie OHLC valide.'});return;}
+  const panel=parent.createDiv({cls:'quant-market-terminal'});
+  const header=panel.createDiv({cls:'quant-market-header'});
+  header.createEl('strong',{text:payload.pair+' · 15m · HISTORIQUE UTC'});
+  const info=header.createEl('span',{text:''});
+  const toolbar=panel.createDiv({cls:'quant-market-tools'});
+  let count=Math.min(120,rows.length),end=rows.length,hover=null;
+  const colors=['#70d6b3','#e5b96e','#72a8e8','#d49bdc','#b2d881','#d18179'];
+  const overlays=['ema_fast','ema_slow','senkou_a','senkou_b','tenkan_sen','kijun_sen'].filter(k=>rows.some(r=>Number.isFinite(r[k])));
+  const selected=new Set(overlays.slice(0,4));
+  const controls=[];
+  const btn=(label,fn)=>{const b=toolbar.createEl('button',{text:label,attr:{type:'button'}});b.onclick=()=>{fn();draw();};controls.push(b);return b;};
+  btn('− Zoom',()=>{count=Math.min(rows.length,Math.ceil(count*1.5));end=Math.max(count,end);hover=null;});
+  btn('+ Zoom',()=>{count=Math.max(Math.min(20,rows.length),Math.floor(count/1.5));hover=null;});
+  btn('←',()=>{end=Math.max(count,end-Math.max(1,Math.floor(count/3)));hover=null;});
+  btn('→',()=>{end=Math.min(rows.length,end+Math.max(1,Math.floor(count/3)));hover=null;});
+  btn('Dernière',()=>{end=rows.length;hover=null;});
+  const legend=panel.createDiv({cls:'quant-market-tools'});
+  overlays.forEach((k,i)=>{const l=legend.createEl('label',{text:k});const c=l.createEl('input',{attr:{type:'checkbox'}});c.checked=selected.has(k);c.onchange=()=>{if(c.checked)selected.add(k);else selected.delete(k);draw();};});
+  const cv=panel.createEl('canvas',{attr:{width:'1100',height:'520','aria-label':'Chandeliers, volume et oscillateurs historiques'}});
+  const ctx=cv.getContext?.('2d');
+  if(!ctx){panel.createEl('p',{text:'Canvas indisponible sur ce client.'});return;}
+  const left=64,right=1080,top=22,bottom=290,volTop=300,volBottom=360,oscTop=380,oscBottom=485;
+  const fmt=v=>Number.isFinite(v)?v.toLocaleString('fr-FR',{maximumFractionDigits:4}):'—';
+  function draw(){
+    if(!live())return;
+    const visible=rows.slice(Math.max(0,end-count),end);
+    const step=(right-left)/visible.length;
+    const x=i=>left+step*(i+.5);
+    const scale=visible.flatMap(r=>[r.high,r.low,...[...selected].map(k=>r[k])]).filter(Number.isFinite);
+    let lo=Math.min(...scale),hi=Math.max(...scale);
+    const pad=(hi-lo||Math.max(Math.abs(hi)*.01,1))*.07;lo-=pad;hi+=pad;
+    const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
+    const line=(x1,y1,x2,y2,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
+    ctx.fillStyle='#090e0b';ctx.fillRect(0,0,1100,520);
+    ctx.font='12px monospace';ctx.fillStyle='#9cb6a5';
+    for(let i=0;i<6;i++){const v=lo+(hi-lo)*i/5;line(left,y(v),right,y(v),'#25392d');ctx.fillStyle='#9cb6a5';ctx.fillText(fmt(v),2,y(v));}
+    const vmax=Math.max(1,...visible.map(r=>Number.isFinite(r.volume)?Math.max(0,r.volume):0));
+    visible.forEach((r,i)=>{
+      const color=r.close>=r.open?'#78d6a2':'#df8275';
+      line(x(i),y(r.high),x(i),y(r.low),color);ctx.fillStyle=color;
+      const width=Math.max(1,step*.65);ctx.fillRect(x(i)-width/2,Math.min(y(r.open),y(r.close)),width,Math.max(1,Math.abs(y(r.open)-y(r.close))));
+      if(Number.isFinite(r.volume)&&r.volume>=0){const height=r.volume/vmax*(volBottom-volTop);ctx.fillRect(x(i)-width/2,volBottom-height,width,height);}
+    });
+    function series(k,project,color){ctx.strokeStyle=color;ctx.beginPath();let started=false;visible.forEach((r,i)=>{if(!Number.isFinite(r[k])){started=false;return;}const yy=project(r[k]);if(started)ctx.lineTo(x(i),yy);else ctx.moveTo(x(i),yy);started=true;});ctx.stroke();}
+    overlays.forEach((k,i)=>{if(selected.has(k))series(k,y,colors[i]);});
+    const oy=v=>oscBottom-v/100*(oscBottom-oscTop);
+    if(visible.some(r=>Number.isFinite(r.rsi)||Number.isFinite(r.adx))){
+      for(const level of [0,30,70,100]){line(left,oy(level),right,oy(level),'#25392d');ctx.fillStyle='#9cb6a5';ctx.fillText(String(level),25,oy(level));}
+      series('rsi',oy,'#78d6b1');series('adx',oy,'#e5b96e');ctx.fillStyle='#a6e89a';ctx.fillText('RSI / ADX',left,oscTop-5);
+    }
+    ctx.fillStyle='#9cb6a5';ctx.fillText('VOLUME',left,volTop-3);
+    const tick=Math.max(1,Math.ceil(visible.length/5));visible.forEach((r,i)=>{if(i%tick===0)ctx.fillText(String(r.date).slice(5,16).replace('T',' '),Math.min(x(i),right-90),510);});
+    const r=visible[hover??visible.length-1];
+    if(hover!==null)line(x(hover),top,x(hover),oscBottom,'#b5c8bb');
+    info.setText(String(r.date).replace('T',' ').slice(0,16)+' UTC · O '+fmt(r.open)+' H '+fmt(r.high)+' L '+fmt(r.low)+' C '+fmt(r.close)+' · '+visible.length+'/'+rows.length);
+  }
+  cv.onmousemove=e=>{const rect=cv.getBoundingClientRect();const px=(e.clientX-rect.left)*1100/rect.width;const visible=Math.min(count,end);hover=Math.max(0,Math.min(visible-1,Math.floor((px-left)/(right-left)*visible)));draw();};
+  cv.onmouseleave=()=>{hover=null;draw();};
+  draw();
+}
+
 class TradingView extends ItemView {
   getViewType() { return VIEW_TYPE; }
   getDisplayText() { return 'QuantCore · Studio'; }
@@ -134,7 +199,7 @@ class TradingView extends ItemView {
     if(loaders[tab]){button('Actualiser',loaders[tab]);void run(loaders[tab]);return;}
     if(tab==='market'){
       const pair=select('Marché',pairs),strategy=select('Stratégie',strategies);
-      const load=async()=>{const p=await read('series',query({pair:pair.value,strategy:strategy.value}));plot(p.rows,['close'],(r,k)=>r[k]);table(['Date','Clôture','RSI'],p.rows.slice(-20).reverse().map(r=>[r.date,r.close,r.rsi]));};
+      const load=async()=>{const p=await read('series',query({pair:pair.value,strategy:strategy.value}));if(!live())return;marketTerminal(output,p,live);table(['Date UTC','Open','High','Low','Close','RSI'],p.rows.slice(-12).reverse().map(r=>[r.date,r.open,r.high,r.low,r.close,r.rsi]));};
       button('Graphique',load);
       button('Audit',async()=>{const p=await read('indicator-audit',query({pair:pair.value,strategy:strategy.value}));table(['Indicateur','NaN','Infini','Préfixe','Formule'],p.indicators.map(a=>[a.name,a.missing_after_warmup,a.infinite_after_warmup,a.prefix_stable?'OK':'Échec',a.formula_check?.status]));});
       button('Mother',async()=>{const p=await read('market');table(['Marché','Prix','Variation 24h'],p.markets.map(x=>[x.coin,x.mark_price,x.change_24h_pct]));});

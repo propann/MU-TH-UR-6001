@@ -12,6 +12,7 @@ class Element {
   setText(text) { this.text = text; }
   empty() { this.children = []; }
   addClass() {}
+  getContext(){if(this.tag!=='canvas')return null;const el=this;el.draws=0;return {beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){},fillRect(){el.draws++;}};}
 }
 
 async function fixture(saved) {
@@ -43,7 +44,7 @@ async function fixture(saved) {
   class ItemView { constructor() { this.contentEl = new Element(); } }
   const context = { URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url,method})=>{requests.push({url,method});const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{}}}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{rows:[{date:'2026-11-01',close:1}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/series':{rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url,method})=>{requests.push({url,method});const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{}}}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'backtest/status':{enabled:true,status:'idle'},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/series':{rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{}}]},'hyperopt/history':[],'v1/ping':{status:'pong'}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -157,5 +158,15 @@ test('adresse LAN synchronisée : le laboratoire utilise le même serveur que Fr
  assert.equal(launch.disabled,true);
  await launch.onclick();
  assert.ok(f.requests.every(x=>x.method==='GET'));
+ f.plugin.onunload();
+});
+
+test('terminal marché : dessine des chandeliers et répond aux boutons de zoom',async()=>{
+ const f=await fixture({endpoint:'http://192.168.2.132:8766/'});
+ const v=f.plugin.factory({});await v.onOpen();v.tab='market';v.render();await new Promise(r=>setImmediate(r));
+ const output=v.contentEl.children[1].children[3],panel=output.children[0];
+ const cv=panel.children.find(x=>x.tag==='canvas');assert.ok(cv.draws>=3);
+ const before=cv.draws;panel.children[1].children.find(x=>x.text==='+ Zoom').onclick();assert.ok(cv.draws>before);
+ assert.match(panel.children[0].children[1].text,/O 1 H 3/);
  f.plugin.onunload();
 });
