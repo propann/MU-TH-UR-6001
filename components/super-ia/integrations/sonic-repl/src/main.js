@@ -5,6 +5,7 @@ import * as audio from '@strudel/webaudio';
 import {transpiler} from '@strudel/transpiler';
 import './style.css';
 import {sampleBrowser} from './sample-browser.js';
+import {requiredAliases,resolveAliases} from './instrument-aliases.js';
 import {setupTextTools} from './text-tools.js';
 import {tracks,addEffect} from './track-editor.js';
 import {createProjectUI} from './project-ui.js';
@@ -47,6 +48,16 @@ projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 // Audition du fragment original uniquement, jamais du code édité dans la carte.
 // Transport exclusif : ne pas remplacer un morceau en cours de lecture.
+async function resolveInstruments(code,ticket){
+ const mapping=Object.create(null);
+ for(const alias of requiredAliases(code)){
+  if(ticket!==generation)return null;
+  const result=await samplesUI.request('resolve-alias',{alias});
+  if(ticket!==generation)return null;
+  mapping[alias]=await registerLocal(result);
+ }
+ return ticket===generation?resolveAliases(code,mapping):null;
+}
 async function audition(entry,button){
  if(auditionButton===button&&!pending){generation++;await stop();status('STOP');return;}
  if(!ready||pending||playing)throw Error('Arrêter la composition avant la préécoute');
@@ -61,7 +72,8 @@ async function audition(entry,button){
   if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
   const code=importScoreFragment(entry.code);
   evalError=null;
-  const result=await engine.evaluate(code);
+  const expression=await resolveInstruments(code,ticket);if(expression===null)return;
+  const result=await engine.evaluate(expression);
   if(ticket!==generation){stop();return;}
   if(evalError||!result)throw Error(evalError?.message||'Aucun pattern produit');
   meter?.setPlaying(true);
@@ -86,6 +98,7 @@ if(!valid(code))throw Error('Code vide ou invalide');
   evalError=null;visualWarnings.clear();if(live!==true)eventsView?.clear();
   let expression=projectUI?.enabled?code:playbackCode(mixer.codeForPlayback(code));
   if(projectUI?.enabled){const bpm=projectUI.snapshot().bpm;const setCps=typeof engine.setCps==='function'?engine.setCps.bind(engine):engine.scheduler?.setCps?.bind(engine.scheduler);if(!setCps)throw Error('API tempo indisponible');setCps(bpm/240);expression=expression.replace(/^setcps\([^\n]+\);\n/,'');}
+  expression=await resolveInstruments(expression,ticket);if(expression===null)return;
   const result=await engine.evaluate(expression);
   if(ticket!==generation){stop();return;}
   if(evalError)throw Error(evalError.message||String(evalError));
