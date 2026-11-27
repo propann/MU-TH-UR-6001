@@ -619,3 +619,12 @@ test('la recherche du panneau Mother utilise le même hôte LAN et ne prétend p
  await assert.rejects(f.plugin.localQuant('backtest/session'),/interdite/);
  view.onClose();f.plugin.onunload();
 });
+
+ test('AI Lab natif : inventaire, mode auto et historique de métriques',async()=>{
+ const f=fixture({model:'auto'});
+ f.setRespond(input=>input.url.endsWith('/api/ai/nodes')?{status:200,json:{router:'local',rag:'lexical',ragBudgetMs:5000,quantTools:0,nodes:[{name:'Windows',online:false,configured:false,models:[],loaded:[]}]}}:input.url.endsWith('/api/ai/metrics')?{status:200,json:{samples:[{model:'qwen3:8b',node:'pop-os',profile:'quick',totalMs:195,contextMs:0,tokensPerSecond:78.42}]}}:{status:200,json:{automatic:true,models:[{name:'qwen3:8b'}]}});
+ await f.plugin.onload();const view=f.plugin.factory({});await view.onOpen();assert.equal(view.model.value,'auto');
+ const walk=e=>[e,...e.children.flatMap(walk)];walk(view.contentEl).find(e=>e.text==='AI Lab').onclick();
+ await f.modal.refresh();const items=walk(f.modal.contentEl);
+ assert.ok(items.some(e=>e.text.includes('Windows · HORS LIGNE')));assert.ok(items.some(e=>e.text.includes('78.42 tok/s')));assert.ok(items.every(e=>e.tag!=='iframe'));f.modal.close();await view.onClose();f.plugin.onunload();
+});

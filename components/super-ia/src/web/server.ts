@@ -30,6 +30,8 @@ import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "
 import { chatPolicy, selectToolNames } from "./chat-policy.js";
 import { MOTHER_IDENTITY, identityQuestion } from "./mother-identity.js";
 import { autoCandidates, BoundedSearch } from "./mother-router.js";
+import { MotherMetrics } from "./mother-metrics.js";
+import { diagnosticTools, diagnosticSchema, diagnosticRead } from "./mother-diagnostics.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 3210;
@@ -414,6 +416,7 @@ export async function systemInfo(): Promise<string> {
 }
 
 export async function runChatTool(name: string, args: any): Promise<string> {
+  if (diagnosticTools.some(q=>q.name===name)) return JSON.stringify(await diagnosticRead(name,args));
   if (quantTools.some(q=>q.name===name)) return quantForChat(name,await quantRead(name,args));
   if (name === "mother_trading_status") return JSON.stringify(await readTradingStatus());
   if (name === "mother_trading_logs") return JSON.stringify(await readTradingLogs(args?.limit === undefined ? 50 : Number(args.limit)));
@@ -569,6 +572,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const readiness = options.readiness ?? buildReadinessReport;
   const conversationLocks = new Set<string>();
   const documentBudget = new BoundedSearch(5000);
+  const motherMetrics = new MotherMetrics();
   const targets = configuredChatTargets(process.env.SUPERIA_LOCAL_CHAT_TARGETS);
   const chatPool = targets.length ? new ChatNodePool(targets) : undefined;
   const consoles = new ConsoleManager();
@@ -856,6 +860,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      if (url.pathname === "/api/ai/metrics" && request.method === "GET") {sendJson(response,200,motherMetrics.snapshot());return;}
       if (url.pathname === "/api/ai/nodes" && request.method === "GET") {
         const nodes=await Promise.all(([11434,11435] as const).map(async port=>{
           const name=port===11434?"Pop!_OS":"Windows";
@@ -981,6 +986,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         if (provider === "ollama") messages.unshift({ role: "system", content: "Pour retenir une information, utilise memory_propose : elle restera une proposition jusqu’à validation humaine dans Mémoire. Ne prétends jamais qu’une proposition est validée. Aucun secret dans la mémoire. Les outils Obsidian et mémoire peuvent être désactivés pour ce message." });
         const eligibleTools = musical ? [] : [
           ...CHAT_TOOLS.filter(tool => (useMemory || !tool.function.name.startsWith("memory_")) && (parsed.vaultContext === true || !["vault_search", "inbox_save", "music_draft"].includes(tool.function.name))),
+          ...diagnosticTools.map(q=>({type:"function",function:{name:q.name,description:q.description,parameters:diagnosticSchema}})),
           ...(quantEnabled() ? quantTools.map(q=>({type:"function",function:{name:q.name,description:q.description,parameters:quantSchema(q)}})) : [])
         ];
         const selectedNames=selectToolNames(question,eligibleTools.map(t=>t.function.name),policy.quick||identityOnly);
@@ -1104,7 +1110,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           }
           const savedConversation = await saveConversation(finalText,[...citedPaths]);
           if(firstTextMs===null)firstTextMs=Date.now()-startedAt;
-          const stats=timing();console.info("MOTHER_TIMING "+JSON.stringify({model,...stats}));
+          const stats=timing();motherMetrics.record(model,stats,payload?.done_reason==="length");console.info("MOTHER_TIMING "+JSON.stringify({model,...stats}));
           writeChatEvent(response,{type:"status",phase:"metrics",message:"Contexte "+Math.round(stats.contextMs)+" ms · génération "+Math.round(stats.evalMs)+" ms · "+(stats.tokensPerSecond??"—")+" tok/s"});
           if (savedConversation) writeChatEvent(response,{ type:"conversation",conversation:savedConversation });
           if (finalText && !streamedRound) writeChatEvent(response, { type: "delta", text: finalText });
@@ -1116,7 +1122,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const message = String(payload?.message?.content ?? "").trim();
         if (!message) throw new Error("Ollama n'a renvoyé aucun texte.");
         const savedConversation = await saveConversation(message,[...citedPaths]);
-        console.info("MOTHER_TIMING "+JSON.stringify({model,...timing()}));
+        const stats=timing();motherMetrics.record(model,stats,payload?.done_reason==="length");console.info("MOTHER_TIMING "+JSON.stringify({model,...stats}));
         sendJson(response, 200, { provider, model, message, truncated:payload?.done_reason==="length",ragWarning,timing:timing(), conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
         return;
         } finally { lease?.release(); response.off?.("close",onClientClose);if (conversationId) conversationLocks.delete(conversationId); }

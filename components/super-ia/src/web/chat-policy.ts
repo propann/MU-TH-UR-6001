@@ -15,7 +15,7 @@ export function selectToolNames(question:string,names:readonly string[],quick:bo
  const q=question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const domains=[
   {match:/\b(quantcore|hyperopt|backtest|backtesting|freqtrade|trading|drawdown|profit factor)\b/,pick:/^(quant_|mother_trading_|calc$|vault_search$|memory_search$|inbox_save$)/},
-  {match:/\b(cpu|ram|memoire vive|processeur|temperature|disque|ressources systeme)\b/,pick:/^(system_info$|workspace_stats$|calc$|get_datetime$|vault_search$|memory_search$)/}
+  {match:/\b(cpu|ram|memoire vive|processeur|temperature|disque|ressources systeme)\b/,pick:/^(system_info$|host_resources$|ollama_runtime$|workspace_stats$|calc$|get_datetime$|vault_search$|memory_search$)/}
  ];
  const matched=domains.filter(d=>d.match.test(q));
  // Mixed or explicit writing / web / code tasks keep all already authorized tools.

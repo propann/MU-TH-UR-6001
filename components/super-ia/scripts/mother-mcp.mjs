@@ -3,10 +3,12 @@ import readline from 'node:readline';
 import { totalmem, freemem, platform, cpus } from 'node:os';
 import { MarkdownIndex } from '../dist/web/markdown-index.js';
 import { quantTools, quantSchema, quantRead, quantEnabled } from '../dist/web/quant-tools.js';
+import {diagnosticTools,diagnosticSchema,diagnosticRead} from '../dist/web/mother-diagnostics.js';
 const tools=[
  {name:'system_info',description:'Inventaire local CPU et RAM, sans commande système.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
  {name:'rag_search',description:'Recherche dans le corpus Markdown autorisé par l’opérateur.',inputSchema:{type:'object',properties:{query:{type:'string',minLength:2,maxLength:500}},required:['query'],additionalProperties:false}}
 ];
+for(const d of diagnosticTools)tools.push({...d,inputSchema:diagnosticSchema});
 if(quantEnabled())for(const q of quantTools)tools.push({name:q.name,description:q.description,inputSchema:quantSchema(q)});
 async function handle(m){
  if(m.jsonrpc!=='2.0'||typeof m.method!=='string')throw Error('Requête JSON-RPC invalide.');
@@ -18,6 +20,7 @@ async function handle(m){
   try{
    let result;
    if(name==='system_info')result={platform:platform(),cpu:cpus()[0]?.model,ramBytes:totalmem(),freeBytes:freemem()};
+   else if(diagnosticTools.some(d=>d.name===name))result=await diagnosticRead(name,args);
    else if(name==='rag_search'){
     if(typeof args.query!=='string'||args.query.trim().length<2||args.query.length>500)throw Error('Question invalide.');
     const {MOTHER_MCP_VAULT:vault,MOTHER_MCP_DATABASE:db,SUPERIA_RAG_SCOPES:raw}=process.env;

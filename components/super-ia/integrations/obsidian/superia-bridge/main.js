@@ -368,6 +368,20 @@ class AILabModal extends Modal {
           for(const value of [model.name,(model.size/2**30).toFixed(2)+' Gio',loaded?(loaded.vram/2**30).toFixed(2)+' Gio':'Non chargé',model.authorized?'Oui':'Non'])row.createEl('td',{text:value});
         }
       }
+      const metrics=this.body.createDiv();
+      metrics.createEl('h3',{text:'Performances · depuis le démarrage'});
+      try{
+        const data=await this.plugin.api('api/ai/metrics',undefined,{timeoutMs:8000});
+        if(generation!==this.generation)return;
+        const samples=Array.isArray(data.samples)?data.samples.slice(0,20):[];
+        if(!samples.length)metrics.createEl('p',{text:'Aucune réponse mesurée depuis le démarrage.'});
+        for(const sample of samples){
+          const line=metrics.createDiv();
+          line.createEl('strong',{text:sample.model+' · '+sample.node+' · '+sample.profile});
+          line.createEl('p',{text:'Total '+(Number(sample.totalMs)/1000).toFixed(2)+' s · contexte '+(Number(sample.contextMs)/1000).toFixed(2)+' s · '+(sample.tokensPerSecond??'—')+' tok/s'+(sample.truncated?' · tronquée':'')+(sample.ragUnavailable?' · RAG indisponible':'')});
+          const meter=line.createEl('progress',{attr:{max:'100',value:String(Math.min(100,Math.max(0,Number(sample.contextMs)/Math.max(1,Number(sample.totalMs))*100))),'aria-label':'Part du temps de contexte'}});
+        }
+      }catch(error){if(generation===this.generation)metrics.createEl('p',{text:'Mesures indisponibles : '+error.message});}
     }catch(error){if(generation===this.generation){this.body.empty();this.body.createEl('p',{text:'AI Lab indisponible : '+error.message});}}
   }
   onClose(){this.generation++;this.contentEl.empty();}
