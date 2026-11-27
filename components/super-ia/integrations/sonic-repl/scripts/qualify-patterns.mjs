@@ -27,6 +27,6 @@ for(const row of rows){
  }catch(e){results.push({...result,status:'api-review',reason:String(e.message||e)});}
 }
 const counts={};for(const x of results)counts[x.status]=(counts[x.status]||0)+1;
-const report={format:'sonic-pattern-qualification-v1',edition:native?'native-v2':'historical',cycles:16,counts,results};
+const report={format:'sonic-pattern-qualification-v1',edition:native?'native-v3':'historical',cycles:16,counts,results};
 const i=process.argv.indexOf('--out');if(i>=0){if(!process.argv[i+1])throw Error('--out exige un fichier');await writeFile(process.argv[i+1],JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});}
 emit(JSON.stringify({edition:report.edition,counts,total:results.length},null,2)+'\n');

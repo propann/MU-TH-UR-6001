@@ -13,7 +13,7 @@ const rows=data.rows.map(row=>{
  changes.push({id:row.id,before:row.code,after:next.code,rules:next.changes});
  return {...row,code:next.code};
 });
-const out={...data,rows,migration:{format:'sonic-native-v2',sourceSha256:createHash('sha256').update(raw).digest('hex'),changes,review}};
+const out={...data,rows,migration:{format:'sonic-native-v3',sourceSha256:createHash('sha256').update(raw).digest('hex'),changes,review}};
 const i=process.argv.indexOf('--out');
 if(i>=0){if(!process.argv[i+1])throw Error('--out exige un fichier');await writeFile(process.argv[i+1],JSON.stringify(out,null,2)+'\n',{flag:'wx',mode:0o600});}
-console.log(JSON.stringify({total:rows.length,changed:changes.length,scale:changes.filter(x=>x.rules.some(y=>y.kind==='scale')).length,voicing:changes.filter(x=>x.rules.some(y=>y.kind==='voicing')).length,review:review.length,ids:changes.map(x=>x.id)},null,2));
+console.log(JSON.stringify({total:rows.length,changed:changes.length,scale:changes.filter(x=>x.rules.some(y=>y.kind==='scale')).length,voicing:changes.filter(x=>x.rules.some(y=>y.kind==='voicing')).length,exceptions:changes.filter(x=>x.rules.some(y=>y.kind==='exception')).length,review:review.length,ids:changes.map(x=>x.id)},null,2));

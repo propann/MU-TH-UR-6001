@@ -10,7 +10,7 @@ import {requiredAliases} from '../src/instrument-aliases.js';
 import {summarize} from './qualification-metrics.mjs';
 import {selectRecipes} from './qualification-selection.mjs';
 import {nativeRecipe} from './native-recipe.mjs';
-import {exceptionRecipe,exceptionCandidates} from './exception-candidates.mjs';
+import {exceptionCandidates} from './exception-candidates.mjs';
 const arg=(name,def)=>{const i=process.argv.indexOf(name);return i<0?def:process.argv[i+1];};
 const integer=(name,def,min,max)=>{const v=Number(arg(name,def));if(!Number.isInteger(v)||v<min||v>max)throw Error('Option invalide : '+name);return v;};
 if(process.argv.includes('--help')){console.log('Usage: node scripts/qualify-audio.mjs [--start 1] [--limit 500] [--cycles 4] [--quick] [--listen] [--native] [--changed | --scales | --exceptions] [--retry rapport.jsonl | --ids id1,id2] [--out rapport.jsonl]');process.exit(0);}
@@ -25,7 +25,6 @@ const changedIds=[];
 if(native){for(const row of data.rows){const next=nativeRecipe(row.code);if(next.changes.length){if(!scalesOnly||next.changes.some(x=>x.kind==='scale'))changedIds.push(row.id);row.code=next.code;}}}
 const exceptions=process.argv.includes('--exceptions');
 if(exceptions&&(!native||changedOnly||scalesOnly||['--retry','--ids','--start'].some(x=>process.argv.includes(x))))throw Error('--exceptions exige --native et une sélection exclusive');
-if(exceptions){data.rows=data.rows.map(exceptionRecipe);}
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const retryPath=arg('--retry',null),idList=arg('--ids',null);
 if((retryPath||idList)&&process.argv.includes('--start'))throw Error('--start incompatible avec une sélection ciblée');
@@ -48,7 +47,7 @@ try{
   }catch(e){instrumentErrors[alias]=e.message;}
  }
 }catch(e){for(const alias of ['bd','sd','hh','cp','piano'])instrumentErrors[alias]=e.message;}
-const header={type:'run',format:'sonic-audio-qualification-v1',date:new Date().toISOString(),bundleSha256:sha(bundle),corpusSha256:sha(JSON.stringify(data.rows)),start,limit,edition:exceptions?'native-v2-exceptions-candidate':native?'native-v2':'historical',selected:rows.map(x=>x.row.id),retrySource:retryPath?{path:retryPath,bundleSha256:retry[0].bundleSha256}:null,cycles:quick?null:cycles,mode:quick?'quick':'deep',listen,instruments:Object.fromEntries(Object.entries(instruments).map(([k,v])=>[k,{id:v.id,root:v.root}])),instrumentErrors};
+const header={type:'run',format:'sonic-audio-qualification-v1',date:new Date().toISOString(),bundleSha256:sha(bundle),corpusSha256:sha(JSON.stringify(data.rows)),start,limit,edition:native?'native-v3':'historical',selected:rows.map(x=>x.row.id),retrySource:retryPath?{path:retryPath,bundleSha256:retry[0].bundleSha256}:null,cycles:quick?null:cycles,mode:quick?'quick':'deep',listen,instruments:Object.fromEntries(Object.entries(instruments).map(([k,v])=>[k,{id:v.id,root:v.root}])),instrumentErrors};
 try{await writeFile(output,JSON.stringify(header)+'\n',{flag:'wx',mode:0o600});}catch(e){if(e.code==='EEXIST')throw Error('Rapport existant : choisir un autre --out (aucun écrasement)');throw e;}
 const record=async row=>{await appendFile(output,JSON.stringify(row)+'\n');console.log(row.index+'/'+data.rows.length,row.id,row.status,row.peak??'',row.reason??'');};
 const probe="<script>\nconst send=m=>parent.postMessage(m,'*');\naddEventListener('error',e=>send({probe:'error',message:e.message}));\naddEventListener('unhandledrejection',e=>send({probe:'error',message:String(e.reason)}));\nconst connect=AudioNode.prototype.connect,meters=new Map();\nAudioNode.prototype.connect=function(destination,...args){\n if(destination instanceof AudioDestinationNode){let m=meters.get(this.context);if(!m){const a=this.context.createAnalyser();a.fftSize=2048;m={a,data:new Float32Array(a.fftSize)};meters.set(this.context,m);connect.call(a,destination);}return connect.call(this,m.a,...args);}\n return connect.call(this,destination,...args);\n};\naddEventListener('message',e=>{if(e.source!==parent||e.data?.probe!=='recipe')return;\n if(e.data.action==='stop'){document.getElementById('stop').click();return;}\n const editor=document.querySelector('[data-score]:not([hidden]) textarea'),bpm=document.querySelector('[aria-label=\"Tempo global\"]');\n if(!editor||!bpm)throw Error('Interface moteur absente');\n bpm.value=String(e.data.bpm);editor.value=e.data.code;document.getElementById('update').click();\n});\nsetInterval(()=>{let peak=0,rms=0,finite=true;\n for(const {a,data} of meters.values()){a.getFloatTimeDomainData(data);let sum=0;for(const x of data){if(!Number.isFinite(x)){finite=false;continue;}peak=Math.max(peak,Math.abs(x));sum+=x*x;}rms=Math.max(rms,Math.sqrt(sum/data.length));}\n send({probe:'measure',peak,rms,finite,events:Number(document.querySelector('.sonic-events')?.dataset.recorded||0),status:document.getElementById('status')?.textContent});\n},25);\n</script>";

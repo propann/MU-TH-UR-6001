@@ -1,3 +1,4 @@
+import {exceptionCandidates} from './exception-candidates.mjs';
 // Migration déterministe du corpus historique, sans exécution.
 export function nativeRecipe(code){
  const changes=[];
@@ -8,5 +9,7 @@ export function nativeRecipe(code){
   changes.push({kind:'voicing',from:pattern,to:converted,dictionary:'ireal'});
   return 'chord('+quote+converted+quote+').dict("ireal").voicing()';
  });
+ const exception=exceptionCandidates.find(x=>x.before===next);
+ if(exception){changes.push({kind:'exception',from:next,to:exception.after,reason:exception.reason});next=exception.after;}
  return {code:next,changes};
 }

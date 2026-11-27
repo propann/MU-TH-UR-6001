@@ -27,6 +27,6 @@ const results=[...records.values()].map(x=>{
 });
 const counts={audio:{},logic:{}};
 for(const x of results)for(const k of ['audio','logic']){const status=x[k+'Status'];counts[k][status]=(counts[k][status]||0)+1;}
-const report={format:'sonic-native-consolidation-v1',edition:'native-v2',total:rows.length,rejected,counts,results};
+const report={format:'sonic-native-consolidation-v1',edition:'native-v3',total:rows.length,rejected,counts,results};
 if(out)await writeFile(out,JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600});
 console.log(JSON.stringify({total:report.total,rejected,counts},null,2));
