@@ -6,7 +6,7 @@ const source=await readFile(new URL('../integrations/obsidian/superia-bridge/mai
 const start=source.indexOf('class IntegratedSonicView');
 const end=source.indexOf('class SuperIABridge',start);
 const timers=new Map();let serial=0;
-const View=vm.runInNewContext(source.slice(start,end)+'\nIntegratedSonicView',{ItemView:class{},setTimeout:fn=>{timers.set(++serial,fn);return serial;},clearTimeout:id=>timers.delete(id)});
+const View=vm.runInNewContext(source.slice(source.indexOf('function permittedChatModels('),source.indexOf('// Deliberately inert'))+'\n'+source.slice(start,end)+'\nIntegratedSonicView',{ItemView:class{},setTimeout:fn=>{timers.set(++serial,fn);return serial;},clearTimeout:id=>timers.delete(id)});
 function fixture(){
  const plugin={sonicViews:new Set()},v=new View({},plugin),sent=[],status=[];
  Object.assign(v,{ready:true,ask:{},save:{},apply:{},proposal:{value:'new'},proposalBase:'old',model:{value:'local'},status:{setText:s=>status.push(s)},frame:{contentWindow:{postMessage:m=>sent.push(m)},remove(){}}});
@@ -241,3 +241,5 @@ test('Mother Auto-Fix : conflit et épuisement ne modifient rien',async()=>{
  v.checkProjectProposal=async()=>({valid:false,conflict:true});await v.composeProject({project,revision:'r',validationVersion:1});assert.equal(calls,1);assert.equal(sent.length,0);assert.match(status.at(-1),/Projet modifié/);
  v.checkProjectProposal=async()=>({valid:false,message:'Code invalide'});await v.composeProject({project,revision:'r',validationVersion:1});assert.equal(calls,4);assert.equal(sent.length,0);assert.match(status.at(-1),/trois propositions refusées/);
 });
+
+test('Sonic Lab préfère Engineer et conserve la sélection manuelle au rafraîchissement',async()=>{const {v}=fixture();const options=[];const model={value:'',options,replaceChildren(){options.length=0;this.value='';},createEl(tag,o){options.push(o);if(!this.value)this.value=o.value;}};Object.assign(v,{model,log:{createEl(){}},plugin:{api:async()=>({models:['mother-qwen3-8b-ablit-q4km:latest','engineer-qwen2.5-coder-7b-q4km:latest','qwen3:8b'].map(name=>({name}))})}});await v.loadModels();assert.equal(model.value,'engineer-qwen2.5-coder-7b-q4km:latest');model.value='qwen3:8b';await v.loadModels();assert.equal(model.value,'qwen3:8b');});
