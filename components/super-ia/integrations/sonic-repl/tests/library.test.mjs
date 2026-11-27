@@ -31,3 +31,6 @@ test('Mother : formatage sans changement des notes ou effets',()=>{
  const comment='stack(note("c4"), // basse\nnote("c2"))';
  assert.equal(formatGeneratedCode(comment),comment);
 });
+
+import {catalog as sourceCatalog} from '../strudel/index.js';
+test('la bibliothèque UI utilise la source Strudel unique',()=>{assert.equal(catalog,sourceCatalog);assert.equal(catalog.length,43);for(const category of categories)assert.ok(searchCatalog(category).every(e=>e.category===category));});
