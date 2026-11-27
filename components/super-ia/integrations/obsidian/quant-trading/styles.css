@@ -6,3 +6,7 @@
 .quant-trading-toolbar .quant-trading-hint { color: #a7b7a1; }
 .quant-trading-view p { margin: 0; }
 .quant-trading-view iframe { width: 100%; flex: 1 1 auto; min-height: 300px; border: 1px solid var(--background-modifier-border); background: #050805; }
+
+.quant-trading-toolbar .quant-trading-tab { margin-left: 0; border: 1px solid #48654a; color: #b8f5b0; background: #101c13; }
+.quant-trading-toolbar .quant-trading-tab[aria-pressed="true"] { background: #31523b; border-color: #97e59a; }
+.quant-trading-view iframe { min-height: 0; flex: 1 1 300px; }
