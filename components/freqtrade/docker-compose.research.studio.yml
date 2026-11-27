@@ -9,7 +9,8 @@ services:
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
       NUMEXPR_NUM_THREADS: "1"
-    cpus: 4
+    # Reserve host capacity for Obsidian, Mother and other services.
+    cpus: 2
     mem_limit: 4g
     pids_limit: 256
     volumes:
