@@ -79,10 +79,10 @@ try{
  console.log('PASS préécoute catalogue : signal, partition intacte et STOP');
  await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:'note("c2 eb2 g2 c3")\n.s("sawtooth")\n.gain(.15)\n.lpf(800)\n.room(.3)\n.delay(.25)\n.fast(2)'})+',"*");window.samples=[];true');
  await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
- await command('slider',0);await command('update');await quiet();
- await command('slider',.15);await command('update');await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
+ await command('slider',0);await quiet();
+ await command('slider',.15);await evaluate('window.samples=[];true');await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
  await command('stop');await quiet();
- console.log('Slider inline : modification réelle du signal après UPDATE');
+ console.log('Slider inline : modification réelle du signal sans UPDATE');
  await evaluate('document.querySelector("iframe").contentWindow.postMessage('+JSON.stringify({probe:'recipe',code:'note("c3*4").s("sine").gain(.15)'})+',"*");window.samples=[];true');
  await until('window.samples.some(s=>s.status?.includes("code évalué")&&s.peak>0.001)');
  await command('wheel',-100);

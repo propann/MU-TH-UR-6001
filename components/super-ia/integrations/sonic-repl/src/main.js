@@ -30,10 +30,11 @@ let samplesUI=null,previewContext=null;
 let auditionTimer=null,auditionButton=null;
 function clearAudition(){clearTimeout(auditionTimer);auditionTimer=null;if(auditionButton){auditionButton.textContent='Écouter';auditionButton.setAttribute('aria-pressed','false');auditionButton=null;}}
 const stop=()=>{clearAudition();samplesUI?.stop();for(const h of sampleHandles){try{h.bufferSource.stop();}catch{}}sampleHandles.clear();diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
-let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
-function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
+let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null, projectLiveDirty=false;
+function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;projectLiveDirty=false;}
+function scheduleProjectLive(){if(!playing||explicitlyStopped)return;projectLiveDirty=true;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
 function liveParameter(before,after){if(projectUI?.enabled)return;if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
-function flushLive(){liveTimer=null;if(!playing||liveCode===null)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
+function flushLive(){liveTimer=null;if(!playing||explicitlyStopped)return;if(pending){liveTimer=setTimeout(flushLive,70);return;}if(projectUI?.enabled){if(!projectLiveDirty)return;projectLiveDirty=false;void play(true);return;}if(liveCode===null)return;if(read()!==liveCode){cancelLive();return;}liveCode=null;void play(true);}
 function controls(){for(const id of ['play','update'])$(id).disabled=!ready||pending;$('stop').disabled=!ready;$('undo').disabled=!ready||pending||!!projectUI?.enabled;}
 
 let textTools=null,mixer=null,projectUI=null;
@@ -42,7 +43,7 @@ let explicitlyStopped=false;
 function status(s){$('status').textContent=explicitlyStopped&&/^(Projet modifié|Audition|Transaction annulée|Piste ajoutée|Effet ajouté)/.test(s)?'STOP':s;}
 try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refresh());}catch(e){console.warn('Outils texte indisponibles',e);}
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
-projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:()=>{if(playing&&!pending&&!explicitlyStopped)void play(true);},onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
+projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:scheduleProjectLive,onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
 // Audition du fragment original uniquement, jamais du code édité dans la carte.
 // Transport exclusif : ne pas remplacer un morceau en cours de lecture.
@@ -72,7 +73,7 @@ async function audition(entry,button){
 async function play(live=false){
  if(!ready||pending||(live===true&&explicitlyStopped))return;
  if(live!==true){if(auditionButton){generation++;stop();}explicitlyStopped=false;cancelLive();}
- const ticket=++generation;pending=true;controls();
+ const ticket=live===true?generation:++generation;pending=true;controls();
  try{
   const ctx=audio.getAudioContext();
   // Reprendre le contexte dans le geste utilisateur, avant toute autre attente.
