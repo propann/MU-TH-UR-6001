@@ -10,6 +10,7 @@ import research_indicator_audit as inspector
 import mother_quant
 import research_jobs as jobs
 import research_compare
+import research_indicator_catalog as indicators
 import research_hyperopt as hyperopt
 import secrets
 
@@ -98,7 +99,11 @@ class Handler(BaseHTTPRequestHandler):
         pair = q.get("pair", [lab.PAIRS[0]])[0]
         strategy = q.get("strategy", ["IchiV1Research"])[0]
         try:
-            if self.path == "/api/hyperopt/history":
+            if self.path == "/api/indicators":
+                data = indicators.catalogue()
+            elif route.path == "/api/indicator-series":
+                data = indicators.evaluate(pair, q.get("name", ["RSI"])[0])
+            elif self.path == "/api/hyperopt/history":
                 data = hyperopt.history()
             elif route.path == "/api/compare":
                 data = research_compare.compare(q.get("id", []))
