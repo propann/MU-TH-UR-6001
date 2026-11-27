@@ -40,6 +40,7 @@ export async function* readOllamaEvents(body: ReadableStream<Uint8Array>): Async
 export class InlineReasoningFilter {
   private pending = '';
   private hidden = false;
+  constructor(private readonly preserveOrphanClose=false){}
   thinking = '';
   push(chunk: string, final = false): string {
     this.pending += chunk;
@@ -49,7 +50,7 @@ export class InlineReasoningFilter {
       if (match) {
         const prefix = this.pending.slice(0, match.index);
         if (this.hidden) this.thinking += prefix;
-        else visible += prefix;
+        else visible += prefix + (this.preserveOrphanClose&&match[0].startsWith('</')?match[0]:'');
         this.hidden = !match[0].startsWith('</');
         this.pending = this.pending.slice(match.index + match[0].length);
         continue;
@@ -73,12 +74,12 @@ export class InlineReasoningFilter {
 }
 
 /** Accumule le tour pour Ollama ; seule l'activité et la réponse sont relayées. */
-export async function collectOllamaReply(response: any, emit?: (event: any) => void): Promise<{payload: any; streaming: boolean}> {
+export async function collectOllamaReply(response: any, emit?: (event: any) => void, preserveOrphanClose=false): Promise<{payload: any; streaming: boolean}> {
   if (!String(response.headers?.get('content-type') || '').includes('ndjson')) {
     const payload = await response.json();
     if (payload?.error) throw new Error(String(payload.error));
     if (typeof payload?.message?.content === 'string') {
-      const filter = new InlineReasoningFilter();
+      const filter = new InlineReasoningFilter(preserveOrphanClose);
       payload.message.content = filter.push(payload.message.content, true);
       if (filter.thinking) payload.message.thinking = String(payload.message.thinking || '') + filter.thinking;
     }
@@ -87,7 +88,7 @@ export async function collectOllamaReply(response: any, emit?: (event: any) => v
   if (!response.body) throw new Error('Flux Ollama absent.');
   const message: any = {role: 'assistant', content: '', thinking: '', tool_calls: []};
   let metadata: any = {}, phase = '';
-  const filter = new InlineReasoningFilter();
+  const filter = new InlineReasoningFilter(preserveOrphanClose);
   const publish = (text: string) => {
     if (!text) return;
     message.content += text;

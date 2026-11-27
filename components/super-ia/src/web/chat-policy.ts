@@ -1,9 +1,9 @@
 /** Conservative local inference policy. Never switch an explicitly chosen model. */
 export function simpleGreeting(question:string):boolean{
- return /^(bonjour|salut|hello|coucou|bonsoir|merci|merci beaucoup|ok|d'accord|bonne nuit|tu es là|tu es la|ça va|ca va)[\s!?.…]*$/iu.test(question.trim());
+ return /^(bonjour|salut|hello|coucou|bonsoir|merci|merci beaucoup|ok|d'accord|bonne nuit|tu es là|tu es la|tu vie|tu vis|tu es en vie|t'es là|t'es la|bonjour mother|salut mother|ça va|ca va)[\s!?.…]*$/iu.test(question.trim());
 }
 export function chatPolicy(question:string,model:string,options:{musical:boolean;think?:boolean;maxTokens?:number;vaultContext?:boolean;memoryContext?:boolean;history:boolean}){
- const quick=!options.musical&&!options.history&&options.think!==true&&simpleGreeting(question);
+ const quick=!options.musical&&options.think!==true&&simpleGreeting(question);
  const tiny=/[/:\-]0\.8b(?:$|[:\-])/i.test(model);
  return {quick,think:options.think??false,vault:options.vaultContext===true&&!quick,memory:options.memoryContext!==false&&!quick,
    numCtx:quick?2048:tiny&&!options.musical?4096:8192,
