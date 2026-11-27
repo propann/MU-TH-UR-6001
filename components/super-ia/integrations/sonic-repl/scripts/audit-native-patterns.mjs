@@ -23,6 +23,11 @@ const cases=[
  ].map(c=>({...c,kind:'transform'}))
 
 ];
+for(const name of ['harmonic minor','minor pentatonic','phrygian dominant']){
+ for(const spelling of [name,name.replaceAll(' ',':'),name.replaceAll(' ','_')]){
+  cases.push({kind:'mini-scale',name:spelling,make:()=>mini.mini('0 1 2 3 4 5 6 7').n().scale(mini.mini('C4:'+spelling))});
+ }
+}
 const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 await core.evalScope(core,mini,tonal);
 const results=[];
