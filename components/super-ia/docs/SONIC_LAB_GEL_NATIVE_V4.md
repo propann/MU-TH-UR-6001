@@ -19,3 +19,7 @@ Projet sonic-project-v1 : trois emplacements 01–03, une à trois partitions no
 ## Consolidation opérateur — 27 novembre 2026
 
 Sur de476b4 : 500 recettes, audio 462 quick-pass et 38 signal-pass ; logique 500 pattern-pass. 50 entrées de rapports rejetées par le contrôle identité/empreinte ; détail des rejets non fourni, anciennes versions attendues. Aucun untested ni statut de revue retenu. CI 46035344236 réussie en deuxième tentative (première : démarrage Chrome hors délai). Les preuves sont rapportées par l'opérateur, fichiers locaux non joints ; plusieurs empreintes de bundle, pas de certification profonde uniforme. Les 500 codes/BPM distants sont conformes ; écoute, licences, parité transpileur et recette physique restent ouvertes.
+
+## Installation Linux — 27 novembre, 20 h 30
+
+Candidat 247484b installé avec sauvegarde et configuration conservée selon retour opérateur ; 98 tests et CI verte rapportés. Brave/Chromium locaux : timeout window.ready===true, cause inconnue. La mention historique « Aucun déploiement » concerne le gel antérieur. Recette physique Native V4 non confirmée, Windows ouvert. Voir [journal de livraison](SONIC_LAB_JOURNAL_2026-11-27.md).
