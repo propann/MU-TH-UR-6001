@@ -27,7 +27,9 @@ let visualWarnings=new Set();
 try{meter=createMeter($('editor'));}catch(e){console.warn('Visualisation indisponible',e);}
 try{eventsView=createEventsView($('editor'),()=>audio.getAudioContext().currentTime);}catch(e){console.warn('Vue événements indisponible',e);}
 let samplesUI=null,previewContext=null;
-const stop=()=>{samplesUI?.stop();for(const h of sampleHandles){try{h.bufferSource.stop();}catch{}}sampleHandles.clear();diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
+let auditionTimer=null,auditionButton=null;
+function clearAudition(){clearTimeout(auditionTimer);auditionTimer=null;if(auditionButton){auditionButton.textContent='Écouter';auditionButton.setAttribute('aria-pressed','false');auditionButton=null;}}
+const stop=()=>{clearAudition();samplesUI?.stop();for(const h of sampleHandles){try{h.bufferSource.stop();}catch{}}sampleHandles.clear();diagnosticGeneration++;try{diagnosticOscillator?.stop();}catch{}diagnosticOscillator=null;playing=false;cancelLive();meter?.setPlaying(false);eventsView?.clear();return engine?.stop();};
 let ready=false, pending=false, generation=0, playing=false, liveTimer=null, liveCode=null, evaluatedCode=null, inFlightCode=null;
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;liveCode=null;}
 function liveParameter(before,after){if(projectUI?.enabled)return;if(!playing||before!==(liveCode??inFlightCode??evaluatedCode))return;liveCode=after;if(liveTimer===null)liveTimer=setTimeout(flushLive,70);}
@@ -42,9 +44,34 @@ try{textTools=setupTextTools(editor,replace,status,liveParameter,()=>mixer?.refr
 mixer=createMixer($('editor').parentElement,{read,replace,status});mixer.refresh();
 projectUI=createProjectUI($('editor'),{status,legacyRead:read,onMixState:state=>send('mix-state',state),onActiveChange:()=>render(),onLiveChange:()=>{if(playing&&!pending&&!explicitlyStopped)void play(true);},onModeChange:enabled=>{generation++;stop();document.querySelector('#editor > .hybrid-editor').hidden=enabled;document.querySelector('.sonic-mixer').hidden=enabled;$('categories').hidden=false;$('drawer').hidden=false;$('undo').disabled=enabled;status(enabled?'Projet 3 partitions · UPDATE':'Monopartition · UPDATE');}});
 function action(fn){return async()=>{try{await fn();}catch(e){status(e.message);}};}
+// Audition du fragment original uniquement, jamais du code édité dans la carte.
+// Transport exclusif : ne pas remplacer un morceau en cours de lecture.
+async function audition(entry,button){
+ if(auditionButton===button&&!pending){generation++;await stop();status('STOP');return;}
+ if(!ready||pending||playing)throw Error('Arrêter la composition avant la préécoute');
+ if(auditionButton){generation++;await stop();}
+ const ticket=++generation;pending=true;controls();
+ auditionButton=button;button.textContent='Arrêter';button.setAttribute('aria-pressed','true');
+ try{
+  samplesUI?.stop();
+  const ctx=audio.getAudioContext();
+  if(ctx.state!=='running')await ctx.resume();
+  if(ticket!==generation)return;
+  if(ctx.state!=='running')throw Error('Audio bloqué : '+ctx.state);
+  const code=importScoreFragment(entry.code);
+  evalError=null;
+  const result=await engine.evaluate(code);
+  if(ticket!==generation){stop();return;}
+  if(evalError||!result)throw Error(evalError?.message||'Aucun pattern produit');
+  meter?.setPlaying(true);
+  status('Préécoute · '+entry.title);
+  auditionTimer=setTimeout(()=>{if(ticket===generation){generation++;stop();status('STOP');}},6000);
+ }catch(e){if(ticket===generation){generation++;stop();status('Préécoute : '+e.message);}}
+ finally{pending=false;controls();}
+}
 async function play(live=false){
  if(!ready||pending||(live===true&&explicitlyStopped))return;
- if(live!==true){explicitlyStopped=false;cancelLive();}
+ if(live!==true){if(auditionButton){generation++;stop();}explicitlyStopped=false;cancelLive();}
  const ticket=++generation;pending=true;controls();
  try{
   const ctx=audio.getAudioContext();
@@ -81,6 +108,7 @@ for(const name of ['Tout',...categories]){
 }
 const count=document.createElement('span');nav.append(count);
 function render(){
+ if(auditionButton){generation++;stop();status('STOP');}
  for(const [name,b] of buttons)b.setAttribute('aria-pressed',String(category===name));
  drawer.replaceChildren();const entries=searchCatalog(category,search.value);count.textContent=entries.length+' fragments';
  for(const entry of entries){
@@ -112,7 +140,9 @@ function render(){
    row.append(title,desc,input,add,targets);drawer.append(row);continue;
   }
   add.onclick=action(()=>{if(!ready||pending)throw Error('Moteur indisponible');const before=projectUI.activeCode(),fragment=importScoreFragment(input.value);projectUI.replaceActive(before.trim()?appendTrack(before,fragment):fragment,before);status('Piste ajoutée · Update pour jouer');});
-  row.append(title,desc,input,add);drawer.append(row);
+  row.append(title,desc,input,add);
+  if(entry.kind==='track'&&!entry.requires.length){const listen=document.createElement('button');listen.type='button';listen.className='catalog-preview';listen.dataset.fragment=entry.id;listen.textContent='Écouter';listen.setAttribute('aria-label','Préécouter '+entry.title);listen.setAttribute('aria-pressed','false');listen.onclick=action(()=>audition(entry,listen));row.append(listen);}
+  drawer.append(row);
  }
 }
 search.oninput=render;render();
