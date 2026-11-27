@@ -610,8 +610,12 @@ test('la recherche du panneau Mother utilise le même hôte LAN et ne prétend p
  f.setRespond(input=>({status:200,json:input.url.endsWith('/inventory')?[{status:'complete',rows:2256,pair:'BTC'}]:[]}));
  const view=f.plugin.tradingFactory({});await view.onOpen();
  assert.match(view.status.text,/LABORATOIRE/);
- assert.equal(f.requests.length,3);
- assert.ok(f.requests.every(r=>r.method==='GET'&&r.url.startsWith('http://192.168.2.132:8787/api/')));
+ const research=f.requests.filter(r=>new URL(r.url).port==='8787');
+ assert.equal(research.length,3);
+ assert.ok(research.every(r=>r.method==='GET'&&new URL(r.url).origin==='http://192.168.2.132:8787'));
+ assert.deepEqual(research.map(r=>new URL(r.url).pathname).sort(),['/api/experiments','/api/inventory','/api/strategies']);
+ const other=f.requests.filter(r=>new URL(r.url).port!=='8787');
+ assert.ok(other.every(r=>r.method==='GET'&&new URL(r.url).origin==='http://192.168.2.132:8765'&&new URL(r.url).pathname.startsWith('/ia/api/')));
  await assert.rejects(f.plugin.localQuant('backtest/session'),/interdite/);
  view.onClose();f.plugin.onunload();
 });
