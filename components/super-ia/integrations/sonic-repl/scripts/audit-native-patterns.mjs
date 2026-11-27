@@ -11,8 +11,17 @@ const names=["Gm7","Cm7","Dm7","Fm9","Bbm9","Dbmaj7","C7alt","Dm9","G13","Cmaj9"
 const cases=[
  ...['minor','harmonicMinor','harmonic minor','minorPentatonic','minor pentatonic','phrygianDominant','phrygian dominant','dorian','lydian','major'].map(name=>({kind:'scale',name,make:()=>mini.mini('0 1 2 3 4 5 6 7').n().scale('C4:'+name)})),
  ...names.flatMap(name=>['default','ireal'].map(dictionary=>({kind:'chord',name,dictionary,make:()=>{const p=mini.mini(name).chord();return (dictionary==='default'?p:p.dict(dictionary)).voicing();}}))),
- ...['Fm-9','F-9','D-9','C^9','C^7','G7sus','G7alt'].filter(name=>name!=='Fm-9').map(name=>({kind:'chord',name,dictionary:'default',make:()=>mini.mini(name).chord().voicing()})),
- ...['add','transpose'].map(name=>({kind:'transform',name,make:()=>mini.mini('c4 e4').note()[name](7)}))
+ ...names.filter(name=>name.includes('maj')||name.includes('sus4')).flatMap(original=>[...new Set(original.includes('maj')?[original.replace('maj','^'),original.replace('maj','M')]:[original.replace('sus4','sus'),original.replace('7sus4','sus7')])].flatMap(name=>['default','ireal'].map(dictionary=>({kind:'candidate',original,name,dictionary,make:()=>{const p=mini.mini(name).chord();return (dictionary==='default'?p:p.dict(dictionary)).voicing();}})))),
+ ...[
+  {name:'note baseline',make:()=>mini.mini('c4 e4').note()},
+  {name:'note add 7',make:()=>mini.mini('c4 e4').note().add(7)},
+  {name:'note transpose 7',make:()=>mini.mini('c4 e4').note().transpose(7)},
+  {name:'degree baseline',make:()=>mini.mini('0 2').n().scale('C4:minor')},
+  {name:'degree add before scale',make:()=>mini.mini('0 2').n().add(7).scale('C4:minor')},
+  {name:'degree add after scale',make:()=>mini.mini('0 2').n().scale('C4:minor').add(7)},
+  {name:'degree transpose after scale',make:()=>mini.mini('0 2').n().scale('C4:minor').transpose(7)}
+ ].map(c=>({...c,kind:'transform'}))
+
 ];
 const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
 await core.evalScope(core,mini,tonal);
@@ -24,7 +33,7 @@ for(const c of cases){
   const haps=pattern.queryArc(0,2);
   const values=haps.slice(0,64).map(h=>h.value);
   const notes=values.flatMap(v=>Array.isArray(v?.note)?v.note:[v?.note]).filter(x=>x!==undefined&&x!==null);
-  results.push({kind:c.kind,name:c.name,dictionary:c.dictionary,status:haps.length&&notes.length?'events-with-notes':haps.length?'events-without-notes':'empty',events:haps.length,notes,values});
- }catch(e){results.push({kind:c.kind,name:c.name,dictionary:c.dictionary,status:'error',error:String(e.message||e)});}
+  results.push({kind:c.kind,name:c.name,dictionary:c.dictionary,original:c.original,status:haps.length&&notes.length?'events-with-notes':haps.length?'events-without-notes':'empty',events:haps.length,notes,values});
+ }catch(e){results.push({kind:c.kind,name:c.name,dictionary:c.dictionary,original:c.original,status:'error',error:String(e.message||e)});}
 }
 emitJSON(JSON.stringify({format:'sonic-native-pattern-audit-v1',dependencies:Object.fromEntries(Object.entries(pkg.dependencies).filter(([k])=>k.startsWith('@strudel/'))),results},null,2)+'\n');

@@ -29,3 +29,9 @@ Les audits natifs redirigent la console vers stderr avant les imports dynamiques
 ## Résultats opérateur et sondes des dictionnaires
 
 Les trois noms camelCase de gammes produisent zéro événement ; les formes natives avec espaces produisent 16 événements chacune. Le dictionnaire Tonal reconnaît les 30 symboles recensés, mais 11 des 12 sondes voicing initiales sont vides. Le profil Node ne trouve pas add. Le banc étendu compare tous les symboles du corpus avec le dictionnaire implicite et `dict('ireal')`, quelques graphies iReal natives, et les méthodes add/transpose. Ces sondes ne changent aucune partition. Référence actuelle : https://strudel.cc/learn/tonal/ ; la disponibilité de dict et transpose en 1.0.1 est à confirmer par les résultats. Aucun accord ne sera simplifié automatiquement.
+
+## Résultats iReal et migration des gammes
+
+Sur les 30 symboles originaux, 4 produisent des notes avec le dictionnaire implicite, 21 avec iReal. Les neuf autres sont des graphies maj7/maj9 et G7sus4. Le test C^7 fonctionne dans le dictionnaire implicite ; ne pas généraliser à iReal ou aux autres symboles sans sondes. add sur note conserve les notes textuelles dans le test opérateur ; transpose ne fournit pas de champ note, ce qui ne suffit pas à conclure. Les sondes v3 comparent les valeurs complètes et l'ordre des opérations sur les degrés.
+
+`node scripts/normalize-native-scales.mjs` : prévisualisation des substitutions confirmées. `--out /tmp/sonic-native-scales.json` crée exclusivement un corpus dérivé avec historique avant/après et empreinte source. Le corpus original n'est jamais écrasé. Aucune migration d'accord ni de transposition dans ce lot. Le fichier dérivé n'est pas encore utilisé par le banc audio.
