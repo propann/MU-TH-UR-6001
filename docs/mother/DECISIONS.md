@@ -35,3 +35,6 @@ Incident observé : « tu vie » déclenchait une réponse QuantCore avec 6 sour
 - Éventuel client MCP tiers avec allowlist et validation ; aucune promesse de compatibilité universelle.
 
 Ne pas transformer ces pistes en fonctionnalités annoncées comme actives. Toute extension doit être mesurée, testée puis documentée.
+
+## Orientation du 27 novembre — Mother distribuée
+La [roadmap distribuée](ROADMAP-DISTRIBUEE.md) précise les lots M0–M7 ; Linux coordinateur proposé, Windows et Linux calcul indépendants, portable client. Réutiliser pool, catalogue, métriques et API existants. Aucun retrait de modèle avant inventaire, benchmark et accord.
