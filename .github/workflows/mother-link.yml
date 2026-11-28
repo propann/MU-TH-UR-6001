@@ -69,6 +69,13 @@ jobs:
           persist-credentials: false
       - run: bash -n deploy/build-deb.sh && bash deploy/build-deb.sh
       - run: dpkg-deb --info dist/*.deb && dpkg-deb --contents dist/*.deb
+      - run: (cd dist && sha256sum *.deb > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mother-link-linux-amd64-rc1
+          path: components/mother-link/dist/
+          if-no-files-found: error
+          retention-days: 14
   package-windows:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -84,3 +91,9 @@ jobs:
           foreach ($script in @('install-windows.ps1','uninstall-windows.ps1')) {
             & (Join-Path (Get-Location) "dist/windows-x64/$script")
           }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mother-link-windows-x64-rc1
+          path: components/mother-link/dist/
+          if-no-files-found: error
+          retention-days: 14
