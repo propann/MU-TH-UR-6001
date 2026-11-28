@@ -134,11 +134,20 @@ func buildServer(path string)(*http.Server,config,error){
  return s,c,nil
 }
 func serve(ctx context.Context,path string)error{
+ return serveReady(ctx,path,func(){},func(){})
+}
+func serveReady(ctx context.Context,path string,ready,stopping func())error{
  s,c,e:=buildServer(path);if e!=nil{return e}
+ cert,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil{return e}
+ s.TLSConfig.Certificates=[]tls.Certificate{cert}
+ listener,e:=net.Listen("tcp",s.Addr);if e!=nil{return e};defer listener.Close()
  s.BaseContext=func(net.Listener)context.Context{return ctx}
  done:=make(chan struct{});defer close(done)
- go func(){select{case <-ctx.Done(): stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();if s.Shutdown(stop)!=nil{_ = s.Close()};case <-done:}}()
+ stopped:=make(chan struct{})
+ ready()
+ go func(){defer close(stopped);select{case <-ctx.Done(): stopping();stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();if s.Shutdown(stop)!=nil{_ = s.Close()};case <-done:}}()
  log.Print("Mother Link écoute sur ",c.Listen)
- e=s.ListenAndServeTLS(c.Cert,c.Key);if errors.Is(e,http.ErrServerClosed){return nil};return e
+ e=s.ServeTLS(listener,"","")
+ if errors.Is(e,http.ErrServerClosed){if ctx.Err()!=nil{<-stopped};return nil};return e
 }
 func main(){if e:=platformMain();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
