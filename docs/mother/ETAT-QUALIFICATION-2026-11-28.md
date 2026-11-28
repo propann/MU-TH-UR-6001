@@ -17,3 +17,7 @@ Instantané des résultats disponibles, pas un état temps réel.
 Matériel observé : RTX 3060 Ti 8 Gio Linux et RTX 4060 Ti 16 Gio Windows, environ 24 Gio répartis ; pas un espace mémoire unique. Un seul Qwen3:8b commun aux deux catalogues observés. Débits rapportés sur tests distincts : 59,79 tok/s Linux, 49,44 tok/s Windows, non comparables comme benchmark contrôlé.
 
 Sources : [recette RC4](../../components/mother-link/deploy/RECETTE-RC4.md), [référence Mother](README.md), [étude globale](ETUDE-GLOBALE-2026-11-28.md), [politique locale](../../components/super-ia/docs/LOCAL-INFERENCE.md). Sonic : SONIC_LAB_ROADMAP_V2.md sur feat/sonic-lab-finition. Les résultats historiques sont conservés sans les présenter comme des validations actuelles.
+
+## Qualification SuperIA — 28 novembre 2026
+
+Journal opérateur Pop!_OS, clone mother-release, commit `282a19ca289576a17e6c774b1d7a59aed60aea27` : npm run build réussi ; npm test **260/260 réussis, 0 échec, 0 ignoré, 0 annulé**, durée 6272,591155 ms. Aucun nom de test en échec. Les douze échecs hérités ont été résolus avec adaptation des tests au refus d'inférence distante, contrôles indépendants des protections, préservation des choix de désactivation et transport HTTP de test corrigé. Les deux tests supplémentaires couvrent l'autorisation QuantCore et les leases. Cette preuve concerne SuperIA, pas la CI Go/Windows RC4 ni la recette Obsidian physique. Production inchangée. Le retrait des fournisseurs externes de la surface active reste un chantier SuperIA distinct.
