@@ -1,0 +1,21 @@
+# Mother Link RC4 — qualification
+
+## Base physique validée
+Windows RC3, 192.168.2.128:8766 ; Linux RC2, 192.168.2.132:8767. GPU local/distant visibles. Conserver les identités, le tunnel SSH et la production. Ne jamais copier les clés privées entre machines.
+
+## RC4
+Ajoute GET /v1/inventory, catalogue autorisé par nom/digest, projection minimale taille/résidence/VRAM, états available/partial/unavailable. Le certificat desktop reste interdit sur les routes d'inférence et d'inventaire brut. Les anciens pairs restent compatibles pour /v1/gpu. Pour inventaire distribué complet, mettre à jour les deux agents après CI verte. Le cockpit liste également les modèles locaux Ollama, qui ne sont pas tous autorisés pour l'inférence distante.
+
+## Recette
+1. Workflow 46145547775 : cinq échecs, logs indisponibles (404 BlobNotFound), cause inconnue. Ne pas déployer. Relancer la CI et vérifier les logs.
+2. Télécharger les artefacts RC4 de l'exécution réussie exacte, vérifier les manifestes, installer le .deb Linux puis redémarrer uniquement mother-link. Vérifier /v1/gpu avec mother-core. Mettre à jour Windows via upgrade-windows.ps1 après fermeture du cockpit.
+3. Vérifier inventaire distant 7 modèles autorisés, local 10 installés, mesures et état de résidence. Tester chargement/déchargement via une inférence autorisée, sans effacer de modèle.
+4. Vérifier identité desktop : /v1/gpu et /v1/inventory GET autorisés, /v1/node et /api/generate refusés. Tester avec identité inconnue : handshake refusé.
+5. Sur Linux inspecter nft/iptables et réserver IP DHCP ; définir filtrage dédié 8767 sans toucher Docker ni SSH, après revue opérateur.
+6. Tester streaming Linux vers Windows avec certificat core, deux inférences concurrentes et absence de requêtes dupliquées.
+7. Créer worktree isolé du candidat SuperIA ; configurer SUPERIA_MOTHER_LINK_TARGETS sur Windows uniquement à partir de /v1/node authentifié (modèle/digest, URL, chemins absolus CA/cert/key). Conserver uniquement les cibles locales 11434, ne pas compter le tunnel 11435 comme GPU supplémentaire. Instance isolée loopback et stockage distincts avant toute modification production.
+8. Tester déconnexion/reconnexion et redémarrage un nœud à la fois. Windows Ollama pré-login non qualifié ; ne pas activer Engine sous LocalService avec binaire utilisateur.
+9. Après recette et validation explicite, basculer SuperIA/Obsidian en conservant retour arrière. Pas de merge automatique.
+
+## Limites
+VRAM non fusionnée ; réservations de nœud mais pas encore de scheduler basé sur VRAM libre ; un pair distant dans le cockpit ; pas de garantie de démarrage moteur Windows avant login. Aucun changement de production.
