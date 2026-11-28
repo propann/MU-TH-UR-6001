@@ -20,7 +20,6 @@ type inventorySnapshot struct {
 }
 func (a *agent) readInventory(ctx context.Context) inventorySnapshot {
  s:=inventorySnapshot{NodeID:a.nodeID,State:"unavailable",Models:[]inventoryModel{}}
- defer func(){}()
  tags,e:=a.inventory(ctx,"/api/tags")
  if e!=nil{s.ObservedAt=time.Now().UTC();return s}
  ps,pe:=a.inventory(ctx,"/api/ps")
