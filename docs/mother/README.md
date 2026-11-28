@@ -2,6 +2,16 @@
 
 **Date : 27 novembre 2026.** Branche develop, référence logicielle `72ae8d792bbebb514ee7010339f5778209c82e23`. L'utilisateur confirme que le terminal fonctionne correctement après les réparations. Ce retour valide l'usage constaté, pas l'intégralité des scénarios de recette : aucun journal de tests de cette livraison n'est annexé. Cette documentation ne modifie aucun exécutable.
 
+## Référence transversale — 28 novembre 2026
+
+Les documents suivants décrivent la cible validée et l'état de qualification plus récent. La référence 1.15.0 ci-dessous reste historique ; les anciennes propositions de fournisseurs externes ne constituent plus la cible.
+
+- [Étude globale](ETUDE-GLOBALE-2026-11-28.md)
+- [Contrats des modules](CONTRATS-MODULES.md)
+- [État de qualification](ETAT-QUALIFICATION-2026-11-28.md)
+- [Plan de livraison](PLAN-LIVRAISON-2026-11-28.md)
+- [Politique IA locale](../../components/super-ia/docs/LOCAL-INFERENCE.md)
+
 ## Sommaire
 
 - [Architecture et responsabilités](ARCHITECTURE.md)
