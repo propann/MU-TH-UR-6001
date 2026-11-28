@@ -35,3 +35,51 @@ VRAM non fusionnée ; réservations de nœud mais pas encore de scheduler basé 
 ## Qualification SuperIA — 28 novembre 2026
 
 Journal opérateur Pop!_OS, clone mother-release, commit `282a19ca289576a17e6c774b1d7a59aed60aea27` : npm run build réussi ; npm test **260/260 réussis, 0 échec, 0 ignoré, 0 annulé**, durée 6272,591155 ms. Aucun nom de test en échec. Les douze échecs hérités ont été résolus avec adaptation des tests au refus d'inférence distante, contrôles indépendants des protections, préservation des choix de désactivation et transport HTTP de test corrigé. Les deux tests supplémentaires couvrent l'autorisation QuantCore et les leases. Cette preuve concerne SuperIA, pas la CI Go/Windows RC4 ni la recette Obsidian physique. Production inchangée. Le retrait des fournisseurs externes de la surface active reste un chantier SuperIA distinct.
+
+## Qualification native RC4 — 28 novembre 2026, 15 h 30
+
+Journal opérateur Pop!_OS, clone `MU-TH-UR-6001-mother-release`, SHA `60532b2e49ba840d95e6acfa0f3ed29848360da3`. Go 1.27.4 linux/amd64 installé via snap. Chaîne de commandes reliées par && terminée avec succès : `go test -race ./...` (ok mother-link 1.072s), `go vet ./...`, compilations CGO_ENABLED=0 Linux amd64, Windows amd64 et Linux arm64. Fichiers observés dans /tmp : mother-link-rc4-linux (12M), mother-link-rc4-windows.exe (12M), mother-link-rc4-arm64 (11M). Aucun binaire de production remplacé. Les cinq jobs CI du run 46148487501 sont en échec, steps null et journal inaccessible (404 BlobNotFound) ; cause non établie. La compilation locale apporte une preuve indépendante mais ne remplace pas la qualification du desktop .NET, des paquets, ni l'exécution physique Windows/ARM64 et la recette inventaire RC4. Prochaine porte : paquet Debian sans installation, puis build Windows natif et desktop.
+
+## Fabrication Debian RC4 — 28 novembre 2026, 15 h 31
+
+Journal opérateur Pop!_OS, code 60532b2 : `bash -n deploy/build-deb.sh`, fabrication, inspection dpkg-deb et génération SHA256SUMS réussies. Paquet amd64 0.1.0~rc4 de 6068378 octets ; SHA256 historique `12fc36fd9457903b02628e664e0796b7228c9a7cee62f1e94b3a0e866fe91348`. Défaut de durcissement observé : binaire 0775, unité et README 0664. Correctif 337f048 : umask 022 et modes explicites 0755 pour exécutables et répertoires, 0644 pour contrôle, unité et documentation. Reconstruction et vérification des modes et du nouveau SHA256 nécessaires ; l'ancien digest ne qualifie pas le paquet corrigé. Aucune installation ni modification de service. Desktop Windows et recette physique restent ouverts.
+
+### Vérification du paquet corrigé
+
+Journal opérateur Pop!_OS 28 novembre 2026, 15 h 32, SHA `eb5772a` : reconstruction Debian RC4 réussie ; dpkg-deb confirme répertoires et binaire 0755, unité systemd et documentation 0644, propriétaires root/root. SHA256SUMS régénéré puis `sha256sum -c SHA256SUMS` réussi. Le nouveau digest exact n'est pas affiché dans le journal ; ne pas réutiliser l'ancien. Fabrication Linux AMD64 qualifiée, installation et recette physique non effectuées. Prochaine porte : compilation Go Windows native, desktop .NET et paquet Windows.
+
+## Qualification Windows native — 28 novembre 2026
+
+Journal opérateur Windows amd64 : Go 1.27.4 et SDK .NET 8.0.428 installés ; SDK 10.0.403 également présent. `go test ./...` réussi (3.732s), `go vet ./...` sans diagnostic, build Release net8.0-windows réussi, publication autonome win-x64 et fabrication du dossier dist/windows-x64 réussies. Deux avertissements C# CS0108 (ControlCenter.Name) et CS8602 (status.Text) observés ; correctifs de renommage ModelName et de valeur de repli ajoutés, à recompiler. Le SHA exact du clone Windows n'a pas été affiché ; la vérification des empreintes du paquet final et la recette physique restent ouvertes. Aucun remplacement de RC3 ou changement de service.
+
+### Windows : qualification du paquet corrigé
+
+Journal opérateur Windows, SHA `4cdf059` : build Release avec `-warnaserror` réussi sans avertissement en 13.1 s. Première republication bloquée par MSB4018 / GenerateDepsFile, IOException fichier deps.json verrouillé ; cause exacte du verrou non établie. Arrêt des serveurs de compilation .NET, nettoyage desktop/bin, desktop/obj et du dossier dist/windows-x64 incomplet ; ancien paquet windows-x64-pre-fix conservé. Nouvelle exécution de build-windows.ps1 réussie en 9.1 s, publication autonome win-x64 sans avertissement. Vérification du manifeste SHA256 et recette installée restent à faire. Aucun service RC3/RC2 remplacé. Les preuves locales Linux et Windows ne constituent pas une réussite de la CI GitHub.
+
+### Porte de mise à niveau Windows
+
+Journal opérateur du 28 novembre 2026 : paquet construit à `4cdf059`, manifeste non vide et 470 empreintes SHA256 vérifiées sans erreur ; plan upgrade-windows.ps1 sans -Apply affiché ; Get-Service MotherLink retourne Running. Intégrité locale et plan validés, sans attestation de signature externe. Mise à niveau non encore exécutée. Fermer uniquement le tray, vérifier l'absence d'inférence en cours, appliquer depuis une console administrateur avec sauvegarde des binaires, vérifier service et télémétrie avant de poursuivre sur Linux. Configurations, identités, Ollama et tunnel SSH préservés.
+
+### Recette opérateur Windows RC4
+
+28 novembre 2026 : l'opérateur confirme que la mise à niveau Windows et le fonctionnement du cockpit se sont bien déroulés. Confirmation utilisateur qualitative (« on y est tout va bien »), sans journal détaillé du script, état SCM après migration, chemin de sauvegarde ni inventaire chiffré annexé. Ne pas en déduire une preuve de reboot ou de chaque mesure GPU. Conserver la sauvegarde RC3 et vérifier la télémétrie après passage de Linux à RC4. Prochaine porte : contrôle du paquet Debian corrigé, sauvegarde et mise à niveau Linux réversible ; vérification physique de l'inventaire distant et des identités mTLS.
+
+### Mise à niveau Linux RC4 — 28 novembre 2026, 16 h 45
+
+Journal opérateur : intégrité SHA256 du paquet Debian RC4 vérifiée avant installation ; paquet RC2 de retour arrière retrouvé dans ~/mother-link-rc2/. La copie de sauvegarde combinée de /etc/mother-link et /usr/bin/mother-link a échoué pour le binaire à cause de leur nom identique ; la copie du paquet RC2 dans le dossier de sauvegarde root a été demandée, non encore attestée. dpkg -i réussi (RC2 vers RC4), daemon-reload et restart réussis. dpkg-query confirme 0.1.0~rc4 ; unité enabled et active (running), PID 514369, écoute 192.168.2.132:8767 depuis 16:45:50 CET. Les erreurs de bind 8766 et TLS EOF citées dans le journal précèdent la mise à niveau. Aucune erreur de démarrage RC4 observée dans la fenêtre fournie. Windows RC4 déjà confirmé qualitativement par l'opérateur. Inventaire distribué mTLS, filtrage tiers, sauvegarde de retour arrière et reboot physique encore à qualifier. Aucun changement de SuperIA ou QuantCore effectué dans cette opération.
+
+### Sauvegarde Linux confirmée
+
+Journal opérateur du 28 novembre 2026 à 17 h 17 : /root/mother-link-backup-rc2/ appartient à root:root, mode 0700 ; sous-répertoire mother-link (configuration sauvegardée) présent, root:mother-link mode 0750 ; paquet original mother-link_0.1.0~rc2_amd64.deb présent (5399108 octets). La collision de noms de la copie initiale est ainsi compensée par la disponibilité du paquet précédent. Restauration non exécutée, intégrité des fichiers internes de configuration non vérifiée dans ce journal. Aucun redémarrage physique ni test inventaire RC4 supplémentaire attesté.
+
+### Inventaire RC4 physique Windows vers Linux — 28 novembre 2026
+
+Journal opérateur : commande telemetry du binaire installé dans Program Files, identité desktop LOCALAPPDATA, réponse node-001 state=available à 16:20:45 UTC (17:20:45 CET). RTX 3060 Ti : 530/8192 MiB, charge 0 %, température 26 °C, puissance 22.08 W. Inventaire state=available, sept modèles autorisés : eye-qwen2.5-vl-7b-q4km:latest (4683074071 octets), engineer-qwen2.5-coder-7b-q4km:latest (4683074515), mother-qwen3-8b-ablit-q4km:latest (5027780467), qwen3.5:0.8b (1322069277), huihui_ai/qwen3.5-abliterated:9b (6594474755), qwen3.5:9b (6550825550), qwen3:8b (5225388164). Tous resident=false et sizeVram=null. La collecte distante authentifiée GPU et inventaire RC4 est ainsi attestée sur les deux installations physiques. Ne prouve pas l'affichage graphique de chaque ligne, la transition de résidence en charge, le refus des identités tierces ou le reboot. Prochaines portes : test de résidence sous inférence locale, pare-feu fail-closed et reboot séquentiel ; intégration Obsidian distincte.
+
+### Résidence GPU locale en charge
+
+Journal opérateur Pop!_OS du 28 novembre 2026 : /api/ps confirme qwen3:8b, digest 500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41, size=size_vram=5631482264 octets, contexte 8192, Q4_K_M, runner llamacpp. ollama run qwen3:8b répond MOTHER ONLINE et ollama ps indique 100% GPU, résidence restante 29 minutes au moment de la mesure. L'inférence et la résidence locale sont attestées ; la remontée distante resident=true et sizeVram numérique doit encore être observée avec une nouvelle télémétrie Windows pendant la résidence. Pas de preuve de charge simultanée des deux GPU ni de reboot.
+
+### Qualification physique de la résidence distante RC4 — 28 novembre 2026
+
+Journal opérateur Windows : télémétrie du binaire installé dans Program Files, node-001 state=available, GPU RTX 3060 Ti à 17:51:49.979896259 UTC (18:51:49 CET). VRAM 6078/8192 MiB, charge 10 %, température 28 °C, puissance 22.37 W. Inventaire disponible à 17:51:50.008345907 UTC : sept modèles, qwen3:8b resident=true et sizeVram=5631482264 octets, les six autres resident=false et sizeVram=null. La valeur de résidence concorde exactement avec le /api/ps local et le placement 100 % GPU précédemment observés. Comparaison avec la mesure au repos 530/8192 MiB et tous les modèles non résidents : transition physique de résidence distante attestée. Ne constitue pas un benchmark de débit ni une preuve de charge simultanée des deux GPU. La recette fonctionnelle du transport de télémétrie et inventaire RC4 est validée ; affichage graphique exhaustif, pare-feu fail-closed, refus d'un tiers et reboot séquentiel restent à qualifier. Aucun changement de production SuperIA ou QuantCore.
