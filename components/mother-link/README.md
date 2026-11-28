@@ -28,7 +28,17 @@ Le binaire accepte uniquement -config suivi du chemin local. L'agent ne démarre
 
 ## Limites avant recette
 - Tests actuels : transport simulé, refus des routes et modèles, filtrage de l'inventaire, lease d'inférence. Ajouter handshake TLS réel, annulation et streaming de bout en bout, bornes de paramètres d'inférence et de réponses, journalisation et rotation des certificats.
-- Lancement en premier plan uniquement à L0. Service Windows natif, service systemd, gestion du démarrage indépendant d'Ollama, installateur et désinstallation restent L1.
+- Les hôtes de service Windows natif (option -service) et Linux systemd sont maintenant implémentés sur la branche L1, mais leur installation et la recette physique restent à faire. Le démarrage indépendant d'Ollama, installateur et désinstallation restent à qualifier.
 - Registre multi-nœuds et intégration au pool Mother restent L2/L3. Aucun changement de port dans le service actuel.
 - Un agent autorisé peut utiliser les modèles autorisés, pas les fichiers du poste. La sécurité repose aussi sur l'administration locale d'Ollama et du système. Ne pas partager les clés.
 - Le catalogue digest vérifie l'inventaire avant l'appel ; ne pas modifier simultanément le catalogue de modèles Ollama pendant les inférences.
+
+## L1 — Intégrations natives (candidat, non déployé)
+
+- Linux : platform_unix.go gère SIGTERM/SIGINT ; deploy/mother-link.service propose un compte système dédié, accès en lecture aux certificats/configuration, redémarrage sur échec. Le compte et les fichiers doivent être préparés par un futur installateur réversible ; ne pas activer l'unité en l'état.
+- Windows : platform_windows.go gère le SCM avec l'option -service et le nom MotherLink. L'état Running est annoncé après chargement du certificat et ouverture du listener ; arrêt/arrêt système annulent les requêtes. Le service reste distinct du programme graphique. Compilation croisée et compilation Windows prévues dans la CI ; tests réels SCM, droits et journal système à ajouter.
+- Desktop : desktop/MotherLink.Desktop.csproj, WinForms .NET 8, icône de notification, actualisation de l'état SCM et d'Ollama local, une instance par session. Quitter ferme seulement l'interface. L'interface ne lance pas de commande issue d'une requête réseau. Aucune appairage, télémétrie GPU ou preuve de disponibilité du coordinateur dans cette version ; les deux indicateurs ne sont pas un test de bout en bout.
+- Important : Ollama Windows démarre actuellement via Ollama.lnk à ouverture de session. Le service Mother Link peut tourner avant connexion mais ne dispose pas encore du moteur avant connexion. Une éventuelle installation Ollama en service doit conserver les modèles, permissions et GPU, et éviter les deux instances concurrentes. Ne pas désactiver le démarrage existant avant recette.
+- Le port 8766 reste fermé en production ; aucun certificat réel ni service installé. Le relais SSH reste transitoire.
+
+La compilation du compagnon graphique se fait sur Windows : dotnet build desktop/MotherLink.Desktop.csproj --configuration Release. Une distribution autonome avec installateur, démarrage de l'interface à ouverture de session et désinstallation propre est un prochain jalon. Ne pas télécharger ou installer de binaire non qualifié.
