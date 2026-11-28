@@ -58,10 +58,7 @@ function mergeCatalog(store: ConnectionStore): number {
       store.connections.push(def);
       changed++;
     } else {
-      if (def.enabled && !found.enabled) {
-        found.enabled = true;
-        changed++;
-      }
+      // Preserve the operator’s explicit enable/disable choice across catalog updates.
       if (def.role && (!found.role || found.role === "Agent IA")) {
         found.role = def.role;
         changed++;
