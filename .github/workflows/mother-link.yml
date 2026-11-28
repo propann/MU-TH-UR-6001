@@ -72,7 +72,7 @@ jobs:
       - run: (cd dist && sha256sum *.deb > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mother-link-linux-amd64-rc1
+          name: mother-link-linux-amd64-rc2
           path: components/mother-link/dist/
           if-no-files-found: error
           retention-days: 14
@@ -88,12 +88,12 @@ jobs:
           persist-credentials: false
       - run: ./deploy/build-windows.ps1
       - run: |
-          foreach ($script in @('install-windows.ps1','uninstall-windows.ps1')) {
+          foreach ($script in @('install-windows.ps1','uninstall-windows.ps1','enable-windows.ps1','upgrade-windows.ps1')) {
             & (Join-Path (Get-Location) "dist/windows-x64/$script")
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mother-link-windows-x64-rc1
+          name: mother-link-windows-x64-rc2
           path: components/mother-link/dist/
           if-no-files-found: error
           retention-days: 14
