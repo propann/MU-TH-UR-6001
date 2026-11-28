@@ -37,3 +37,9 @@
 
 ## Statut
 RC1 candidat. Builds et recette physique à confirmer. Ce document est une procédure, pas un résultat de test. Le vrai Setup.exe signé, l'assistant d'appairage graphique, la rotation des certificats, le Resource Manager et la supervision complète Ollama ne sont pas livrés. Ne pas fusionner automatiquement.
+
+## Résultats opérateur — 28 novembre 2026
+- Workflow RC1 46138731615 : cinq jobs réussis, distributions Windows/Linux, qualification Go et coordinateur.
+- 12:23 : capture physique Windows Control Center, NVIDIA RTX 4060 Ti détectée, VRAM 1225/16380 MiB, charge 0 %, température 50,48 °C, puissance 15,42 W. Service indisponible, Ollama inaccessible.
+- 12:25 : après relance manuelle masquée d'Ollama, inventaire réel 10 modèles, aucun résident, VRAM 1181/16380 MiB, charge 0 %, température 51,14 °C, puissance 15,57 W. Service indisponible, coordinateur non vérifié. Interface et inventaire local qualifiés physiquement ; aucune preuve de transport Mother Link ni de démarrage autonome.
+- Ollama existant : C:\\Users\\azoth\\AppData\\Local\\Programs\\Ollama\\ollama.exe ; modèles C:\\Users\\azoth\\.ollama\\models. Ne pas activer Engine sous LocalService avant migration/validation des permissions. Première recette réseau avec moteur existant.
