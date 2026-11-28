@@ -6,15 +6,16 @@ import { join } from "node:path";
 import { connectionCatalog, defaultConnections } from "../dist/connections/catalog.js";
 import { ensureConnectionStore, inspectConnection, validateConnection, writeSecretsTemplate } from "../dist/connections/store.js";
 
-test("connection catalog covers CLI, APIs, cloud identities, protocols, SSH, web and optional local endpoints", () => {
+test("connection catalog exposes current role presets and local Ollama without duplicate IDs", () => {
   const ids = connectionCatalog.map((item) => item.id);
   assert.equal(new Set(ids).size, ids.length);
   const kinds = new Set(connectionCatalog.map((item) => item.kind));
-  for (const kind of ["cli-session", "api-key-env", "openai-compatible", "cloud-identity", "mcp-stdio", "mcp-http", "acp-stdio", "a2a-http", "ssh-cli", "web-assisted", "local-endpoint"]) {
+  for (const kind of ["cli-session", "api-key-env", "openai-compatible", "local-endpoint"]) {
     assert.equal(kinds.has(kind), true, `missing ${kind}`);
   }
-  assert.equal(defaultConnections().every((item) => item.enabled === false), true);
-  for (const id of ["azure-openai", "aws-bedrock", "google-vertex-ai", "github-models", "huggingface-router", "together-api"]) assert.equal(ids.includes(id), true, id);
+  assert.equal(defaultConnections().length, ids.length);
+  assert.equal(connectionCatalog.find(item => item.id === "ollama-local").baseUrl, "http://127.0.0.1:11434");
+  for (const id of ["ollama-local", "gpt-4o-coder", "mistral-large-2", "audio-midi-ia"]) assert.equal(ids.includes(id), true, id);
 });
 
 test("connection store is private and never contains secret values", async () => {
@@ -32,7 +33,8 @@ test("connection store is private and never contains secret values", async () =>
     assert.equal((await stat(template)).mode & 0o777, 0o600);
     const env = await readFile(template, "utf8");
     assert.match(env, /OPENAI_API_KEY=/);
-    assert.match(env, /HF_TOKEN=/);
+    assert.match(env, /MISTRAL_API_KEY=/);
+    for (const key of new Set(connectionCatalog.flatMap(item => item.requiredEnv))) assert.ok(env.includes(`${key}=`));
     assert.doesNotMatch(env, /=.+/);
   } finally {
     process.env.SUPERIA_HOME = previous;
@@ -46,14 +48,14 @@ test("existing connection stores receive new defaults without losing user choice
   process.env.SUPERIA_HOME = root;
   try {
     const created = await ensureConnectionStore();
-    const custom = created.store.connections.find((item) => item.id === "codex-cli");
-    custom.enabled = true;
+    const custom = created.store.connections.find((item) => item.id === "ollama-local");
+    custom.enabled = false;
     await writeFile(created.path, JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), connections: [custom] }), "utf8");
     const migrated = await ensureConnectionStore();
     assert.equal(migrated.created, false);
     assert.ok(migrated.addedDefaults > 0);
-    assert.equal(migrated.store.connections.find((item) => item.id === "codex-cli").enabled, true);
-    assert.equal(migrated.store.connections.some((item) => item.id === "github-models"), true);
+    assert.equal(migrated.store.connections.find((item) => item.id === "ollama-local").enabled, false);
+    assert.equal(migrated.store.connections.some((item) => item.id === "gpt-4o-coder"), true);
   } finally {
     process.env.SUPERIA_HOME = previous;
     await rm(root, { recursive: true, force: true });
