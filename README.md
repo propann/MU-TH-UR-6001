@@ -9,11 +9,21 @@ Les flux RSS sont gérés par le plugin Obsidian rss-dashboard.
 
 [Documentation de référence Mother / SuperIA Bridge 1.15.0](docs/mother/README.md) : architecture, GPU, mémoire, outils, exploitation et recette.
 
+## Architecture de référence — 28 novembre 2026
+
+Obsidian est la finalité utilisateur. Mother/SuperIA orchestre les capacités ; Mother Link relie exclusivement les moteurs IA locaux. Aucun fournisseur d'inférence externe dans la cible. Sonic Lab, Quant Core et Az-N8N restent indépendants.
+
+- [Étude globale](docs/mother/ETUDE-GLOBALE-2026-11-28.md)
+- [Contrats des modules](docs/mother/CONTRATS-MODULES.md)
+- [État de qualification](docs/mother/ETAT-QUALIFICATION-2026-11-28.md)
+- [Plan de livraison](docs/mother/PLAN-LIVRAISON-2026-11-28.md)
+
 ## Organisation
 
 | Chemin | Rôle |
 |---|---|
 | `components/super-ia/` | Serveur local, mémoire, index, voix et source du plugin Obsidian |
+| `components/mother-link/` | Transport IA local mTLS et supervision ; qualifié en laboratoire, migration de production ouverte |
 | `components/freqtrade/` | Quant Core, API privée et configuration de déploiement du moteur |
 | `components/Az-N8N/` | Automatisation facultative ; aucun nouveau service lancé par cette livraison |
 | `obsidian/` | Documentation et réglages de départ sans secrets |
@@ -64,4 +74,4 @@ les montages Drive et ne redémarre pas le moteur. Lire
 
 Voir [les vérifications et limites](docs/LIVRAISON-2026-11-21.md).
 Les tests simulés ne constituent pas une preuve d’écoute ou de rendu Windows.
-Les huit échecs préexistants du socle CLI sont conservés et documentés.
+Les huit échecs du 21 novembre sont historiques. Le 28 novembre, la comparaison locale constate douze échecs identiques sur develop et Mother Link ; les corrections restent à requalifier. Voir l'état de qualification ci-dessus.
