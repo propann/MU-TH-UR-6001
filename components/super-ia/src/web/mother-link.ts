@@ -21,7 +21,7 @@ export function configuredLinkTargets(raw:string|undefined):LinkTarget[]{
   return {id:r.id,url:u.origin,ca:r.ca,cert:r.cert,key:r.key,model:r.model,digest:r.digest};
  });
 }
-export function linkFetch(t:LinkTarget,path:"/v1/node"|"/api/show"|"/api/chat"|"/api/ps",init:RequestInit={}):Promise<Response>{
+export function linkFetch(t:LinkTarget,path:"/v1/node"|"/api/show"|"/api/chat"|"/api/ps"|"/v1/gpu",init:RequestInit={}):Promise<Response>{
  const agent=new Agent({ca:readFileSync(t.ca),cert:readFileSync(t.cert),key:readFileSync(t.key),minVersion:"TLSv1.3",rejectUnauthorized:true,keepAlive:false});
  return new Promise((resolve,reject)=>{
   const signal=init.signal??AbortSignal.timeout(8000);
@@ -49,4 +49,33 @@ export async function verifyLink(t:LinkTarget,signal:AbortSignal){
  if(!r.ok)throw Error("Capacité Mother Link indisponible.");
  const x=await r.json();
  if(x.remote_model||x.remote_host||!Array.isArray(x.capabilities)||!x.capabilities.includes("completion"))throw Error("Capacité locale non confirmée.");
+}
+
+/** Read-only telemetry, distinct from inference admission. Missing data stays unknown. */
+export function projectLinkRuntime(payload:any, models:readonly {name:string;digest:string}[]){
+ if(!Array.isArray(payload?.models)||payload.models.length>32)throw Error("Résidence Mother Link invalide.");
+ return payload.models.filter((m:any)=>models.some(n=>n.name===m?.name&&n.digest===m.digest))
+  .map((m:any)=>({name:m.name,vram:typeof m.size_vram==="number"&&Number.isFinite(m.size_vram)&&m.size_vram>=0?m.size_vram:null,context:typeof m.context_length==="number"&&Number.isFinite(m.context_length)&&m.context_length>0?m.context_length:null}));
+}
+export function projectLinkGpu(payload:any,id:string){
+ if(payload?.nodeId!==id||payload.state!=="available"||!Array.isArray(payload.gpus)||payload.gpus.length>8)return null;
+ const number=(v:any,max:number)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=max?v:null;
+ return payload.gpus.flatMap((g:any)=>{
+  if(typeof g?.name!=="string"||!g.name||g.name.length>160)return [];
+  const used=number(g.usedMiB,1e9),total=number(g.totalMiB,1e9);
+  if(used===null||total===null||total===0||used>total)return [];
+  return [{name:g.name,usedMiB:used,totalMiB:total,utilization:number(g.utilization,100),temperature:number(g.temperature,150),powerW:number(g.powerW,1e6)}];
+ });
+}
+export async function inspectLinkTelemetry(t:LinkTarget, targets:readonly LinkTarget[]){
+ const query=async(path:"/api/ps"|"/v1/gpu")=>{
+  const r=await linkFetch(t,path,{signal:AbortSignal.timeout(3500)});
+  if(!r.ok)throw Error("Télémétrie indisponible.");
+  return r.json();
+ };
+ const [loaded,gpus]=await Promise.all([
+  query("/api/ps").then(d=>projectLinkRuntime(d,targets.filter(n=>n.id===t.id))).catch(()=>null),
+  query("/v1/gpu").then(d=>projectLinkGpu(d,t.id)).catch(()=>null)
+ ]);
+ return {loaded:loaded??[],residencyKnown:loaded!==null,gpus};
 }
