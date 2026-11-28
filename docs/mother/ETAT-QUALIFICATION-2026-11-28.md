@@ -8,7 +8,7 @@ Instantané des résultats disponibles, pas un état temps réel.
 | Coordinateur labo | 127.0.0.1:3220 ; deux flux Qwen3 8B terminés sur node-002 et pop-os, 288+326 tokens ; aucun fallback de compatibilité | Mesure simultanée de charge GPU et du gain de durée ; pas de partage des poids |
 | Résilience | Windows arrêté, Linux répond ; Windows revient sans redémarrage coordinateur | Interruption en cours d'inférence non reprise |
 | QuantCore | Correctif 81961ed ; test conversationnel sans appel et refus direct des deux anciens outils quand désactivé | Recette intégrée après migration |
-| Suite SuperIA | develop 244/256 ; Mother Link 246/258 ; mêmes douze noms d'échecs ; 2/2 tests dédiés | Corrections de tests non requalifiées ; catalogue à revoir pour politique locale |
+| Suite SuperIA | Mother Link 282a19c : 260/260 ; local-only 24c4a37 : 260/260 ; compilation réussie dans les deux clones | Audit des anciens chemins CLI, recette navigateur et Obsidian, intégration |
 | Sonic Lab | Gel V4 247484b rapporté, 500 recettes, 98 tests ; branche indépendante | Recette physique et audio complète, intégration bridge |
 | Quant | Recherche et moteur distincts ; données historiques et backtest Hyperliquid rapportés ; dry-run conservé | Qualification des corrections CI et lecture intégrée |
 | Obsidian | Bridge natif existant, historique/mémoire/voix ; production ancienne préservée | Recette du nouveau transport dans les clients réels |
@@ -21,3 +21,9 @@ Sources : [recette RC4](../../components/mother-link/deploy/RECETTE-RC4.md), [r�
 ## Qualification SuperIA — 28 novembre 2026
 
 Journal opérateur Pop!_OS, clone mother-release, commit `282a19ca289576a17e6c774b1d7a59aed60aea27` : npm run build réussi ; npm test **260/260 réussis, 0 échec, 0 ignoré, 0 annulé**, durée 6272,591155 ms. Aucun nom de test en échec. Les douze échecs hérités ont été résolus avec adaptation des tests au refus d'inférence distante, contrôles indépendants des protections, préservation des choix de désactivation et transport HTTP de test corrigé. Les deux tests supplémentaires couvrent l'autorisation QuantCore et les leases. Cette preuve concerne SuperIA, pas la CI Go/Windows RC4 ni la recette Obsidian physique. Production inchangée. Le retrait des fournisseurs externes de la surface active reste un chantier SuperIA distinct.
+
+## Qualification local-only — 28 novembre 2026
+
+Journal opérateur Pop!_OS, clone indépendant `~/MU-TH-UR-6001-local-only`, commit candidat `24c4a37d13e4aa64947a898008297c1303e68ee8` : npm ci, compilation TypeScript et npm test réussis. 260 tests, 260 réussis, zéro échec, zéro ignoré, zéro annulé ; durée 5740,946691 ms. Audit npm : zéro vulnérabilité rapportée. La référence Mother Link `282a19c` reste disponible indépendamment (260/260 en 6272,591155 ms). Le nombre de tests est identique, certaines assertions ont évolué avec la politique locale ; cela ne prouve pas une couverture exhaustive.
+
+La migration désactive les anciens descripteurs d'inférence, préserve leurs enregistrements et les clés chiffrées, refuse leur réactivation et masque ces descripteurs du catalogue actif. Routes de clés retirées (410), ancienne mission simulée refusée (501), chat Web et Control Matrix nettoyés. L'audit CLI et des sorties réseau reste ouvert. Aucun service de production, moteur audio, QuantCore ou plugin Obsidian modifié dans ce lot.
