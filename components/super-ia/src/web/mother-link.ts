@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { request as httpsRequest, Agent } from "node:https";
 import { Readable } from "node:stream";
+import { execFile } from "node:child_process";
 
 export type LinkTarget={id:string;url:string;ca:string;cert:string;key:string;model:string;digest:string};
 export function configuredLinkTargets(raw:string|undefined):LinkTarget[]{
@@ -52,10 +53,10 @@ export async function verifyLink(t:LinkTarget,signal:AbortSignal){
 }
 
 /** Read-only telemetry, distinct from inference admission. Missing data stays unknown. */
-export function projectLinkRuntime(payload:any, models:readonly {name:string;digest:string}[]){
+export function projectLinkRuntime(payload:any, models:readonly {name:string;digest:string}[]): {name:string;vram:number|null;context:number|null}[]{
  if(!Array.isArray(payload?.models)||payload.models.length>32)throw Error("Résidence Mother Link invalide.");
- return payload.models.filter((m:any)=>models.some(n=>n.name===m?.name&&n.digest===m.digest))
-  .map((m:any)=>({name:m.name,vram:typeof m.size_vram==="number"&&Number.isFinite(m.size_vram)&&m.size_vram>=0?m.size_vram:null,context:typeof m.context_length==="number"&&Number.isFinite(m.context_length)&&m.context_length>0?m.context_length:null}));
+ return payload.models.filter((m:any)=>models.some(n=>n.name===(m?.name||m?.model)&&n.digest===m.digest&&!m.remote_host&&!m.remote_model))
+  .map((m:any)=>({name:m.name||m.model,vram:typeof m.size_vram==="number"&&Number.isFinite(m.size_vram)&&m.size_vram>=0?m.size_vram:null,context:typeof m.context_length==="number"&&Number.isFinite(m.context_length)&&m.context_length>0?m.context_length:null}));
 }
 export function projectLinkGpu(payload:any,id:string){
  if(payload?.nodeId!==id||payload.state!=="available"||!Array.isArray(payload.gpus)||payload.gpus.length>8)return null;
@@ -78,4 +79,17 @@ export async function inspectLinkTelemetry(t:LinkTarget, targets:readonly LinkTa
   query("/v1/gpu").then(d=>projectLinkGpu(d,t.id)).catch(()=>null)
  ]);
  return {loaded:loaded??[],residencyKnown:loaded!==null,gpus};
+}
+
+/** Fixed local NVIDIA driver command; no shell, user arguments or PATH lookup. */
+export async function inspectLocalGpu(){
+ if(process.platform!=="linux")return null;
+ return new Promise<ReturnType<typeof projectLinkGpu>>(resolve=>{
+  execFile("/usr/bin/nvidia-smi",["--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw","--format=csv,noheader,nounits"],{timeout:2000,maxBuffer:65536,encoding:"utf8"},(error,stdout)=>{
+   if(error){resolve(null);return;}
+   const number=(s:string)=>s.trim()!==""?Number(s.trim()):null;
+   const gpus=stdout.trim().split("\n").map(line=>line.split(",")).filter(c=>c.length===6).map(c=>({name:c[0].trim(),usedMiB:number(c[1]),totalMiB:number(c[2]),utilization:number(c[3]),temperature:number(c[4]),powerW:number(c[5])}));
+   resolve(projectLinkGpu({nodeId:"local",state:"available",gpus},"local"));
+  });
+ });
 }
