@@ -1,0 +1,39 @@
+# Mother Link 0.1 RC1 — recette opérateur et retour arrière
+
+## Préconditions
+- Aucun déploiement sur les installations actives avant CI verte du commit exact, vérification des empreintes des artefacts, lecture de la documentation et sauvegarde des configurations existantes.
+- Le serveur Pop!_OS coordonne Mother ; Windows conserve ses modèles existants. Ne pas supprimer de modèles, ni modifier Sonic Lab, ni arrêter le tunnel historique.
+- L'agent écoute sur une IP LAN explicite et un port proposé 8766 ; Ollama reste sur 127.0.0.1:11434. Firewall Windows limité à l'IP du coordinateur, règle dédiée et supprimable. Pas de redirection routeur vers Internet.
+- Les certificats auto-signés individuels sont vérifiés par empreinte par un canal indépendant. Les clés privées ne quittent jamais leur machine.
+- Windows : LocalService doit lire les fichiers de configuration et certificats, sans pouvoir modifier les binaires. Ne pas activer Engine si l'exécutable Ollama est modifiable par un utilisateur non privilégié ou si le magasin des modèles n'est pas accessible avec les droits nécessaires. Première recette avec Ollama existant ; supervision moteur après validation des permissions, processus enfants et absence de doublon.
+
+## Phase A — validation isolée
+1. Télécharger les deux artefacts du même workflow réussi ; vérifier les SHA256. Linux : inspecter le deb avec dpkg-deb --info et --contents. Windows : lancer les scripts sans -Apply pour obtenir le plan.
+2. Préparer les identités locales dans des répertoires privés ; échanger les certificats publics seulement et vérifier leurs empreintes.
+3. Préparer les node.json et le registre de test. Vérifier les noms de modèles et digests contre /api/tags. Pour Windows, omettre Engine lors du premier test.
+4. Installer uniquement après validation explicite de l'opérateur. Le service reste désactivé tant que la configuration et ses droits ne sont pas vérifiés. Activer le service et ouvrir la règle firewall dédiée seulement après cette vérification.
+5. Scanner le registre depuis Linux. Résultat attendu : node-002 online avec modèles autorisés, puis degraded si Ollama est arrêté, offline si agent inaccessible. Vérifier un certificat non approuvé rejeté.
+6. Tester une génération courte et une réponse en streaming. Vérifier annulation et refus des opérations non autorisées. Le test doit utiliser le nouveau transport, non le tunnel.
+
+## Phase B — coordinateur
+- Utiliser un worktree de test indépendant sur le commit RC exact. Ne pas écraser le checkout Sonic ni le service actif.
+- Préparer SUPERIA_MOTHER_LINK_TARGETS avec les chemins absolus des certificats privés locaux, ID, URL HTTPS, modèle et digest. Conserver la cible locale 11434 ; lorsque Mother Link est configuré, le port 11435 n'est pas utilisé pour les conversations.
+- Démarrer une instance de recette sur un port séparé, avec état/mémoire de test et sans outils de mutation. Tester /api/ai/nodes, /api/chat/models et /api/chat. Vérifier que le champ node correspond au nœud distant attendu ; tester le modèle partagé et l'indisponibilité distante avant inférence.
+- Vérifier les deux GPU en parallèle sans compter deux transports vers le même GPU. Vérifier Sonic via le contrat musical, sans modifier la livraison gelée.
+- Recette Obsidian : endpoint de test, ouverture/fermeture du client, redémarrage du client, accès depuis le portable ; ne pas changer les réglages du coffre en production avant validation.
+
+## Phase C — autonomie
+- Windows : tester service SCM, redémarrage, fermeture de Desktop, déconnexion utilisateur, coupure Wi-Fi/reprise, arrêt/reprise Ollama. Vérifier les journaux et l'absence de fenêtres terminal.
+- Le démarrage Windows d'Ollama avant connexion n'est PAS acquis : la supervision actuelle est expérimentale. Qualifier sous le compte de service et traiter l'arbre de processus, les droits et la récupération d'un enfant bloqué avant de désactiver le raccourci natif existant.
+- L'interface démarre à ouverture de session ; Obsidian retrouve le coordinateur via son endpoint LAN. Pas de modification du plugin ni de lancement forcé d'Obsidian dans RC1.
+- Critères de passage : 2 nœuds, TLS réel, modèle vérifié, streaming, annulation, bascule avant inférence, redémarrage, retour arrière, aucun terminal requis. Noter les résultats réels, pas seulement la CI.
+
+## Retour arrière
+- Rétablir la configuration précédente du coordinateur (retirer SUPERIA_MOTHER_LINK_TARGETS, conserver catalogue historique), redémarrer uniquement le service Mother concerné après accord opérateur.
+- Désactiver le nouveau service agent ; retirer exclusivement la règle firewall Mother Link créée pour la recette.
+- Windows : uninstall-windows.ps1 sans -Apply pour le plan, puis validation explicite pour le retrait du service/raccourci identifié. Les fichiers sont conservés pour revue. Ne pas toucher Ollama.lnk ni Mother-GPU-Node.
+- Linux : retirer le paquet si souhaité après arrêt du service ; conserver les certificats et configurations privées. Ne pas supprimer le compte s'il existe des dépendances.
+- Vérifier le retour au transport historique avant de considérer le rollback réussi.
+
+## Statut
+RC1 candidat. Builds et recette physique à confirmer. Ce document est une procédure, pas un résultat de test. Le vrai Setup.exe signé, l'assistant d'appairage graphique, la rotation des certificats, le Resource Manager et la supervision complète Ollama ne sont pas livrés. Ne pas fusionner automatiquement.
