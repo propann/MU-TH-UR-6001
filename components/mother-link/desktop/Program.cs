@@ -26,11 +26,20 @@ sealed class LinkTray : ApplicationContext
     readonly HttpClient http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
     { Timeout = TimeSpan.FromSeconds(2) };
     bool refreshing, disposed;
+    ControlCenter? center;
+    void OpenCenter()
+    {
+        if (center == null || center.IsDisposed) center = new ControlCenter(() => status.Text.Replace("Service : ", ""));
+        center.Show();
+        if (center.WindowState == FormWindowState.Minimized) center.WindowState = FormWindowState.Normal;
+        center.Activate();
+    }
 
     public LinkTray()
     {
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("MOTHER LINK") { Enabled = false });
+        menu.Items.Add("Ouvrir Control Center", null, (_, _) => OpenCenter());
         menu.Items.Add(status);
         menu.Items.Add(engine);
         menu.Items.Add(new ToolStripSeparator());
@@ -45,7 +54,7 @@ sealed class LinkTray : ApplicationContext
         icon.Icon = SystemIcons.Application;
         icon.Text = "Mother Link";
         icon.Visible = true;
-        icon.DoubleClick += async (_, _) => { await Refresh(); if (!disposed) icon.ShowBalloonTip(2000, "Mother Link", status.Text + "\n" + engine.Text, ToolTipIcon.Info); };
+        icon.DoubleClick += (_, _) => OpenCenter();
         timer.Tick += async (_, _) => await Refresh();
         timer.Start();
         _ = Refresh();
@@ -100,6 +109,7 @@ sealed class LinkTray : ApplicationContext
     protected override void ExitThreadCore()
     {
         disposed = true;
+        center?.Close();
         timer.Stop(); timer.Dispose(); http.Dispose();
         icon.Visible = false; icon.ContextMenuStrip?.Dispose(); icon.Dispose();
         base.ExitThreadCore();
