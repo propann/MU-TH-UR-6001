@@ -99,6 +99,11 @@ func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
   state:="online";if e!=nil{state="degraded";rows=nil}else if len(a.slot)>0{state="busy"}
   w.Header().Set("Content-Type","application/json")
   _=json.NewEncoder(w).Encode(map[string]any{"protocol":1,"nodeId":a.nodeID,"os":runtime.GOOS,"arch":runtime.GOARCH,"logicalCPU":runtime.NumCPU(),"state":state,"models":rows,"capacity":1,"active":len(a.slot)})
+ case "/v1/gpu":
+  if r.Method!="GET"{fail(w,405,"méthode refusée");return}
+  w.Header().Set("Content-Type","application/json")
+  rows:=readGPU(ctx);state:="available";if len(rows)==0{state="unavailable"}
+  _=json.NewEncoder(w).Encode(map[string]any{"nodeId":a.nodeID,"state":state,"gpus":rows,"observedAt":time.Now().UTC()})
  case "/healthz","/api/tags","/api/ps":
   if r.Method!="GET"{fail(w,405,"méthode refusée");return}
   path:=r.URL.Path;if path=="/healthz"{path="/api/tags"}
