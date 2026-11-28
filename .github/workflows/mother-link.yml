@@ -72,7 +72,7 @@ jobs:
       - run: (cd dist && sha256sum *.deb > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mother-link-linux-amd64-rc3
+          name: mother-link-linux-amd64-rc4
           path: components/mother-link/dist/
           if-no-files-found: error
           retention-days: 14
@@ -93,7 +93,7 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mother-link-windows-x64-rc3
+          name: mother-link-windows-x64-rc4
           path: components/mother-link/dist/
           if-no-files-found: error
           retention-days: 14
