@@ -1,0 +1,29 @@
+name: Mother Link
+on:
+  push:
+    paths:
+      - 'components/mother-link/**'
+      - '.github/workflows/mother-link.yml'
+  pull_request:
+    paths:
+      - 'components/mother-link/**'
+      - '.github/workflows/mother-link.yml'
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: go version
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-linux .
+      - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-windows.exe .
+      - run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /tmp/mother-link-arm64 .
