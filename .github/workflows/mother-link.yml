@@ -57,3 +57,30 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test tests/mother-link.test.mjs
+  package-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash -n deploy/build-deb.sh && bash deploy/build-deb.sh
+      - run: dpkg-deb --info dist/*.deb && dpkg-deb --contents dist/*.deb
+  package-windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: ./deploy/build-windows.ps1
+      - run: |
+          foreach ($script in @('install-windows.ps1','uninstall-windows.ps1')) {
+            & (Join-Path (Get-Location) "dist/windows-x64/$script")
+          }
