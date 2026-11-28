@@ -43,3 +43,7 @@ Journal opérateur Pop!_OS, clone `MU-TH-UR-6001-mother-release`, SHA `60532b2e4
 ## Fabrication Debian RC4 — 28 novembre 2026, 15 h 31
 
 Journal opérateur Pop!_OS, code 60532b2 : `bash -n deploy/build-deb.sh`, fabrication, inspection dpkg-deb et génération SHA256SUMS réussies. Paquet amd64 0.1.0~rc4 de 6068378 octets ; SHA256 historique `12fc36fd9457903b02628e664e0796b7228c9a7cee62f1e94b3a0e866fe91348`. Défaut de durcissement observé : binaire 0775, unité et README 0664. Correctif 337f048 : umask 022 et modes explicites 0755 pour exécutables et répertoires, 0644 pour contrôle, unité et documentation. Reconstruction et vérification des modes et du nouveau SHA256 nécessaires ; l'ancien digest ne qualifie pas le paquet corrigé. Aucune installation ni modification de service. Desktop Windows et recette physique restent ouverts.
+
+### Vérification du paquet corrigé
+
+Journal opérateur Pop!_OS 28 novembre 2026, 15 h 32, SHA `eb5772a` : reconstruction Debian RC4 réussie ; dpkg-deb confirme répertoires et binaire 0755, unité systemd et documentation 0644, propriétaires root/root. SHA256SUMS régénéré puis `sha256sum -c SHA256SUMS` réussi. Le nouveau digest exact n'est pas affiché dans le journal ; ne pas réutiliser l'ancien. Fabrication Linux AMD64 qualifiée, installation et recette physique non effectuées. Prochaine porte : compilation Go Windows native, desktop .NET et paquet Windows.
