@@ -29,7 +29,7 @@ sealed class LinkTray : ApplicationContext
     ControlCenter? center;
     void OpenCenter()
     {
-        if (center == null || center.IsDisposed) center = new ControlCenter(() => status.Text.Replace("Service : ", ""));
+        if (center == null || center.IsDisposed) center = new ControlCenter(() => (status.Text ?? "inconnu").Replace("Service : ", ""));
         center.Show();
         if (center.WindowState == FormWindowState.Minimized) center.WindowState = FormWindowState.Normal;
         center.Activate();
