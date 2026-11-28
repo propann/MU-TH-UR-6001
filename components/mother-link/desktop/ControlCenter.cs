@@ -63,7 +63,7 @@ sealed class ControlCenter : Form
         r.EnsureSuccessStatusCode();
         return JsonDocument.Parse(await r.Content.ReadAsStringAsync(token));
     }
-    static string Name(JsonElement x) => x.TryGetProperty("name", out var n) ? n.GetString() ?? "?" : "?";
+    static string ModelName(JsonElement x) => x.TryGetProperty("name", out var n) ? n.GetString() ?? "?" : "?";
     static long Number(JsonElement x, string key) => x.TryGetProperty(key, out var n) && n.TryGetInt64(out long value) ? value : 0;
     static string SizeText(long n) => $"{n / 1073741824.0:F2} GiB";
     async Task RefreshData()
@@ -85,13 +85,13 @@ sealed class ControlCenter : Form
                 try
                 {
                     using var ps = await Get("/api/ps", token);
-                    foreach (var m in ps.RootElement.GetProperty("models").EnumerateArray()) resident[Name(m)] = Number(m, "size_vram");
+                    foreach (var m in ps.RootElement.GetProperty("models").EnumerateArray()) resident[ModelName(m)] = Number(m, "size_vram");
                     psKnown = true;
                 }
                 catch when (!token.IsCancellationRequested) { }
                 foreach (var m in tags.RootElement.GetProperty("models").EnumerateArray().Take(256))
                 {
-                    string name = Name(m);
+                    string name = ModelName(m);
                     bool loaded = resident.TryGetValue(name, out long vram);
                     rows.Add(new ListViewItem(new[] { "local", name, SizeText(Number(m, "size")), psKnown ? (loaded ? "OUI" : "NON") : "?", loaded ? SizeText(vram) : "—" }));
                 }
