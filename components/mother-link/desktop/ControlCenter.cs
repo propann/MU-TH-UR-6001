@@ -74,6 +74,7 @@ sealed class ControlCenter : Form
         try
         {
             var gpuTask = ReadGpu(token);
+            var remoteTask = ReadRemote(token);
             string engine = "INDISPONIBLE";
             var rows = new List<ListViewItem>();
             try
@@ -98,16 +99,23 @@ sealed class ControlCenter : Form
             }
             catch when (!token.IsCancellationRequested) { }
             var gpuText = await gpuTask;
+            var remoteText = await remoteTask;
             if (token.IsCancellationRequested || IsDisposed) return;
             state.Text = "SERVICE : " + serviceState().ToUpperInvariant() + "   |   OLLAMA : " + engine;
-            gpu.Text = gpuText;
+            gpu.Text = "LOCAL / " + gpuText + "\nDISTANT / " + remoteText;
             models.BeginUpdate();
             try { models.Items.Clear(); models.Items.AddRange(rows.ToArray()); }
             finally { models.EndUpdate(); }
-            stamp.Text = $"SONDE LOCALE : {DateTime.Now:HH:mm:ss}   |   COORDINATEUR : NON VÉRIFIÉ";
+            stamp.Text = $"SONDE LOCALE : {DateTime.Now:HH:mm:ss}   |   ACTUALISATION RÉSEAU : 5 S";
         }
         catch (OperationCanceledException) { }
         finally { busy = false; }
+    }
+
+    static async Task<string> ReadRemote(CancellationToken token)
+    {
+        try { using var peer = RemoteTelemetry.Load(); return peer == null ? "non appairé" : await peer.Read(token); }
+        catch when (!token.IsCancellationRequested) { return "hors ligne / appairage invalide"; }
     }
 
     static async Task<string> ReadGpu(CancellationToken token)
