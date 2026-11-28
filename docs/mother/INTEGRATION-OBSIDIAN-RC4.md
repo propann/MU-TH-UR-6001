@@ -47,3 +47,7 @@ Production historique ca73a489a2c757194636f699171e1468830ab399 ; candidat effect
 ## Inférences réelles en production — 19:51–19:52 CET
 
 Journaux opérateur PID 533309 : 19:51:46 qwen3:8b node-002, automatic=false, 43.5 tok/s, loadMs=5900.0253, contextMs=5004, firstTextMs=13010, totalMs=16433, ragWarning=Budget documentaire dépassé, toolsAvailable=31, toolTurns=0. Linux engineer-qwen2.5-coder-7b-q4km:latest pop-os, automatic=false, toolsAvailable=0, toolTurns=0 : 19:52:03 loadMs=13369.200683 totalMs=14634 71.38 tok/s ; 19:52:23 loadMs=1.260637 totalMs=778 76.38 tok/s ; 19:52:36 loadMs=1.015668 totalMs=812 76.18 tok/s. Inférences manuelles sur les deux nœuds confirmées en production. Résidence Linux à chaud confirmée par les temps de chargement. Modèles et requêtes différents : pas de benchmark comparatif GPU. Dépassement RAG 5 s à investiguer ; routage automatique en production, mémoire, Sonic, arrêt propre et démarrage à froid non attestés par ces lignes.
+
+## Résidence simultanée en production
+
+GET 3210/api/ai/nodes : Pop!_OS engineer-qwen2.5-coder-7b-q4km:latest résident, 4930729409 octets VRAM Ollama, contexte 8192, RTX 3060 Ti 5462/8192 MiB, 8 %, 28 °C, 22.48 W ; node-002 qwen3:8b résident, 6312228290 octets VRAM Ollama, contexte 8192, RTX 4060 Ti 7412/16380 MiB, 3 %, 50.37 °C, 15.84 W. Résidence simultanée confirmée sur deux GPU distincts, pas de preuve de génération simultanée ni de routage automatique dans cette mesure. Aucun changement de production supplémentaire.
