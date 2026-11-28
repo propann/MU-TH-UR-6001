@@ -55,3 +55,7 @@ Journal opérateur Windows amd64 : Go 1.27.4 et SDK .NET 8.0.428 installés ; SD
 ### Windows : qualification du paquet corrigé
 
 Journal opérateur Windows, SHA `4cdf059` : build Release avec `-warnaserror` réussi sans avertissement en 13.1 s. Première republication bloquée par MSB4018 / GenerateDepsFile, IOException fichier deps.json verrouillé ; cause exacte du verrou non établie. Arrêt des serveurs de compilation .NET, nettoyage desktop/bin, desktop/obj et du dossier dist/windows-x64 incomplet ; ancien paquet windows-x64-pre-fix conservé. Nouvelle exécution de build-windows.ps1 réussie en 9.1 s, publication autonome win-x64 sans avertissement. Vérification du manifeste SHA256 et recette installée restent à faire. Aucun service RC3/RC2 remplacé. Les preuves locales Linux et Windows ne constituent pas une réussite de la CI GitHub.
+
+### Porte de mise à niveau Windows
+
+Journal opérateur du 28 novembre 2026 : paquet construit à `4cdf059`, manifeste non vide et 470 empreintes SHA256 vérifiées sans erreur ; plan upgrade-windows.ps1 sans -Apply affiché ; Get-Service MotherLink retourne Running. Intégrité locale et plan validés, sans attestation de signature externe. Mise à niveau non encore exécutée. Fermer uniquement le tray, vérifier l'absence d'inférence en cours, appliquer depuis une console administrateur avec sauvegarde des binaires, vérifier service et télémétrie avant de poursuivre sur Linux. Configurations, identités, Ollama et tunnel SSH préservés.
