@@ -205,7 +205,7 @@ test("remote listening is refused unless explicitly enabled",async()=>{
   await assert.rejects(()=>startWebServer({host:'0.0.0.0',port:0}),/refuse toute écoute hors boucle locale/);
 });
 
-test("Mistral never receives requested Obsidian vault context", async () => {
+test("Mistral is refused before any upstream request or Obsidian disclosure", async () => {
   const env = await fixture();
   const inbox = join(env.vault, "Inbox");
   await saveEncryptedApiKey("mistral", "test-key-never-sent", { root: env.home });
@@ -217,17 +217,13 @@ test("Mistral never receives requested Obsidian vault context", async () => {
     readiness: async (root) => readiness(root),
   });
   const originalFetch = globalThis.fetch;
-  let upstreamBody;
+  let upstreamCalls = 0;
   try {
-    globalThis.fetch = async (input, init) => {
-      assert.equal(String(input), "https://api.mistral.ai/v1/chat/completions");
-      upstreamBody = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({
-        choices: [{ message: { content: "Réponse distante." } }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }), { status: 200, headers: { "content-type": "application/json" } });
+    globalThis.fetch = async () => {
+      upstreamCalls++;
+      throw new Error("Unexpected upstream request");
     };
-    const response = await fetch(`http://${server.host}:${server.port}/api/chat`, {
+    const response = await originalFetch(`http://${server.host}:${server.port}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -237,10 +233,9 @@ test("Mistral never receives requested Obsidian vault context", async () => {
         messages: [{ role: "user", content: "Ollama Obsidian" }],
       }),
     });
-    assert.equal(response.status, 200);
-    assert.ok(upstreamBody);
-    assert.doesNotMatch(JSON.stringify(upstreamBody.messages), /Référence locale|Obsidian travaillent ensemble/);
-    assert.equal(upstreamBody.messages.some((message) => message.role === "system"), false);
+    assert.equal(response.status, 403);
+    assert.equal(upstreamCalls, 0);
+    assert.match(await response.text(), /fournisseur distant interdit/);
   } finally {
     globalThis.fetch = originalFetch;
     await server.close();
