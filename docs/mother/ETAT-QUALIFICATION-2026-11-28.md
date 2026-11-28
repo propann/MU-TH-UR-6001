@@ -1,0 +1,19 @@
+# État de qualification — 28 novembre 2026
+
+Instantané des résultats disponibles, pas un état temps réel.
+
+| Périmètre | Preuve | Reste ouvert |
+|---|---|---|
+| Mother Link Linux/Windows | RC2 Linux et RC3 Windows installées ; cockpit double GPU observé ; mTLS et catalogue 7+9 entrées autorisées | RC4 inventaire, démarrage physique, filtrage négatif tiers et dépendance pare-feu fail-closed |
+| Coordinateur labo | 127.0.0.1:3220 ; deux flux Qwen3 8B terminés sur node-002 et pop-os, 288+326 tokens ; aucun fallback de compatibilité | Mesure simultanée de charge GPU et du gain de durée ; pas de partage des poids |
+| Résilience | Windows arrêté, Linux répond ; Windows revient sans redémarrage coordinateur | Interruption en cours d'inférence non reprise |
+| QuantCore | Correctif 81961ed ; test conversationnel sans appel et refus direct des deux anciens outils quand désactivé | Recette intégrée après migration |
+| Suite SuperIA | develop 244/256 ; Mother Link 246/258 ; mêmes douze noms d'échecs ; 2/2 tests dédiés | Corrections de tests non requalifiées ; catalogue à revoir pour politique locale |
+| Sonic Lab | Gel V4 247484b rapporté, 500 recettes, 98 tests ; branche indépendante | Recette physique et audio complète, intégration bridge |
+| Quant | Recherche et moteur distincts ; données historiques et backtest Hyperliquid rapportés ; dry-run conservé | Qualification des corrections CI et lecture intégrée |
+| Obsidian | Bridge natif existant, historique/mémoire/voix ; production ancienne préservée | Recette du nouveau transport dans les clients réels |
+| Az-N8N | Stack documentée | Aucun déploiement actif attesté dans cet audit |
+
+Matériel observé : RTX 3060 Ti 8 Gio Linux et RTX 4060 Ti 16 Gio Windows, environ 24 Gio répartis ; pas un espace mémoire unique. Un seul Qwen3:8b commun aux deux catalogues observés. Débits rapportés sur tests distincts : 59,79 tok/s Linux, 49,44 tok/s Windows, non comparables comme benchmark contrôlé.
+
+Sources : [recette RC4](../../components/mother-link/deploy/RECETTE-RC4.md), [référence Mother](README.md), [étude globale](ETUDE-GLOBALE-2026-11-28.md), [politique locale](../../components/super-ia/docs/LOCAL-INFERENCE.md). Sonic : SONIC_LAB_ROADMAP_V2.md sur feat/sonic-lab-finition. Les résultats historiques sont conservés sans les présenter comme des validations actuelles.
