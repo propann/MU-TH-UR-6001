@@ -19,7 +19,8 @@ test("machine registry supports Linux SSH, Windows SSH and manual WinRM without 
     await saveMachine(machine({ id: "windows", label: "Windows", platform: "windows", host: "192.0.2.20", shell: "powershell", sessionName: "superia-windows" }));
     await saveMachine(machine({ id: "winrm", label: "WinRM", platform: "windows", transport: "winrm", port: 5985, shell: "powershell", sessionName: "superia-winrm" }));
     const store = await ensureMachineStore();
-    assert.equal(store.store.machines.length, 3);
+    assert.deepEqual(store.store.machines.map(item => item.id).sort(), ["pi5", "windows", "win11", "winrm"].sort());
+    assert.equal(store.store.machines.find(item => item.id === "pi5").host, "192.0.2.10");
     assert.equal((await stat(store.path)).mode & 0o777, 0o600);
     assert.doesNotMatch(await readFile(store.path, "utf8"), /password|secret|token/i);
     assert.equal((await inspectMachine(machine(), async () => "/usr/bin/ssh")).state, "ready");
