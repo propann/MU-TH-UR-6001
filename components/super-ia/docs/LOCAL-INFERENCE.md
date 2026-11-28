@@ -15,3 +15,11 @@ Décision produit validée le 28 novembre 2026 : Mother mutualise les machines l
 Deux nœuds physiques Linux/Windows, 7+9 entrées de modèles, streaming concurrent, basculement avant inférence et redécouverte après retour du nœud validés. Isolation QuantCore testée en conversation et directement. Inventaire graphique RC4 et redémarrage physique encore à qualifier.
 
 La référence develop présente les mêmes douze échecs que Mother Link avant mise à jour des tests. La suite corrigée doit être rejouée. Les tests de catalogue précédemment adaptés aux anciens presets commerciaux doivent être revus selon cette décision produit.
+
+## Qualification du candidat local-only — 28 novembre 2026
+
+Journal opérateur Pop!_OS, clone séparé MU-TH-UR-6001-local-only, candidat 24c4a37 : npm ci réussi, audit npm 0 vulnérabilité rapportée, compilation TypeScript réussie, **260/260 tests réussis, 0 échec, 0 ignoré, 0 annulé**, durée 5740,946691 ms.
+
+Le candidat retire les onze presets cloud du catalogue par défaut, désactive les anciens descripteurs d'inférence non locaux en conservant leurs données, refuse leur réactivation, ne déchiffre plus les anciennes clés pour afficher le catalogue, retire les routes de configuration de clés (410), retire les missions fictives (501) et nettoie le chat et la Control Matrix. Mother Link, Sonic Lab, QuantCore et le plugin Obsidian n'ont pas été modifiés dans ce lot.
+
+Limites : les anciens adaptateurs CLI et catalogues de diagnostic restent à auditer ; les tests automatisés ne constituent ni une preuve de recette navigateur physique ni un audit exhaustif des sorties réseau. Aucun déploiement, aucune fusion, aucun effacement de secrets. Prochaine porte : revue des points d'entrée historiques, qualification physique du candidat isolé et intégration des branches qualifiées sans écraser le bridge Sonic.
