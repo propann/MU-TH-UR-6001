@@ -4,7 +4,6 @@ import { ensureControlHome } from "../control/home.js";
 import { findExecutable } from "../utils/command.js";
 import { defaultConnections } from "./catalog.js";
 import { evaluateEndpointPolicy } from "./network-policy.js";
-import { getDecryptedEnvironment, listVaultEntries } from "../security/vault.js";
 import type { AiConnection, ConnectionCheck, ConnectionKind, ConnectionState, ConnectionStore } from "./types.js";
 
 const kinds: ConnectionKind[] = ["cli-session", "api-key-env", "openai-compatible", "cloud-identity", "mcp-stdio", "mcp-http", "acp-stdio", "a2a-http", "ssh-cli", "web-assisted", "local-endpoint"];
@@ -48,10 +47,26 @@ async function writeStore(path: string, store: ConnectionStore): Promise<void> {
   await chmod(path, 0o600);
 }
 
+// Historical records remain on disk for recovery; only approved local roles
+// can be active. Non-inference tool descriptors retain their own lifecycle.
+export function isLocalInferenceConnection(c: AiConnection): boolean {
+  return c.kind === "local-endpoint" && c.providerId === "ollama" &&
+    c.baseUrl === "http://127.0.0.1:11434" && c.authMode === "none" &&
+    c.requiredEnv.length === 0 && !c.customBaseUrl && !c.command;
+}
+function isInferenceDescriptor(c: AiConnection): boolean {
+  return ["cli-session","api-key-env","openai-compatible","cloud-identity","web-assisted","local-endpoint"].includes(c.kind);
+}
 function mergeCatalog(store: ConnectionStore): number {
   const existingMap = new Map(store.connections.map((item) => [item.id, item]));
   const defaults = defaultConnections();
   let changed = 0;
+  for (const c of store.connections) {
+    if (c.enabled && isInferenceDescriptor(c) && !isLocalInferenceConnection(c)) {
+      c.enabled = false;
+      changed++;
+    }
+  }
   for (const def of defaults) {
     const found = existingMap.get(def.id);
     if (!found) {
@@ -126,6 +141,8 @@ export async function loadConnectionStore(root?: string): Promise<ConnectionStor
 export async function saveConnection(connection: AiConnection, root?: string): Promise<void> {
   const { path, store } = await ensureConnectionStore(root);
   validateConnection(connection);
+  if (connection.enabled && isInferenceDescriptor(connection) && !isLocalInferenceConnection(connection))
+    throw new Error("Politique IA locale : connexion d'inférence externe interdite.");
   const now = new Date().toISOString();
   const index = store.connections.findIndex((item) => item.id === connection.id);
   const normalized = { ...connection, updatedAt: now, createdAt: connection.createdAt || now };
@@ -202,43 +219,10 @@ export async function inspectConnection(
 
 export async function inspectConnections(root?: string): Promise<ConnectionCheck[]> {
   const { store } = await ensureConnectionStore(root);
-  const decryptedEnv = await getDecryptedEnvironment(root).catch(() => ({}));
-  const mergedEnv = { ...process.env, ...decryptedEnv };
-  const vaultEntries = await listVaultEntries(root).catch(() => []);
-  const vaultMap = new Map(vaultEntries.map((v) => [v.provider.toLowerCase(), v]));
-
-  return Promise.all(
-    store.connections.map(async (connection) => {
-      const check = await inspectConnection(connection, mergedEnv);
-      const providerKey = (connection.providerId || connection.id).toLowerCase();
-      let matchedEntry = vaultMap.get(providerKey);
-      if (!matchedEntry) {
-        for (const [k, v] of vaultMap.entries()) {
-          if (providerKey.includes(k) || connection.id.toLowerCase().includes(k)) {
-            matchedEntry = v;
-            break;
-          }
-        }
-      }
-
-      if (matchedEntry && matchedEntry.isConfigured) {
-        check.keyPreview = matchedEntry.preview;
-        check.apiKeyConfigured = true;
-        if (!check.authPath) check.authPath = matchedEntry.preferredMode || (connection.kind === "cli-session" ? "cli" : "api");
-        if (connection.requiredEnv.some((env) => env === matchedEntry?.envVarName) && check.environmentMissing.includes(matchedEntry.envVarName)) {
-          check.environmentMissing = check.environmentMissing.filter((e) => e !== matchedEntry?.envVarName);
-          if (!check.environmentPresent.includes(matchedEntry.envVarName)) {
-            check.environmentPresent.push(matchedEntry.envVarName);
-          }
-        }
-      } else {
-        check.apiKeyConfigured = false;
-        if (!check.authPath) check.authPath = connection.kind === "cli-session" ? "cli" : "api";
-      }
-
-      return check;
-    })
-  );
+  // Do not unlock or inspect historical AI credentials in the active catalogue.
+  return Promise.all(store.connections
+    .filter(c => !isInferenceDescriptor(c) || isLocalInferenceConnection(c))
+    .map(c => inspectConnection(c, {})));
 }
 
 export async function writeSecretsTemplate(root?: string): Promise<string> {
@@ -247,7 +231,7 @@ export async function writeSecretsTemplate(root?: string): Promise<string> {
   const path = join(directory, "providers.env.example");
   await mkdir(directory, { recursive: true });
   const { store } = await ensureConnectionStore(root);
-  const variables = [...new Set(store.connections.flatMap((connection) => connection.requiredEnv))].sort();
+  const variables = [...new Set(store.connections.filter(c => !isInferenceDescriptor(c) || isLocalInferenceConnection(c)).flatMap((connection) => connection.requiredEnv))].sort();
   const content = [
     "# Exemple uniquement. Ne jamais valider ce fichier rempli dans Git.",
     "# Copier vers un emplacement protégé, chmod 600, puis charger explicitement.",
