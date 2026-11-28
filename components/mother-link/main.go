@@ -28,6 +28,7 @@ type config struct {
  Key string
  ClientCA string
  Models map[string]string
+ Engine *engineConfig
 }
 type model struct {
  Name string `json:"name"`
@@ -45,6 +46,7 @@ var digestPattern = regexp.MustCompile("^(sha256:)?[a-fA-F0-9]{64}$")
 var namePattern = regexp.MustCompile("^[a-zA-Z0-9._:/-]{1,180}$")
 
 func validConfig(c config) error {
+ if c.Engine!=nil{if !engineSupported(){return errors.New("Supervision Ollama réservée à Windows")};if e:=validateEngine(c.Engine);e!=nil{return e}}
  host,port,err:=net.SplitHostPort(c.Listen)
  if err!=nil || net.ParseIP(host)==nil || net.ParseIP(host).IsUnspecified() || port=="" {return errors.New("Listen : adresse IP explicite requise")}
  if c.Cert=="" || c.Key=="" || c.ClientCA=="" || len(c.Models)<1 || len(c.Models)>32 {return errors.New("Certificats et catalogue requis")}
@@ -144,6 +146,10 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
  s.BaseContext=func(net.Listener)context.Context{return ctx}
  done:=make(chan struct{});defer close(done)
  stopped:=make(chan struct{})
+ engineCtx,engineCancel:=context.WithCancel(ctx);defer engineCancel()
+ engineDone:=make(chan struct{})
+ if c.Engine!=nil{go func(){defer close(engineDone);superviseEngine(engineCtx,*c.Engine)}()}else{close(engineDone)}
+ defer func(){engineCancel();<-engineDone}()
  ready()
  go func(){defer close(stopped);select{case <-ctx.Done(): stopping();stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();if s.Shutdown(stop)!=nil{_ = s.Close()};case <-done:}}()
  log.Print("Mother Link écoute sur ",c.Listen)
