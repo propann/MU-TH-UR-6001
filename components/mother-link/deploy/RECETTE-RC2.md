@@ -31,3 +31,7 @@ Sur Linux, configurer /etc/mother-link/node.json avec NodeID node-001, Listen 19
 
 ## État
 RC2 candidat, aucun test physique RC2 encore réalisé. L'interface prend en charge un pair distant configuré, pas encore une découverte automatique de tout le réseau.
+
+## Résultats CI et opérateur — 28 novembre 2026
+- Workflow 46141835375, commit f503d20 : cinq jobs réussis (windows-desktop 73 s, coordinator 16 s, package-windows 80 s, qualification 94 s, package-linux 38 s). Avertissements de dépréciation Node.js 20 des actions GitHub, non bloquants.
+- Téléchargement direct Linux du paquet RC2 par gh, SHA256SUMS vérifié avec succès. Installation RC2 et télémétrie physique encore non confirmées. La qualification CI ne prouve pas le démarrage autonome ni la sécurité de bout en bout du nouveau cockpit.
