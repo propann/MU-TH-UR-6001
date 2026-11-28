@@ -223,7 +223,7 @@ test("Mistral is refused before any upstream request or Obsidian disclosure", as
       upstreamCalls++;
       throw new Error("Unexpected upstream request");
     };
-    const response = await originalFetch(`http://${server.host}:${server.port}/api/chat`, {
+    const response = await fetch(`http://${server.host}:${server.port}/api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
