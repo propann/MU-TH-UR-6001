@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Package modes must not depend on the operator's umask.
+umask 022
 cd "$(dirname "$0")/.."
 arch="$(dpkg --print-architecture)"
 case "$arch" in amd64|arm64) ;; *) echo "Architecture non prise en charge" >&2; exit 1;; esac
@@ -35,6 +37,8 @@ if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   systemctl disable --now mother-link.service
 fi
 EOF
-chmod 0755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
+chmod 0755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm" "$pkg/usr/bin/mother-link"
+chmod 0644 "$pkg/DEBIAN/control" "$pkg/lib/systemd/system/mother-link.service" "$pkg/usr/share/doc/mother-link/README.md"
+find "$pkg" -type d -exec chmod 0755 {} +
 mkdir -p dist
 dpkg-deb --root-owner-group --build "$pkg" "dist/mother-link_0.1.0~rc4_$arch.deb"
