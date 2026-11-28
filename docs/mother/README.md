@@ -12,6 +12,10 @@ Les documents suivants décrivent la cible validée et l'état de qualification 
 - [Plan de livraison](PLAN-LIVRAISON-2026-11-28.md)
 - [Politique IA locale](../../components/super-ia/docs/LOCAL-INFERENCE.md)
 
+## Dernière qualification — 28 novembre 2026
+
+Deux candidats SuperIA compilés et testés sur Pop!_OS : Mother Link `282a19c` (260/260) et Local Only `24c4a37` (260/260). Voir [état de qualification](ETAT-QUALIFICATION-2026-11-28.md) et [plan de livraison](PLAN-LIVRAISON-2026-11-28.md). La recette native RC4, l'audit CLI, l'intégration et la recette physique Obsidian restent ouverts. La production n'a pas été modifiée.
+
 ## Sommaire
 
 - [Architecture et responsabilités](ARCHITECTURE.md)
