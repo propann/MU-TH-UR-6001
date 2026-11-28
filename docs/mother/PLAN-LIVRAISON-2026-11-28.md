@@ -5,7 +5,7 @@ Référence : [étude globale](ETUDE-GLOBALE-2026-11-28.md). Aucun changement de
 | Lot | Branche / périmètre | Critère de sortie |
 |---|---|---|
 | L1 | feat/mother-link | Suite ciblée et globale rejouées, mTLS et refus des identités non autorisées, pare-feu, boot, inventaire RC4 qualifiés ; retour arrière |
-| L2 | SuperIA, chantier distinct de politique locale | Catalogue actif local uniquement ; pas de réactivation automatique, aucune inférence externe, tests négatifs et migration non destructive ; garder les tests sécurité indépendants |
+| L2 | feat/superia-local-only | Catalogue actif local uniquement ; pas de réactivation automatique, aucune inférence externe, tests négatifs et migration non destructive ; garder les tests sécurité indépendants |
 | L3 | feat/sonic-lab-finition | Recette physique et audio selon roadmap V2, restauration, isolation et contrats ; ne pas perdre le corpus |
 | L4 | fix/quant-research-ci | CI recherche, données et résultats vérifiés ; aucune modification du moteur en production |
 | L5 | ci/mother-ai-lab | Workflow IA qualifié ; résultats mesurés distincts des tests simulés |
@@ -28,3 +28,13 @@ Production observée : superia-web utilisateur, checkout develop ca73a48, ports 
 
 ## Discipline de preuve
 Chaque lot consigne SHA, machine, commande, résultat, limite et date. Un test simulé n'est pas une recette physique. Une comparaison sans nouveaux échecs n'est pas une suite verte. Un modèle présent n'est pas une preuve de résidence GPU. Le redémarrage du service n'est pas un reboot du poste. Ne pas fusionner ni déployer avant validation opérateur.
+
+## Point de passage après la qualification local-only
+
+- L1 : transport physique qualifié en laboratoire et SuperIA 260/260 à `282a19c`. RC4 natif, boot et tests négatifs physiques restent ouverts.
+- L2 : candidat `24c4a37` compilé et 260/260 sur Pop!_OS. Catalogue et interfaces cloud nettoyés ; audit des anciens agents CLI et chemins réseau encore nécessaire. Pas de suppression des clés historiques.
+- P0 suivant : terminer l'audit CLI et vérifier les chemins d'inférence ; lancer la recette native RC4 sans toucher la production. Conserver RC2 Linux / RC3 Windows et le tunnel de retour arrière jusqu'à qualification.
+- P0 intégration : local-only descend de mother-link ; ne pas fusionner deux fois les mêmes changements. Créer une branche d'intégration depuis les candidats qualifiés, examiner les conflits avec Sonic Lab notamment dans le bridge, garder Quant et AI Lab séparés jusqu'à validation de leurs workflows.
+- P0 final : recette Obsidian dans un coffre de test, puis bascule réversible sur accord opérateur. Les lots L3 à L7 ne sont pas déclarés clos.
+
+Commandes de reproduction dans le clone local-only (sans démarrer les services) : `npm ci`, `npm run build`, `npm test` depuis `components/super-ia`. Conserver le SHA exact du code et les journaux de qualification.
