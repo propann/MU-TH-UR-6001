@@ -168,4 +168,4 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
  e=s.ServeTLS(listener,"","")
  if errors.Is(e,http.ErrServerClosed){if ctx.Err()!=nil{<-stopped};return nil};return e
 }
-func main(){if e:=platformMain();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
+func main(){handled,e:=commandMain(os.Args[1:]);if !handled{e=platformMain()};if e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
