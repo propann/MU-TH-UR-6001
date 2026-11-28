@@ -1,0 +1,33 @@
+# Mother Link RC2 — installation et démarrage autonome
+
+## Architecture et limites
+Pop!_OS (192.168.2.132) reste coordinateur et moteur local ; Windows (192.168.2.128) reste nœud distant. Ollama écoute uniquement sur loopback. Les deux agents peuvent écouter sur TCP 8766 sur leur IP respective. Le cockpit Windows utilise un certificat client indépendant, limité à la route GPU du nœud Linux. Les certificats serveur sont épinglés ; aucune clé privée n'est échangée. Réserver les deux IP dans le DHCP. Ne pas supprimer le tunnel historique avant recette complète. RC2 ne fusionne pas les VRAM et ne garantit pas encore Ollama avant ouverture de session.
+
+## Mise à jour
+1. Dans le workflow Mother Link du commit RC2 exact, attendre les cinq jobs réussis. Télécharger les artefacts mother-link-linux-amd64-rc2 et mother-link-windows-x64-rc2. Vérifier SHA256SUMS sous Linux et le CSV SHA256 sous Windows (les chemins du runner doivent être ramenés au dossier extrait ; vérifier chaque fichier avant exécution).
+2. Sous Linux, sudo apt install ./mother-link_0.1.0~rc2_amd64.deb ; ne pas activer automatiquement le service tant que /etc/mother-link/node.json et les certificats ne sont pas prêts.
+3. Windows : fermer le cockpit via Quitter l'interface, pas Ollama. Depuis le dossier extrait, Unblock-File du script vérifié puis .\upgrade-windows.ps1 (plan), puis .\upgrade-windows.ps1 -Apply. Les binaires précédents sont conservés et restaurés si une erreur est détectée. La configuration et les clés ne sont pas modifiées. Refaire le test TLS Linux -> Windows avant activation.
+4. .\enable-windows.ps1 (plan), puis -Apply après recette. Vérifier Get-Service MotherLink, sc.exe qc MotherLink, sc.exe qfailure MotherLink, puis le raccourci de démarrage. Aucun changement de l'ancien lancement Ollama.
+
+## Appairage cockpit -> Linux
+Sur Windows, créer %LOCALAPPDATA%/MotherLink sous le compte interactif normal, vérifier que les autres comptes ordinaires n'ont pas accès au dossier, puis :
+```powershell
+& "C:\Program Files\MotherLink\mother-link.exe" identity -id desktop-002 -role client -out "$env:LOCALAPPDATA\MotherLink\identity"
+```
+Transférer uniquement identity.crt vers le coordinateur via SCP et vérifier son empreinte DER SHA256. Sur Linux, créer une identité serveur distincte dans un nouveau dossier sous /etc/mother-link, avec accès lecture du groupe mother-link, répertoires 0750, clé 0640 root:mother-link. Commande identity -id node-001 -role server -host 192.168.2.132 -out NOUVEAU_DOSSIER. Ne pas réutiliser l'identité client mother-core comme serveur. Transférer uniquement le certificat public serveur vers %LOCALAPPDATA%/MotherLink/peer.crt et vérifier son empreinte.
+Créer peer.json dans ce même dossier Windows :
+```json
+{"nodeId":"node-001","url":"https://192.168.2.132:8766"}
+```
+Sur Linux, configurer /etc/mother-link/node.json avec NodeID node-001, Listen 192.168.2.132:8766, Cert et Key du serveur, ClientCA pointant vers le certificat public mother-core, TelemetryCA pointant vers le certificat public desktop-002, Models limité aux noms et digests locaux vérifiés. Tous les chemins absolus, fichiers lisibles par mother-link ; aucun accès à la clé client du coordinateur nécessaire. Vérifier nvidia-smi sous le compte système, vérifier le firewall Linux (autoriser uniquement Windows sur 8766, selon le gestionnaire effectivement utilisé), puis sudo systemctl enable --now mother-link. Ne pas modifier le firewall à l'aveugle. Tester le cockpit et son retour après arrêt/reprise du service Linux.
+
+## Critères de recette
+- Les deux GPU sont visibles avec leurs mesures réelles ; état indisponible si sonde échoue, hors ligne si réseau coupé.
+- Le certificat desktop est refusé pour /api/generate et /v1/node ; un certificat inconnu échoue au handshake.
+- Inférence Linux -> Windows réussie, puis streaming. Vérifier l'intégration du coordinateur sur une instance isolée avant modification de SuperIA/Obsidian.
+- Redémarrer une machine à la fois, puis les deux ; vérifier retour sans terminal après login Windows. Tester coupure Wi-Fi et fermeture du cockpit.
+- Le moteur Windows avant login n'est pas garanti : ne pas installer Engine sous LocalService avec le binaire Ollama du profil utilisateur. Conserver le lancement existant jusqu'à qualification dédiée.
+- Retour arrière : désactiver les nouveaux services si nécessaire, rétablir les binaires sauvegardés, conserver les clés et l'ancien tunnel.
+
+## État
+RC2 candidat, aucun test physique RC2 encore réalisé. L'interface prend en charge un pair distant configuré, pas encore une découverte automatique de tout le réseau.
