@@ -62,7 +62,7 @@ async function validInputs() {
 test("readiness distinguishes local control from real-agent evidence without network or secret access", async () => {
   const report = assembleReadinessReport(await validInputs());
   assert.equal(report.readyForLocalControl, true);
-  assert.equal(report.readyForRealAgents, true);
+  assert.equal(report.readyForRealAgents, false);
   assert.equal(report.networkChecked, false);
   assert.equal(report.secretsRead, false);
   assert.equal(report.counts.fail, 0);
@@ -146,4 +146,13 @@ test("sandbox self-test evidence is persisted privately and can be reloaded", as
     process.env.SUPERIA_HOME = previous;
     await rm(root, { recursive: true, force: true });
   }
+});
+
+ test("a positive legacy API budget never authorizes external inference", async () => {
+  const inputs=await validInputs();
+  inputs.config.policy.allowApi=true;
+  inputs.config.policy.monthlyApiBudgetEur=100;
+  const report=assembleReadinessReport(inputs);
+  assert.equal(report.readyForRealAgents,false);
+  assert.ok(report.checks.some(c=>c.id==="policy.api-budget"&&c.level==="fail"));
 });
