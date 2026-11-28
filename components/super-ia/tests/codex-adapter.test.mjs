@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { execFile } from "node:child_process";
@@ -9,6 +9,8 @@ import { scanRepository } from "../dist/core/repository-scanner.js";
 import { createTask } from "../dist/core/task-store.js";
 import { executeCodexTask } from "../dist/agents/executor.js";
 
+import { runAgentSecurityPreflight } from "../dist/agents/security-preflight.js";
+import { prepareAgentSandbox } from "../dist/agents/sandbox-preflight.js";
 const execFileAsync = promisify(execFile);
 
 async function git(cwd, ...args) {
@@ -46,7 +48,7 @@ exit 97
   await chmod(path, 0o755);
 }
 
-test("Codex requires clean Gitleaks and an active Bubblewrap policy before launch", async () => {
+test("Codex real execution is refused; preview and independent preflights remain available", async () => {
   const parent = await mkdtemp(join(tmpdir(), "superia-codex-"));
   const root = join(parent, "repo");
   const home = join(parent, "home");
@@ -91,44 +93,25 @@ printf '%s\n' '# Fake Codex completed' > "$output"
     const scan = await scanRepository(root);
     const task = await createTask(scan, "Analyser le dépôt sans modifier les fichiers");
 
-    const result = await executeCodexTask(root, task.id, { mode: "plan", timeoutMs: 10_000 });
-    assert.ok("process" in result);
-    assert.equal(result.process.status, "completed");
-    assert.equal(result.securityPreflight.status, "passed");
-    assert.equal(result.sandboxPreflight.status, "active");
-    assert.equal(result.sandboxPreflight.workspaceAccess, "read-only");
-    assert.equal(result.process.sandbox?.engine, "bubblewrap");
-    assert.equal(result.process.sandbox?.ephemeralHome, true);
-    assert.equal(result.securityPreflight.findings, 0);
-    assert.ok(result.securityPreflight.reportPath);
-    assert.equal(result.parsedEvents, 1);
-    assert.equal(result.invalidEventLines, 0);
-    assert.ok(result.args.includes("read-only"));
-    assert.ok(!result.args.includes("--dangerously-bypass-approvals-and-sandbox"));
-    assert.match(await readFile(result.lastMessagePath, "utf8"), /Fake Codex completed/);
-    assert.equal(JSON.parse(await readFile(result.normalizedEventsPath, "utf8"))[0].thread_id, "fake-thread");
-    assert.equal((await readFile(marker, "utf8")).trim().split(/\r?\n/).length, 1);
-
-    const bwrap = await readFile(bwrapArguments, "utf8");
-    assert.match(bwrap, /--new-session/);
-    assert.match(bwrap, /--disable-userns/);
-    assert.match(bwrap, /--clearenv/);
-    assert.match(bwrap, /--ro-bind/);
-    assert.match(bwrap, new RegExp(root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    assert.doesNotMatch(bwrap, /--unshare-net/);
-
+    await assert.rejects(() => executeCodexTask(root, task.id, { mode: "plan", timeoutMs: 10_000 }), /Politique IA locale : exécution distante interdite/);
+    await assert.rejects(access(marker), {code:"ENOENT"});
+    const preview = await executeCodexTask(root, task.id, { mode: "plan", dryRun: true });
+    assert.equal(preview.securityPreflight.status, "not-run-dry-run");
+    assert.equal(preview.sandboxPreflight.status, "not-run-dry-run");
+    assert.ok(preview.args.includes("read-only"));
+    assert.ok(!preview.args.includes("--dangerously-bypass-approvals-and-sandbox"));
+    const inputs = {cwd:root, projectId:"test-project", taskId:task.id, provider:"codex-cli"};
+    const clean = await runAgentSecurityPreflight(inputs);
+    assert.equal(clean.status, "passed");
+    assert.equal(clean.findings, 0);
+    const sandbox = await prepareAgentSandbox({...inputs, mode:"plan", workspaceRoot:root});
+    assert.equal(sandbox.preflight.status, "active");
+    assert.equal(sandbox.preflight.workspaceAccess, "read-only");
+    assert.equal(sandbox.sandbox.engine, "bubblewrap");
     await writeFakeGitleaks(fakeGitleaks, [{ RuleID: "test-secret", File: "README.md" }], 1);
-    const blockedTask = await createTask(scan, "Ce run doit être bloqué avant Codex");
-    await assert.rejects(
-      () => executeCodexTask(root, blockedTask.id, { mode: "plan", timeoutMs: 10_000 }),
-      /Préflight de sécurité refusé/,
-    );
-    assert.equal((await readFile(marker, "utf8")).trim().split(/\r?\n/).length, 1);
-
-    await assert.rejects(
-      () => executeCodexTask(root, task.id, { mode: "build", dryRun: true }),
-      /worktree/,
-    );
+    await assert.rejects(() => runAgentSecurityPreflight(inputs), /Préflight de sécurité refusé/);
+    await assert.rejects(access(marker), {code:"ENOENT"});
+    await assert.rejects(() => executeCodexTask(root, task.id, { mode:"build", dryRun:true }), /worktree/);
   } finally {
     process.env.PATH = oldPath;
     if (oldHome === undefined) delete process.env.SUPERIA_HOME;
