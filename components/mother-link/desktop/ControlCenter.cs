@@ -41,12 +41,12 @@ sealed class ControlCenter : Form
         gpu.Text = "GPU : lecture en cours";
         gpu.Margin = new Padding(0, 0, 0, 16);
         var bar = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
-        bar.Controls.Add(new Label { Text = "INVENTAIRE LOCAL", AutoSize = true, Margin = new Padding(0, 8, 24, 0) });
+        bar.Controls.Add(new Label { Text = "INVENTAIRE DISTRIBUÉ", AutoSize = true, Margin = new Padding(0, 8, 24, 0) });
         var refresh = new Button { Text = "ACTUALISER", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Ink, BackColor = Panel };
         refresh.Click += async (_, _) => await RefreshData();
         bar.Controls.Add(refresh);
         models.BackColor = Panel; models.ForeColor = Ink;
-        models.Columns.Add("MODÈLE", 370); models.Columns.Add("TAILLE", 95); models.Columns.Add("RÉSIDENT", 95); models.Columns.Add("VRAM", 95);
+        models.Columns.Add("NŒUD", 85); models.Columns.Add("MODÈLE", 300); models.Columns.Add("TAILLE", 95); models.Columns.Add("RÉSIDENT", 95); models.Columns.Add("VRAM", 95);
         stamp.ForeColor = Dim;
         stamp.Text = "LAN : non vérifié depuis ce poste";
         layout.Controls.Add(heading, 0, 0); layout.Controls.Add(state, 0, 1); layout.Controls.Add(gpu, 0, 2);
@@ -93,7 +93,7 @@ sealed class ControlCenter : Form
                 {
                     string name = Name(m);
                     bool loaded = resident.TryGetValue(name, out long vram);
-                    rows.Add(new ListViewItem(new[] { name, SizeText(Number(m, "size")), psKnown ? (loaded ? "OUI" : "NON") : "?", loaded ? SizeText(vram) : "—" }));
+                    rows.Add(new ListViewItem(new[] { "local", name, SizeText(Number(m, "size")), psKnown ? (loaded ? "OUI" : "NON") : "?", loaded ? SizeText(vram) : "—" }));
                 }
                 engine = "ACCESSIBLE / " + rows.Count + " MODÈLES";
             }
@@ -102,7 +102,8 @@ sealed class ControlCenter : Form
             var remoteText = await remoteTask;
             if (token.IsCancellationRequested || IsDisposed) return;
             state.Text = "SERVICE : " + serviceState().ToUpperInvariant() + "   |   OLLAMA : " + engine;
-            gpu.Text = "LOCAL / " + gpuText + "\nDISTANT / " + remoteText;
+            gpu.Text = "LOCAL / " + gpuText + "\nDISTANT / " + remoteText.Gpu + "\nINVENTAIRE DISTANT : " + remoteText.InventoryState;
+            foreach(var row in remoteText.Models) rows.Add(new ListViewItem(row));
             models.BeginUpdate();
             try { models.Items.Clear(); models.Items.AddRange(rows.ToArray()); }
             finally { models.EndUpdate(); }
@@ -112,10 +113,10 @@ sealed class ControlCenter : Form
         finally { busy = false; }
     }
 
-    static async Task<string> ReadRemote(CancellationToken token)
+    static async Task<RemoteSnapshot> ReadRemote(CancellationToken token)
     {
         try { return await RemoteTelemetry.Read(token); }
-        catch (Exception e) when (!token.IsCancellationRequested) { return "hors ligne / " + e.GetType().Name; }
+        catch (Exception e) when (!token.IsCancellationRequested) { return new("hors ligne / " + e.GetType().Name,"hors ligne",new()); }
     }
 
     static async Task<string> ReadGpu(CancellationToken token)
