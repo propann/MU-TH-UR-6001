@@ -604,221 +604,7 @@ function selectEntity(type, id){
   renderArena(window.arenaData || {});
 }
 
-const PROVIDER_MODELS = {
-  'ollama': [
-    { id: 'qwen3:8b', label: 'Qwen 3 8B — local polyvalent' },
-    { id: 'hf.co/richardyoung/Qwen3-8B-Abliterated-GGUF:Q4_K_M', label: 'Qwen 3 8B Abliterated Q4 — local libre' }
-  ],
-  'groq': [
-    { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (Défaut)' },
-    { id: 'deepseek-r1-distill-llama-70b', label: 'DeepSeek R1 70B (Raisonnement)' },
-    { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B (Instantané)' },
-    { id: 'mixtral-8x7b-32768', label: 'Mixtral 8x7B (32k Contexte)' },
-    { id: 'gemma2-9b-it', label: 'Gemma 2 9B (Google/Groq)' }
-  ],
-  'openai': [
-    { id: 'gpt-4o', label: 'GPT-4o (Omnimodal Haute Précision)' },
-    { id: 'gpt-4o-mini', label: 'GPT-4o mini (Rapide & Léger)' },
-    { id: 'o3-mini', label: 'o3-mini (Raisonnement STEM)' },
-    { id: 'o1', label: 'o1 (Raisonnement Profond)' }
-  ],
-  'anthropic': [
-    { id: 'claude-3-7-sonnet-latest', label: 'Claude 3.7 Sonnet (Hybride/Code)' },
-    { id: 'claude-3-5-sonnet-latest', label: 'Claude 3.5 Sonnet' },
-    { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku (Éclair)' }
-  ],
-  'gemini': [
-    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (2M Contexte)' },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Rapide)' },
-    { id: 'gemini-2.0-flash-exp', label: 'Gemini 2.0 Flash Exp' }
-  ],
-  'xai': [
-    { id: 'grok-3', label: 'Grok 3 (Raisonnement & Debug)' },
-    { id: 'grok-2-1212', label: 'Grok 2' },
-    { id: 'grok-beta', label: 'Grok Beta' }
-  ],
-  'mistral': [
-    { id: 'mistral-large-latest', label: 'Mistral Large 2 (Souverain)' },
-    { id: 'codestral-latest', label: 'Codestral (Code spécialisé)' },
-    { id: 'mistral-small-latest', label: 'Mistral Small 3' }
-  ],
-  'deepseek': [
-    { id: 'deepseek-chat', label: 'DeepSeek V3 (Chat & Code)' },
-    { id: 'deepseek-reasoner', label: 'DeepSeek R1 (Raisonnement)' }
-  ],
-  'openrouter': [
-    { id: 'anthropic/claude-3.7-sonnet', label: 'Claude 3.7 Sonnet (via OpenRouter)' },
-    { id: 'openai/gpt-4o', label: 'GPT-4o (via OpenRouter)' },
-    { id: 'meta-llama/llama-3.3-70b-instruct', label: 'Llama 3.3 70B (via OpenRouter)' },
-    { id: 'deepseek/deepseek-r1', label: 'DeepSeek R1 (via OpenRouter)' }
-  ]
-};
-
-const PROVIDER_DEFAULTS = {
-  'ollama': { name: 'Ollama local', envVar: '', defaultUrl: 'http://127.0.0.1:11434', cli: 'ollama', tag: 'Local / Privé / Gratuit' },
-  'groq': { name: 'Groq', envVar: 'GROQ_API_KEY', defaultUrl: 'https://api.groq.com/openai/v1', cli: 'groq', tag: 'Ultra-Rapide / Éco' },
-  'openai': { name: 'OpenAI', envVar: 'OPENAI_API_KEY', defaultUrl: 'https://api.openai.com/v1', cli: 'codex', tag: 'Standard / GPT-4o' },
-  'anthropic': { name: 'Anthropic', envVar: 'ANTHROPIC_API_KEY', defaultUrl: 'https://api.anthropic.com', cli: 'claude', tag: 'Code & Raisonnement' },
-  'gemini': { name: 'Google Gemini', envVar: 'GEMINI_API_KEY', defaultUrl: 'https://generativelanguage.googleapis.com', cli: 'gemini', tag: 'Contexte 2M / Flash' },
-  'xai': { name: 'xAI', envVar: 'XAI_API_KEY', defaultUrl: 'https://api.x.ai/v1', cli: 'grok', tag: 'Raisonnement & Debug' },
-  'mistral': { name: 'Mistral AI', envVar: 'MISTRAL_API_KEY', defaultUrl: 'https://api.mistral.ai/v1', cli: 'vibe', tag: 'Souverain & Spécialisé' },
-  'deepseek': { name: 'DeepSeek', envVar: 'DEEPSEEK_API_KEY', defaultUrl: 'https://api.deepseek.com', cli: 'deepseek', tag: 'R1 / V3 Économique' },
-  'openrouter': { name: 'OpenRouter', envVar: 'OPENROUTER_API_KEY', defaultUrl: 'https://openrouter.ai/api/v1', cli: 'openrouter', tag: 'Passerelle Multi-IA' }
-};
-
-function getProviderKey(id, label){
-  const str = (id + ' ' + label).toLowerCase();
-  if(str.includes('ollama')) return 'ollama';
-  if(str.includes('groq')) return 'groq';
-  if(str.includes('gpt') || str.includes('openai') || str.includes('codex') || str.includes('embedded') || str.includes('microcontr')) return 'openai';
-  if(str.includes('claude') || str.includes('anthropic') || str.includes('audio') || str.includes('midi')) return 'anthropic';
-  if(str.includes('gemini') || str.includes('google') || str.includes('ui-designer') || str.includes('dessin')) return 'gemini';
-  if(str.includes('grok') || str.includes('xai')) return 'xai';
-  if(str.includes('mistral') || str.includes('vibe')) return 'mistral';
-  if(str.includes('deepseek')) return 'deepseek';
-  if(str.includes('openrouter')) return 'openrouter';
-  return '';
-}
-
-async function switchAgentAuthMode(agentId, authPath){
-  try{
-    await api('/api/credentials/set-mode', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ agentId, authPath })
-    });
-    await load(el('project').value);
-  }catch(err){
-    alert('Erreur bascule de mode : ' + (err instanceof Error ? err.message : String(err)));
-  }
-}
-
-let vaultEntriesCache = [];
-
-async function openCredentialsModal(targetProvider = ''){
-  el('credentials-modal').classList.add('open');
-  el('cred-save-feedback').textContent = '';
-  el('cred-api-key').value = '';
-  try{
-    const res = await api('/api/credentials');
-    vaultEntriesCache = res.entries || [];
-    renderVaultTable(vaultEntriesCache);
-  }catch(err){
-    console.error('Erreur chargement clés:', err);
-  }
-
-  if(targetProvider){
-    el('cred-provider').value = targetProvider.toLowerCase();
-  }
-  onCredProviderChange();
-}
-
-function closeCredentialsModal(){
-  el('credentials-modal').classList.remove('open');
-}
-
-function toggleKeyVisibility(){
-  const inp = el('cred-api-key');
-  inp.type = inp.type === 'password' ? 'text' : 'password';
-}
-
-function onCredProviderChange(){
-  const prov = el('cred-provider').value;
-  const def = PROVIDER_DEFAULTS[prov] || { envVar: 'API_KEY', defaultUrl: '', name: prov };
-  const existing = vaultEntriesCache.find(e => e.provider === prov);
-  el('cred-env-name').textContent = def.envVar;
-  el('cred-url').value = existing?.customBaseUrl || def.defaultUrl;
-  el('cred-mode').value = existing?.preferredMode || 'api';
-  if(existing && existing.isConfigured){
-    el('cred-status-note').innerHTML = '✓ Clé active chiffrée (AES-256) : <code style="color:var(--green);font-size:11px">' + esc(existing.preview) + '</code>';
-    el('btn-cred-delete').style.display = 'inline-block';
-  } else {
-    el('cred-status-note').innerHTML = '⚠️ Aucune clé enregistrée pour ce fournisseur';
-    el('btn-cred-delete').style.display = 'none';
-  }
-}
-
-function renderVaultTable(entries){
-  const html = (!entries || !entries.length)
-    ? '<tr><td colspan="5" class="empty">Aucune clé enregistrée dans le coffre local.</td></tr>'
-    : entries.map(e => {
-        const def = PROVIDER_DEFAULTS[e.provider] || { name: e.provider };
-        return '<tr>' +
-          '<td><strong>' + esc(def.name || e.provider.toUpperCase()) + '</strong></td>' +
-          '<td><span class="auth-path-btn ' + (e.preferredMode === 'cli' ? 'cli' : 'api') + ' active" style="display:inline-block;padding:1px 6px">' + (e.preferredMode === 'cli' ? '💻 CLI Session (Éco)' : '⚡ Clé API (Jetons)') + '</span></td>' +
-          '<td>' + (e.isConfigured ? '<code style="color:var(--green);font-size:11px">' + esc(e.preview) + '</code>' : '<span style="color:var(--muted)">(non configurée)</span>') + '</td>' +
-          '<td>' + (e.isConfigured ? '<span class="status pass">✓ CHIFFRÉ AES-256</span>' : '<span class="status disabled">NON CONFIGURÉ</span>') + '</td>' +
-          '<td>' +
-            '<button class="card-btn" type="button" onclick="openCredentialsModal(\\''+esc(e.provider)+'\\')" style="padding:2px 6px;font-size:9px">CONFIGURER</button> ' +
-            (e.isConfigured ? '<button class="btn danger small" type="button" onclick="deleteCredentialsKey(\\''+esc(e.provider)+'\\')" style="padding:2px 6px;font-size:9px">SUPPRIMER</button>' : '') +
-          '</td>' +
-        '</tr>';
-      }).join('');
-
-  const modalTbody = el('vault-entries-body');
-  if(modalTbody) modalTbody.innerHTML = html;
-  const tabTbody = el('vault-tab-entries-body');
-  if(tabTbody) tabTbody.innerHTML = html;
-}
-
-async function submitCredentialsForm(event){
-  event.preventDefault();
-  const provider = el('cred-provider').value;
-  const apiKey = el('cred-api-key').value.trim();
-  const preferredMode = el('cred-mode').value;
-  const customBaseUrl = el('cred-url').value.trim();
-  const def = PROVIDER_DEFAULTS[provider];
-
-  if(!apiKey){
-    const existing = vaultEntriesCache.find(e => e.provider === provider);
-    if(!existing || !existing.isConfigured){
-      alert('Veuillez saisir une clé API.');
-      return;
-    }
-  }
-
-  el('cred-save-feedback').textContent = 'Chiffrement AES-256-GCM et enregistrement local…';
-  try{
-    const res = await api('/api/credentials/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        provider,
-        apiKey: apiKey || (vaultEntriesCache.find(e=>e.provider===provider)?.preview ? 'KEEP_EXISTING' : ''),
-        preferredMode,
-        customBaseUrl,
-        envVarName: def?.envVar
-      })
-    });
-    el('cred-save-feedback').textContent = '✓ ' + (res.message || 'Clé chiffrée avec succès !');
-    el('cred-api-key').value = '';
-    const updated = await api('/api/credentials');
-    vaultEntriesCache = updated.entries || [];
-    renderVaultTable(vaultEntriesCache);
-    onCredProviderChange();
-    await load(el('project').value);
-  }catch(err){
-    el('cred-save-feedback').textContent = 'Erreur : ' + (err instanceof Error ? err.message : String(err));
-  }
-}
-
-async function deleteCredentialsKey(provider){
-  if(!confirm('Supprimer la clé ' + provider.toUpperCase() + ' du coffre local chiffré ?')) return;
-  try{
-    await api('/api/credentials/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider })
-    });
-    const updated = await api('/api/credentials');
-    vaultEntriesCache = updated.entries || [];
-    renderVaultTable(vaultEntriesCache);
-    onCredProviderChange();
-    await load(el('project').value);
-  }catch(err){
-    alert('Erreur suppression clé : ' + (err instanceof Error ? err.message : String(err)));
-  }
-}
+function getProviderKey(id, label){ return 'local'; }
 
 function generateSystemPrompt(role, isLeader, model){
   const r = (role || '').toLowerCase();
@@ -1057,15 +843,6 @@ function openConfigModal(agentId){
   el('cfg-role').value = agent.role || extractRole(agent.notes, agent.label);
   el('cfg-is-leader').checked = Boolean(agent.isLeader || (agent.role||'').includes('Chef'));
   el('cfg-prompt').value = agent.systemPrompt || generateSystemPrompt(el('cfg-role').value, el('cfg-is-leader').checked, agent.model);
-  el('cfg-auth-path').value = agent.authPath || (agent.kind === 'cli-session' ? 'cli' : 'api');
-  el('cfg-base-url').value = agent.customBaseUrl || agent.baseUrl || '';
-  el('cfg-api-key').value = '';
-
-  if(agent.keyPreview || agent.apiKeyConfigured){
-    el('cfg-key-preview').innerHTML = '✓ Clé active chiffrée (AES-256) : <code style="color:var(--green)">' + esc(agent.keyPreview || 'Configurée') + '</code>';
-  } else {
-    el('cfg-key-preview').innerHTML = '<span style="color:var(--muted)">Aucune clé personnalisée pour cet agent.</span>';
-  }
   el('config-modal').classList.add('open');
 }
 
@@ -1079,25 +856,11 @@ async function submitConfigModal(event){
   const role = el('cfg-role').value;
   const isLeader = el('cfg-is-leader').checked;
   const systemPrompt = el('cfg-prompt').value;
-  const authPath = el('cfg-auth-path').value;
-  const customBaseUrl = el('cfg-base-url').value.trim();
-  const apiKey = el('cfg-api-key').value.trim();
-
   try{
-    if(apiKey){
-      const agent = (window.arenaData?.connections || []).find((c) => c.id === id);
-      const provider = getProviderKey(id, agent?.label || '') || 'custom';
-      await api('/api/credentials/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, apiKey, preferredMode: authPath, customBaseUrl })
-      });
-    }
-
     await api('/api/connections/update', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, role, isLeader, systemPrompt, authPath, customBaseUrl })
+      body: JSON.stringify({ id, role, isLeader, systemPrompt })
     });
     closeConfigModal();
     await load(el('project').value);
@@ -1162,7 +925,8 @@ let currentDraggedEntity = '';
 let currentDraggedGroup = -1;
 
 function switchMainTab(tabName){
-  const tabs = ['team', 'ledger', 'vault', 'activity'];
+  const tabs = ['team', 'ledger', 'activity'];
+  if(!tabs.includes(tabName)) tabName='team';
   tabs.forEach((t) => {
     const btn = el('tab-btn-' + t);
     const view = el('view-' + t);
@@ -1357,53 +1121,8 @@ function renderMatrix(data){
       const roleCls = getRoleBadgeClass(role);
       const roleIcon = getRoleIcon(role);
       const providerKey = getProviderKey(x.id, x.label);
-      const modelList = PROVIDER_MODELS[providerKey] || [];
-      const currentModel = x.model || (modelList[0]?.id || 'default');
-
-      const modelSelectHtml = modelList.length > 0
-        ? '<div class="card-select-row">' +
-            '<label>Modèle IA :</label>' +
-            '<select class="model-dropdown" data-action="change-model" data-id="'+esc(x.id)+'" onchange="event.stopPropagation();updateAgentModel(\\''+esc(x.id)+'\\', this.value)">' +
-              modelList.map((m) => '<option value="'+esc(m.id)+'" '+(m.id===currentModel?'selected':'')+'>'+esc(m.label)+'</option>').join('') +
-            '</select>' +
-          '</div>'
-        : '';
-
-      const authPath = x.authPath || (x.kind === 'cli-session' ? 'cli' : 'api');
-      const hasKey = Boolean(x.keyPreview || x.apiKeyConfigured);
-      const keyPreview = x.keyPreview || '';
-      const cliCommand = x.command || PROVIDER_DEFAULTS[providerKey]?.cli || 'cli';
-
-      let authStatusText = '';
-      let authStatusCls = 'ready';
-      if(authPath === 'cli'){
-        authStatusText = '🟢 Session CLI (<code>$ ' + esc(cliCommand) + '</code>) · Éco / Forfait';
-        authStatusCls = 'ready';
-      } else {
-        if(hasKey){
-          authStatusText = '🔒 Clé API: <code style="color:var(--green)">' + esc(keyPreview || 'Active') + '</code> (AES-256)';
-          authStatusCls = 'ready';
-        } else {
-          authStatusText = '⚠️ Clé requise · <button type="button" class="card-btn prompt" onclick="event.stopPropagation();openCredentialsModal(\\''+esc(providerKey||'openai')+'\\')" style="padding:1px 5px;font-size:8.5px">Configurer</button>';
-          authStatusCls = 'warn';
-        }
-      }
-
-      const authSwitcherHtml = providerKey ? (
-        '<div class="auth-path-box">' +
-          '<div class="auth-path-header">' +
-            '<span>Mode d\\'exécution :</span>' +
-            '<span>' + (authPath === 'cli' ? '🟢 ÉCO / LOCAL' : '⚡ DIRECT API') + '</span>' +
-          '</div>' +
-          '<div class="auth-path-switcher">' +
-            '<button type="button" class="auth-path-btn cli '+(authPath==='cli'?'active':'')+'" onclick="event.stopPropagation();switchAgentAuthMode(\\''+esc(x.id)+'\\', \\'cli\\')" title="Utilise la session CLI installée (moins cher, forfait / local)">💻 CLI Session (Éco)</button>' +
-            '<button type="button" class="auth-path-btn api '+(authPath==='api'?'active':'')+'" onclick="event.stopPropagation();switchAgentAuthMode(\\''+esc(x.id)+'\\', \\'api\\')" title="Utilise l\\'appel API direct avec clé chiffrée (jetons / pay-as-you-go)">⚡ Clé API (Direct)</button>' +
-          '</div>' +
-          '<div class="auth-path-status '+authStatusCls+'">' +
-            '<span>' + authStatusText + '</span>' +
-          '</div>' +
-        '</div>'
-      ) : '';
+      const modelSelectHtml = '<div class="card-select-row"><label>Modèle de référence : ' + esc(x.model || 'non assigné') + '</label></div>';
+      const authSwitcherHtml = '<div class="sub">Profil local · disponibilité via Mother</div>';
 
       return '<div class="matrix-card '+(isSelected?'selected':'')+' '+(isLeader?'is-leader':'')+'" draggable="true" data-type="agent" data-id="'+esc(x.id)+'" title="Glisser sur une autre carte pour former un groupe">' +
         '<div>' +
@@ -1420,7 +1139,7 @@ function renderMatrix(data){
         '</div>' +
         '<div class="matrix-footer">' +
           '<button class="card-btn '+(isLeader?'leader':'')+'" type="button" data-action="toggle-leader" data-id="'+esc(x.id)+'" title="Définir ce modèle comme Chef d\\'équipe pour segmenter les tâches et diriger le groupe">'+(isLeader?'👑 CHEF':'★ NOMMER CHEF')+'</button>' +
-          '<button class="card-btn prompt" type="button" data-action="prompt-agent" data-id="'+esc(x.id)+'" title="Ouvrir la fenêtre pour donner des ordres et consignes">💬 PROMPT</button>' +
+          '<button class="card-btn prompt" type="button" data-action="prompt-agent" data-id="'+esc(x.id)+'" title="Ouvrir la fenêtre pour donner des ordres et consignes" disabled>💬 PROMPT</button>' +
           '<button class="card-btn" type="button" data-action="config-agent" data-id="'+esc(x.id)+'">CONFIG</button>' +
           '<button class="card-btn" type="button" data-action="expand-agent" data-id="'+esc(x.id)+'">AGRANDIR</button>' +
         '</div>' +
@@ -1527,7 +1246,7 @@ function renderArena(data){
           '</div>' +
         '</div>' +
         '<div class="group-mini-card-actions">' +
-          (isAg ? '<button class="card-btn prompt" type="button" data-action="prompt-agent" data-id="'+esc(item.id)+'" data-group-index="'+index+'" style="font-size:8.5px;padding:2px 5px">💬 ORDRE</button>' : '<span></span>') +
+          (isAg ? '<button class="card-btn prompt" type="button" data-action="prompt-agent" data-id="'+esc(item.id)+'" data-group-index="'+index+'" style="font-size:8.5px;padding:2px 5px" disabled>💬 ORDRE</button>' : '<span></span>') +
           (isMach ? '<button class="card-btn" type="button" data-action="expand" data-id="'+esc(item.id)+'" style="font-size:8.5px;padding:2px 5px">CONSOLE</button>' : '') +
         '</div>' +
       '</div>';
@@ -1543,7 +1262,7 @@ function renderArena(data){
           (leader ? '<span class="leader-badge">👑 Chef : ' + esc(leader.label) + '</span>' : '<span class="sub" style="font-size:10px">(Aucun chef désigné)</span>') +
         '</div>' +
         '<div style="display:flex;gap:6px;align-items:center">' +
-          '<button class="card-btn prompt" type="button" data-action="prompt-group" data-group-index="'+index+'">💬 ORDRE DE GROUPE</button>' +
+          '<button class="card-btn prompt" type="button" data-action="prompt-group" data-group-index="'+index+'" disabled>💬 ORDRE DE GROUPE</button>' +
           '<button class="btn danger small" type="button" data-action="dissolve" data-index="'+index+'">DISSOUDRE LE GROUPE</button>' +
         '</div>' +
       '</div>' +
@@ -1591,7 +1310,7 @@ function setupArenaListeners(){
     const expandAgentBtn = target.closest('button[data-action="expand-agent"]');
     if(expandAgentBtn){
       event.stopPropagation();
-      const agent = (window.arenaData?.connections||[]).find((c)=>c.id===expandAgentBtn.dataset.id);
+      const agent = (window.arenaData?.connections||[]).find((c)= disabled disabled>c.id===expandAgentBtn.dataset.id);
       if(agent) openConsole(agent.id);
       return;
     }
@@ -1742,12 +1461,7 @@ function closeNewCardModal(){
 }
 
 const PRESET_CONFIGS = {
-  'groq-llama': { label: 'Groq — Llama 3.3', kind: 'openai-compatible', authMode: 'environment', baseUrl: 'https://api.groq.com/openai/v1', requiredEnv: ['GROQ_API_KEY'], model: 'llama-3.3-70b-versatile', notes: 'Inférence ultra-rapide 500+ tok/s sur Groq.' },
-  'gpt-4o': { label: 'OpenAI — GPT-4o', kind: 'cli-session', authMode: 'session', command: 'codex', model: 'gpt-4o', notes: 'Codeur Principal & Architecture OpenAI.' },
-  'claude-3-7': { label: 'Anthropic — Claude 3.7', kind: 'cli-session', authMode: 'session', command: 'claude', model: 'claude-3-7-sonnet-latest', notes: 'Architecte Système & Raisonnement complexe.' },
-  'gemini-2-5-pro': { label: 'Google — Gemini 2.5 Pro', kind: 'cli-session', authMode: 'session', command: 'gemini', model: 'gemini-2.5-pro', notes: 'Super Contexte 2M tokens & Multimodal.' },
-  'grok-3': { label: 'xAI — Grok 3', kind: 'openai-compatible', authMode: 'environment', baseUrl: 'https://api.x.ai/v1', requiredEnv: ['XAI_API_KEY'], model: 'grok-3', notes: 'Raisonnement profond & Débogage xAI.' },
-  'mistral-large': { label: 'Mistral AI — Large 2', kind: 'api-key-env', authMode: 'environment', baseUrl: 'https://api.mistral.ai/v1', requiredEnv: ['MISTRAL_API_KEY'], model: 'mistral-large-latest', notes: 'Contrôle souverain & respect strict des consignes.' },
+  'ollama-local': { label: 'Profil Ollama local', kind: 'local-endpoint', providerId: 'ollama', authMode: 'none', baseUrl: 'http://127.0.0.1:11434', requiredEnv: [], notes: 'Profil local ; sélection du modèle dans Mother.' },
   'pi-ssh': { type: 'machine', label: 'Console Raspberry Pi (SSH)', platform: 'linux', transport: 'ssh', host: '192.168.1.50', user: 'pi', port: 22, notes: 'Console Linux ARM64 SSH' },
   'win-ssh': { type: 'machine', label: 'Console Windows 11 (SSH)', platform: 'windows', transport: 'ssh', host: '192.168.1.100', user: 'developer', port: 22, shell: 'powershell.exe', notes: 'Console Windows PowerShell SSH' }
 };
@@ -1806,7 +1520,9 @@ async function submitCreateCard(event){
         body: JSON.stringify({
           id,
           label,
-          kind: preset.kind || 'cli-session',
+          kind: preset.kind || 'local-endpoint',
+          providerId: preset.providerId,
+          authMode: preset.authMode,
           command: preset.command,
           baseUrl: preset.baseUrl,
           requiredEnv: preset.requiredEnv,
@@ -1884,12 +1600,12 @@ async function load(projectId){
       return '<tr>' +
         '<td><strong>' + esc(item.label) + '</strong> ' + (isLead ? '<span class="leader-badge" style="font-size:8.5px">👑 CHEF</span>' : '') + '</td>' +
         '<td><span class="role-badge ' + roleCls + '">' + icon + ' ' + esc(item.role) + '</span></td>' +
-        '<td><code>' + (item.authPath === 'cli' ? '💻 CLI (Éco)' : '⚡ API Direct') + '</code>' + (item.model ? ' · <span class="sub" style="font-size:10px">' + esc(item.model) + '</span>' : '') + '</td>' +
+        '<td><code>Profil local</code>' + (item.model ? ' · ' + esc(item.model) : '') + '</td>' +
         '<td><strong style="color:var(--green)">' + item.tasksCompleted + '</strong> mission(s)</td>' +
         '<td><strong>' + item.runsCount + '</strong> run(s)</td>' +
-        '<td>' + (item.totalTokens ? item.totalTokens.toLocaleString() + ' tok' : '—') + '</td>' +
-        '<td>' + (item.authPath === 'cli' ? '<span style="color:var(--green)">Forfait Éco</span>' : (hasActivity ? item.estimatedCostEur + ' €' : '0.00 €')) + '</td>' +
-        '<td><span class="status ready" style="font-size:9px">✓ CERTIFIÉ</span></td>' +
+        '<td>—</td>' +
+        '<td>Sans API IA externe</td>' +
+        '<td>Non attestée ici</td>' +
         '<td class="sub" style="font-size:10px">' + (item.lastActivity ? esc(new Date(item.lastActivity).toLocaleTimeString()) : 'Prêt') + '</td>' +
       '</tr>';
     }).join('') : '<tr><td colspan="9" class="empty">Aucune IA enregistrée dans la matrice</td></tr>';
@@ -1908,12 +1624,6 @@ el('refresh').addEventListener('click', () => load(el('project').value));
 el('btn-sync-folder').addEventListener('click', () => triggerFolderPicker());
 el('folder-picker').addEventListener('change', (event) => onNativeFolderPicked(event));
 el('btn-new-card').addEventListener('click', () => openNewCardModal());
-el('btn-open-credentials').addEventListener('click', () => openCredentialsModal());
-el('btn-configure-mistral').addEventListener('click', () => openCredentialsModal('mistral'));
-el('cred-provider').addEventListener('change', () => onCredProviderChange());
-el('btn-cred-toggle-eye').addEventListener('click', () => toggleKeyVisibility());
-el('form-credentials').addEventListener('submit', (e) => submitCredentialsForm(e));
-el('btn-cred-delete').addEventListener('click', () => deleteCredentialsKey(el('cred-provider').value));
 el('preset-model').addEventListener('change', () => updateCreationPresets());
 el('preset-role').addEventListener('change', () => updateCreationPresets());
 el('form-create-card').addEventListener('submit', (e) => submitCreateCard(e));
@@ -1937,12 +1647,6 @@ export function renderDashboardPage(): string {
       <div class="sub" id="generated">Chargement de la matrice…</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button class="btn" id="btn-configure-mistral" type="button" style="background:#241339;border-color:#9b63d8;color:#e5c7ff;font-size:11px;display:flex;align-items:center;gap:6px">
-        <span>🇫🇷</span> <span>CONFIGURER MISTRAL</span>
-      </button>
-      <button class="btn" id="btn-open-credentials" type="button" style="background:#0b2413;border-color:#1c5528;color:#7cff96;font-size:11px;display:flex;align-items:center;gap:6px">
-        <span>🔐</span> <span>COFFRE CLÉS API (AES-256)</span>
-      </button>
       <button class="btn" id="btn-new-card" type="button">+ NOUVELLE CARTE IA / CONSOLE</button>
     </div>
   </header>
@@ -1957,16 +1661,12 @@ export function renderDashboardPage(): string {
     <button class="nav-tab active" id="tab-btn-team" type="button" onclick="switchMainTab('team')">
       <span class="nav-tab-icon">👥</span>
       <span class="nav-tab-label">PAGE TEAM & ARÈNE</span>
-      <span class="nav-tab-badge" id="badge-team-count">11 IA · 4 Consoles</span>
+      <span class="nav-tab-badge" id="badge-team-count">Chargement…</span>
     </button>
     <button class="nav-tab" id="tab-btn-ledger" type="button" onclick="switchMainTab('ledger')">
       <span class="nav-tab-icon">📊</span>
       <span class="nav-tab-label">COMPTABILITÉ & BILAN DU TRAVAIL</span>
-      <span class="nav-tab-badge" style="color:var(--green)">Traçabilité & Coûts</span>
-    </button>
-    <button class="nav-tab" id="tab-btn-vault" type="button" onclick="switchMainTab('vault')">
-      <span class="nav-tab-icon">🔐</span>
-      <span class="nav-tab-label">COFFRE CLÉS API (AES-256)</span>
+      <span class="nav-tab-badge" style="color:var(--green)">Historique</span>
     </button>
     <button class="nav-tab" id="tab-btn-activity" type="button" onclick="switchMainTab('activity')">
       <span class="nav-tab-icon">⚡</span>
@@ -2077,33 +1777,12 @@ export function renderDashboardPage(): string {
             <th>Missions Complétées</th>
             <th>Runs Exécutés</th>
             <th>Volume Traité (Jetons)</th>
-            <th>Coût Estimé (€)</th>
-            <th>Certificat</th>
+            <th>Facturation IA</th>
+            <th>Validation</th>
             <th>Dernière Activité</th>
           </tr>
         </thead>
         <tbody id="agent-ledger-body"></tbody>
-      </table>
-    </section>
-  </div>
-
-  <!-- ================= VUE 3 : COFFRE CLÉS API (AES-256) ================= -->
-  <div id="view-vault" class="main-view" style="display:none">
-    <section class="panel" style="margin-bottom:0">
-      <div class="section-title">
-        <h2>🔐 Coffre-Fort Local de Clés API (Chiffrement AES-256-GCM)</h2>
-        <button class="btn" type="button" onclick="openCredentialsModal()">+ AJOUTER / CONFIGURER UNE CLÉ</button>
-      </div>
-      <div class="vault-security-badge" style="margin-bottom:14px">
-        <span>🛡️</span> <span>CHIFFREMENT LOCAL STRICT DANS <code>~/.superia/credentials/vault.enc</code> · AUCUN ENVOI DISTANT NON AUTORISÉ</span>
-      </div>
-      <p class="sub" style="margin-bottom:14px">
-        Toutes vos clés API (OpenAI, Anthropic, Gemini, Groq, Mistral, xAI, DeepSeek) sont chiffrées localement sur le disque de votre machine avec une clé matérielle dérivée.
-      </p>
-      <div class="label" style="margin-bottom:8px">CLÉS ENREGISTRÉES & SÉCURISÉES :</div>
-      <table>
-        <thead><tr><th>Fournisseur</th><th>Mode Authentification</th><th>Aperçu Clé Chiffrée</th><th>Statut</th><th>Gestion</th></tr></thead>
-        <tbody id="vault-tab-entries-body"></tbody>
       </table>
     </section>
   </div>
@@ -2185,86 +1864,6 @@ export function renderDashboardPage(): string {
   </div>
 
   <!-- Modal Coffre-Fort Chiffré AES-256-GCM : GESTIONNAIRE DE CLÉS API LOCALES -->
-  <div class="modal-backdrop" id="credentials-modal" onclick="if(event.target===this)closeCredentialsModal()">
-    <div class="modal-window" style="max-width:700px">
-      <div class="modal-head">
-        <div>
-          <strong style="color:var(--green);font-size:13px">🔐 COFFRE-FORT LOCAL DE CLÉS API & CHIFFREMENT (AES-256-GCM)</strong>
-          <div class="sub" style="color:#a9f5b5;font-size:10.5px">Stockage local sécurisé dans <code>~/.superia/credentials/vault.enc</code> avec clé dérivée machine (0600)</div>
-        </div>
-        <button class="btn secondary small" type="button" onclick="closeCredentialsModal()">✕</button>
-      </div>
-      <form id="form-credentials">
-        <div class="modal-body">
-          <div class="vault-security-badge" style="margin-bottom:12px">
-            <span>🛡️</span> <span>CHIFFREMENT LOCAL AES-256-GCM AUTOMATIQUE · AUCUNE CLÉ DANS GIT NI ENVOYÉE DISTANTE</span>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cred-provider">Fournisseur d'IA</label>
-              <select id="cred-provider">
-                <option value="groq">⚡ Groq (Llama 3.3 70B / DeepSeek R1 - Ultra Rapide & Éco)</option>
-                <option value="openai">🤖 OpenAI (GPT-4o, o3-mini, Codex)</option>
-                <option value="anthropic">🧠 Anthropic (Claude 3.7 Sonnet, Claude 3.5)</option>
-                <option value="gemini">🌐 Google Gemini (Gemini 2.5 Pro 2M ctx, Flash)</option>
-                <option value="xai">🚀 xAI (Grok 3, Grok 2, Grok Beta)</option>
-                <option value="mistral">🇫🇷 Mistral AI (Mistral Large 2, Codestral)</option>
-                <option value="deepseek">🔬 DeepSeek (DeepSeek V3, DeepSeek R1)</option>
-                <option value="openrouter">🔀 OpenRouter (Passerelle Multi-modèles)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="cred-mode">Mode d'authentification par défaut</label>
-              <select id="cred-mode">
-                <option value="cli">💻 Session CLI (Éco / Forfait / Local)</option>
-                <option value="api" selected>⚡ Clé API Directe (Jetons / Pay-as-you-go)</option>
-                <option value="hybrid">🔄 Hybride (Bascule automatique)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="cred-api-key" style="display:flex;justify-content:space-between;align-items:center">
-              <span>Clé API Secrète (Variable: <strong id="cred-env-name" style="color:var(--gold)">API_KEY</strong>)</span>
-              <span id="cred-status-note" style="font-size:10px"></span>
-            </label>
-            <div style="display:flex;gap:6px">
-              <input id="cred-api-key" type="password" placeholder="Collez votre clé API secrète (ex: gsk_..., sk-..., ...)" style="font-family:monospace;flex:1" />
-              <button class="btn secondary small" id="btn-cred-toggle-eye" type="button" title="Afficher/Masquer la clé" style="padding:0 10px">👁️</button>
-            </div>
-            <div class="sub" style="margin-top:3px;font-size:10px">
-              La clé sera automatiquement chiffrée avec AES-256-GCM avant écriture sur le disque de votre machine.
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="cred-url">URL d'API / Endpoint Personnalisé (Optionnel)</label>
-            <input id="cred-url" type="text" placeholder="https://api.groq.com/openai/v1" style="font-family:monospace;font-size:11px" />
-          </div>
-
-          <div id="cred-save-feedback" style="min-height:1.2em;font-size:11.5px;color:var(--green);font-weight:700;margin-top:6px"></div>
-
-          <!-- Tableau récapitulatif des clés chiffrées existantes -->
-          <div style="margin-top:14px">
-            <div class="label" style="margin-bottom:6px">ÉTAT DU COFFRE-FORT LOCAL CHIFFRÉ :</div>
-            <table>
-              <thead><tr><th>Fournisseur</th><th>Mode</th><th>Aperçu Sécurisé</th><th>Statut Coffre</th><th>Action</th></tr></thead>
-              <tbody id="vault-entries-body"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="modal-footer" style="display:flex;justify-content:space-between;align-items:center">
-          <button class="btn danger small" id="btn-cred-delete" type="button" style="display:none">🗑️ SUPPRIMER CETTE CLÉ</button>
-          <div style="display:flex;gap:8px">
-            <button class="btn secondary" type="button" onclick="closeCredentialsModal()">FERMER</button>
-            <button class="btn" type="submit" style="background:#14381e;border-color:var(--green);color:var(--green)">🔒 CHIFFRER & ENREGISTRER LOCALEMENT</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Modal Configuration Détaillée Agent / Rôle Chef / Prompt Système -->
   <div class="modal-backdrop" id="config-modal" onclick="if(event.target===this)closeConfigModal()">
     <div class="modal-window">
@@ -2302,31 +1901,6 @@ export function renderDashboardPage(): string {
             </div>
           </div>
 
-          <!-- Mode d'authentification 2 Chemins & Clé API Personnalisée -->
-          <div class="form-row">
-            <div class="form-group">
-              <label for="cfg-auth-path">Mode d'authentification</label>
-              <select id="cfg-auth-path">
-                <option value="cli">💻 Session CLI (Éco / Forfait local)</option>
-                <option value="api">⚡ Clé API Directe (Jetons / Pay-as-you-go)</option>
-                <option value="hybrid">🔄 Hybride (Session CLI + Clé API)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="cfg-base-url">Base URL API (Optionnel)</label>
-              <input id="cfg-base-url" type="text" placeholder="https://api.openai.com/v1" style="font-family:monospace;font-size:11px" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="cfg-api-key" style="display:flex;justify-content:space-between;align-items:center">
-              <span>Clé API spécifique pour cet agent</span>
-              <span id="cfg-key-preview" style="font-size:10px"></span>
-            </label>
-            <input id="cfg-api-key" type="password" placeholder="Laissez vide pour conserver la clé chiffrée actuelle" style="font-family:monospace" />
-            <div class="sub" style="font-size:9.5px;margin-top:2px">Saisir une nouvelle clé la chiffrera immédiatement en AES-256-GCM.</div>
-          </div>
-
           <div class="form-group">
             <label for="cfg-prompt">Prompt Système d'Orchestration (Auto-adapté au rôle)</label>
             <textarea id="cfg-prompt" rows="6" style="font-family:monospace;font-size:11px"></textarea>
@@ -2356,14 +1930,7 @@ export function renderDashboardPage(): string {
             <div class="form-group">
               <label for="preset-model">Fournisseur & Modèle</label>
               <select id="preset-model">
-                <optgroup label="Fournisseurs IA">
-                  <option value="groq-llama">Groq (Llama 3.3 70B / Ultra-Rapide)</option>
-                  <option value="gpt-4o">OpenAI (GPT-4o)</option>
-                  <option value="claude-3-7">Anthropic (Claude 3.7 Sonnet)</option>
-                  <option value="gemini-2-5-pro">Google (Gemini 2.5 Pro)</option>
-                  <option value="grok-3">xAI (Grok 3)</option>
-                  <option value="mistral-large">Mistral AI (Large 2)</option>
-                </optgroup>
+                <optgroup label="IA locale"><option value="ollama-local">Profil Ollama local</option></optgroup>
                 <optgroup label="Consoles Machines">
                   <option value="pi-ssh">Raspberry Pi 5 (SSH / ARM64)</option>
                   <option value="win-ssh">Windows 11 Station (SSH / PowerShell)</option>
