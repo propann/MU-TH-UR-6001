@@ -40,24 +40,24 @@ function summary(providerId, overrides = {}) {
   };
 }
 
-test("zero-budget routing prefers an installed included provider", () => {
+test("zero-budget routing refuses even an installed included provider", () => {
   const decision = routeProvider(
     checks({ "codex-cli": true, "mistral-vibe": true }),
     request(),
   );
-  assert.equal(decision.recommendedProviderId, "codex-cli");
-  assert.equal(decision.launchAllowed, true);
+  assert.equal(decision.recommendedProviderId, undefined);
+  assert.equal(decision.launchAllowed, false);
   assert.equal(decision.candidates.find((item) => item.id === "mistral-vibe").eligible, false);
   assert.ok(decision.candidates.find((item) => item.id === "mistral-vibe").rejectedBy.some((reason) => reason.includes("hors budget")));
 });
 
-test("low budget selects Vibe when Codex is unavailable", () => {
+test("low budget cannot authorize Vibe when Codex is unavailable", () => {
   const decision = routeProvider(
     checks({ "mistral-vibe": true }),
     request({ budget: "low" }),
   );
-  assert.equal(decision.recommendedProviderId, "mistral-vibe");
-  assert.equal(decision.launchAllowed, true);
+  assert.equal(decision.recommendedProviderId, undefined);
+  assert.equal(decision.launchAllowed, false);
 });
 
 test("build requiring commands excludes Vibe and every non-ready adapter", () => {
@@ -71,7 +71,7 @@ test("build requiring commands excludes Vibe and every non-ready adapter", () =>
   assert.ok(decision.candidates.find((item) => item.id === "claude-code").rejectedBy.some((reason) => reason.includes("adaptateur planned")));
 });
 
-test("readiness can block launch without falsifying the provider recommendation", () => {
+test("readiness blockers remain visible while legacy routing is disabled", () => {
   const decision = routeProvider(
     checks({ "codex-cli": true }),
     request({
@@ -79,12 +79,12 @@ test("readiness can block launch without falsifying the provider recommendation"
       readinessBlockers: ["Preuve Bubblewrap: absente"],
     }),
   );
-  assert.equal(decision.recommendedProviderId, "codex-cli");
+  assert.equal(decision.recommendedProviderId, undefined);
   assert.equal(decision.launchAllowed, false);
-  assert.deepEqual(decision.launchBlockedBy, ["Preuve Bubblewrap: absente"]);
+  assert.ok(decision.launchBlockedBy.includes("Preuve Bubblewrap: absente"));
 });
 
-test("trusted local measurements can reorder eligible providers as a bounded secondary signal", () => {
+test("trusted historical measurements cannot authorize retired providers", () => {
   const benchmarks = {
     "codex-cli:plan": summary("codex-cli", {
       successCount: 0,
@@ -100,7 +100,7 @@ test("trusted local measurements can reorder eligible providers as a bounded sec
     checks({ "codex-cli": true, "mistral-vibe": true }),
     request({ budget: "low", benchmarks }),
   );
-  assert.equal(decision.recommendedProviderId, "mistral-vibe");
+  assert.equal(decision.recommendedProviderId, undefined);
   assert.ok(decision.candidates.find((item) => item.id === "mistral-vibe").benchmarkScore > 0);
   assert.ok(decision.candidates.find((item) => item.id === "codex-cli").benchmarkScore < 0);
 });
@@ -120,7 +120,8 @@ test("insufficient measurements are visible but ignored", () => {
   );
   const candidate = decision.candidates.find((item) => item.id === "codex-cli");
   assert.equal(candidate.benchmarkScore, 0);
-  assert.ok(candidate.reasons.some((reason) => reason.includes("2/3")));
+  assert.equal(candidate.eligible, false);
+  assert.ok(candidate.rejectedBy.some(reason => reason.includes("Politique IA locale")));
 });
 
 test("benchmarks never make a forbidden provider eligible", () => {
@@ -137,4 +138,12 @@ test("benchmarks never make a forbidden provider eligible", () => {
   assert.equal(candidate.eligible, false);
   assert.equal(candidate.score, 0);
   assert.ok(candidate.rejectedBy.some((reason) => reason.includes("adaptateur planned")));
+});
+
+ test("even a forged ready local mission descriptor cannot enable the retired router", () => {
+  const provider = {...checks({"codex-cli":true})[0], id:"ollama", transport:"local", cost:"local", status:"ready", capabilities:{readRepository:true,writeFiles:true,runCommands:true,structuredOutput:true,offline:true}};
+  const decision=routeProvider([provider],request({budget:"any",allowApi:true,readyForRealAgents:true,preferredProviders:["ollama"]}));
+  assert.equal(decision.launchAllowed,false);
+  assert.equal(decision.recommendedProviderId,undefined);
+  assert.equal(decision.candidates[0].eligible,false);
 });
