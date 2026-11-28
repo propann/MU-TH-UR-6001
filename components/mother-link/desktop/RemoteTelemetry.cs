@@ -1,69 +1,47 @@
-using System.Net;
-using System.Net.Security;
-using System.Security.Authentication;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace MotherLink.Desktop;
 
-// Independent desktop client identity, never the coordinator's private key.
-// Explicit enrollment in the current user's local configuration only.
-sealed class RemoteTelemetry : IDisposable
+// One TLS implementation: the installed Go agent, invoked without shell or elevation.
+static class RemoteTelemetry
 {
-    readonly HttpClient http;
-    readonly X509Certificate2 client;
-    readonly X509Certificate2 server;
-    readonly Uri endpoint;
-    readonly string nodeId;
-    RemoteTelemetry(HttpClient http, X509Certificate2 client, X509Certificate2 server, Uri endpoint, string nodeId)
-    { this.http = http; this.client = client; this.server = server; this.endpoint = endpoint; this.nodeId = nodeId; }
-    public static RemoteTelemetry? Load()
+    public static async Task<string> Read(CancellationToken token)
     {
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotherLink");
-        string path = Path.Combine(dir, "peer.json");
-        if (!File.Exists(path)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllText(path));
-        var root = doc.RootElement;
-        string id = root.GetProperty("nodeId").GetString() ?? "";
-        var uri = new Uri(root.GetProperty("url").GetString() ?? "");
-        if (uri.Scheme != "https" || !IPAddress.TryParse(uri.Host, out _) || uri.IsDefaultPort ||
-            uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "" ||
-            !System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]{0,62}$"))
-            throw new InvalidDataException("Pairing invalid");
-        var server = X509Certificate2.CreateFromPemFile(Path.Combine(dir, "peer.crt"));
-        X509Certificate2? client = null;
+        if (!File.Exists(Path.Combine(dir,"peer.json"))) return "non appairé";
+        string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"MotherLink","mother-link.exe");
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("telemetry"); start.ArgumentList.Add("-dir"); start.ArgumentList.Add(dir);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(9));
+        using var p = Process.Start(start) ?? throw new InvalidOperationException("Sonde Go indisponible");
         try
         {
-            using var pem = X509Certificate2.CreateFromPemFile(Path.Combine(dir,"identity","identity.crt"), Path.Combine(dir,"identity","identity.key"));
-            client = new X509Certificate2(pem.Export(X509ContentType.Pkcs12), (string?)null, X509KeyStorageFlags.EphemeralKeySet);
-            var expected = server.GetCertHash(HashAlgorithmName.SHA256);
-            var handler = new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false,
-                SslProtocols = SslProtocols.Tls13, ClientCertificateOptions = ClientCertificateOption.Manual };
-            handler.ClientCertificates.Add(client);
-            handler.ServerCertificateCustomValidationCallback = (_, cert, _, errors) =>
-                cert != null &&
-                (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None &&
-                DateTime.UtcNow >= cert.NotBefore.ToUniversalTime() && DateTime.UtcNow <= cert.NotAfter.ToUniversalTime() &&
-                CryptographicOperations.FixedTimeEquals(expected, cert.GetCertHash(HashAlgorithmName.SHA256));
-            return new RemoteTelemetry(new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5), MaxResponseContentBufferSize = 65536 }, client, server, uri, id);
+            var stdout = p.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr = p.StandardError.ReadToEndAsync(timeout.Token);
+            await p.WaitForExitAsync(timeout.Token);
+            string output = await stdout, error = await stderr;
+            if (p.ExitCode != 0)
+            {
+                string message = error.Replace("\r"," ").Replace("\n"," ").Trim();
+                return "hors ligne / " + (message.Length > 240 ? message[..240] : message);
+            }
+            using var doc = JsonDocument.Parse(output);
+            var root = doc.RootElement;
+            string id = root.GetProperty("nodeId").GetString() ?? "?";
+            if (root.GetProperty("state").GetString() != "available") return id + " : GPU non mesurable";
+            static string Value(JsonElement e,string k) => e.TryGetProperty(k,out var v) && v.ValueKind == JsonValueKind.Number ? v.ToString() : "—";
+            return id + " / " + string.Join("\n",root.GetProperty("gpus").EnumerateArray().Take(8).Select(g =>
+                g.GetProperty("name").GetString() + " | VRAM " + Value(g,"usedMiB") + "/" + Value(g,"totalMiB") +
+                " MiB | GPU " + Value(g,"utilization") + " % | " + Value(g,"temperature") + " °C | " + Value(g,"powerW") + " W"));
         }
-        catch { client?.Dispose(); server.Dispose(); throw; }
+        catch (OperationCanceledException)
+        {
+            if (!p.HasExited) p.Kill();
+            if (token.IsCancellationRequested) throw;
+            return "hors ligne / délai de sonde dépassé";
+        }
     }
-    public async Task<string> Read(CancellationToken token)
-    {
-        using var r = await http.GetAsync(new Uri(endpoint,"/v1/gpu"), token);
-        r.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(token));
-        var root = doc.RootElement;
-        if (root.GetProperty("nodeId").GetString() != nodeId) throw new InvalidDataException("Node mismatch");
-        if (root.GetProperty("state").GetString() != "available") return nodeId + " : GPU non mesurable";
-        var observed = root.GetProperty("observedAt").GetDateTimeOffset();
-        if (Math.Abs((DateTimeOffset.UtcNow - observed).TotalSeconds) > 30) return nodeId + " : mesure périmée";
-        static string Value(JsonElement e,string k) => e.TryGetProperty(k,out var v) && v.ValueKind == JsonValueKind.Number ? v.ToString() : "—";
-        return nodeId + " / " + string.Join("\n",root.GetProperty("gpus").EnumerateArray().Take(8).Select(g =>
-            g.GetProperty("name").GetString() + " | VRAM " + Value(g,"usedMiB") + "/" + Value(g,"totalMiB") +
-            " MiB | GPU " + Value(g,"utilization") + " % | " + Value(g,"temperature") + " °C | " + Value(g,"powerW") + " W"));
-    }
-    public void Dispose() { http.Dispose(); client.Dispose(); server.Dispose(); }
 }
