@@ -18,3 +18,7 @@ Quant Core : lecture seule depuis le bridge, aucune commande financière pendant
 les tests, dry-run conservé. Ne jamais démarrer tous les services pour un test.
 Commentaires et documentation opérateur en français, contrôles les plus ciblés
 possibles, Bash syntax-check et `git diff --check` avant publication.
+
+## Frontières de l'architecture — décision du 28 novembre 2026
+
+Obsidian + SuperIA Bridge est la finalité utilisateur. Mother Link est uniquement le transport et la supervision des moteurs IA locaux. Mother/SuperIA orchestre les capacités ; Sonic Lab, Quant Core et Az-N8N gardent leurs responsabilités et leurs recettes propres. Aucune inférence IA externe, même gratuite, ni fallback cloud dans la cible. Préserver les données historiques et les protections indépendantes lors du retrait des anciens adaptateurs. Ne pas mélanger les chantiers ni déclarer qualifié un module non testé physiquement. Lire docs/mother/CONTRATS-MODULES.md et docs/mother/PLAN-LIVRAISON-2026-11-28.md avant toute intégration transversale.
