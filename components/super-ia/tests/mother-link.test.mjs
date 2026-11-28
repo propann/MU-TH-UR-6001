@@ -17,3 +17,32 @@ test("link candidate failure falls back to local but not duplicate SSH transport
  await assert.rejects(pool.acquire(target.model,new AbortController().signal));
  lease.release();
 });
+
+test("legacy trading tools fail closed when QuantCore is disabled", async()=>{
+ const {runChatTool}=await import("../dist/web/server.js");
+ const previous=process.env.MOTHER_QUANT_ENABLED;
+ process.env.MOTHER_QUANT_ENABLED="0";
+ try{
+  for(const name of ["mother_trading_status","mother_trading_logs"]){
+   await assert.rejects(()=>runChatTool(name,{}), /QuantCore non activé/);
+  }
+ }finally{
+  if(previous===undefined)delete process.env.MOTHER_QUANT_ENABLED;
+  else process.env.MOTHER_QUANT_ENABLED=previous;
+ }
+});
+test("local lease can be released and reacquired without duplicate SSH fallback",async()=>{
+ const ports=[];
+ const pool=new ChatNodePool([{port:11434,model:target.model,digest:target.digest},{port:11435,model:target.model,digest:target.digest}],true,async t=>{ports.push(t.port)},undefined,[target]);
+ const signal=new AbortController().signal;
+ const first=await pool.acquire(target.model,signal);
+ assert.equal(first.node,"pop-os");
+ first.release();
+ const second=await pool.acquire(target.model,signal);
+ try{
+  first.release();
+  await assert.rejects(pool.acquire(target.model,signal));
+  assert.equal(second.node,"pop-os");
+  assert.deepEqual(ports,[11434,11434]);
+ }finally{second.release();}
+});
