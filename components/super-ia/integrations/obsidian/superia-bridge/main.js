@@ -379,8 +379,8 @@ class PreferencesModal extends Modal {
 class AILabModal extends Modal {
   constructor(plugin){super(plugin.app);this.plugin=plugin;this.generation=0;}
   onOpen(){
-    this.contentEl.empty();this.contentEl.addClass('superia-ai-lab');this.contentEl.createEl('h2',{text:'MOTHER // AI LAB'});
-    this.contentEl.createEl('p',{text:'État réel des nœuds Ollama · lecture seule'});
+    this.contentEl.empty();this.contentEl.addClass('superia-ai-lab');this.contentEl.createEl('h2',{text:'MOTHER // LINK & AI LAB'});
+    this.contentEl.createEl('p',{text:'Calcul local distribué · télémétrie en lecture seule'});
     this.contentEl.createEl('button',{text:'Actualiser',type:'button'}).onclick=()=>void this.refresh();
     this.body=this.contentEl.createDiv();void this.refresh();
   }
@@ -391,16 +391,28 @@ class AILabModal extends Modal {
       if(generation!==this.generation)return;
       this.body.empty();
       this.body.createEl('p',{text:'Routeur : '+data.router+' · RAG : '+data.rag+' · budget '+data.ragBudgetMs+' ms · outils QuantCore : '+data.quantTools});
-      for(const node of (Array.isArray(data.nodes)?data.nodes:[]).slice(0,2)){
-        this.body.createEl('h3',{text:node.name+' · '+(node.online?'EN LIGNE':'HORS LIGNE')});
-        this.body.createEl('p',{text:node.configured?'Nœud configuré':'Nœud non configuré'});
-        if(node.online){const loaded=Array.isArray(node.loaded)?node.loaded:[];const bytes=loaded.map(m=>m.vram).filter(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0);this.body.createEl('p',{text:loaded.length+' modèle(s) chargé(s) · VRAM Ollama '+(bytes.length===loaded.length?(bytes.reduce((a,b)=>a+b,0)/2**30).toFixed(2)+' Gio':'inconnue')+' · VRAM libre globale non mesurée'});}
+      for(const node of (Array.isArray(data.nodes)?data.nodes:[]).slice(0,32)){
+        const state=node.state==='busy'?'OCCUPÉ':node.state==='degraded'?'DÉGRADÉ':node.online?'EN LIGNE':'HORS LIGNE';
+        this.body.createEl('h3',{text:node.name+' · '+state});
+        this.body.createEl('p',{text:(node.configured?'Nœud configuré':'Nœud non configuré')+' · '+(node.transport==='mother-link'?'Mother Link / mTLS':'Ollama local ou tunnel historique')});
+        const loaded=Array.isArray(node.loaded)?node.loaded:[];
+        const known=node.online&&(node.residencyKnown===true||(node.residencyKnown===undefined&&node.transport!=='mother-link'));
+        const gib=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0?(n/2**30).toFixed(2)+' Gio':'Inconnue';
+        if(node.online){const bytes=loaded.map(m=>m.vram);this.body.createEl('p',{text:known?loaded.length+' modèle(s) chargé(s) · VRAM Ollama '+(bytes.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0)?gib(bytes.reduce((a,b)=>a+b,0)):'inconnue'):'Résidence des modèles inconnue'});}
+        if(Array.isArray(node.gpus)&&node.gpus.length){
+          for(const gpu of node.gpus){
+            const card=this.body.createDiv();
+            card.createEl('strong',{text:gpu.name});
+            card.createEl('p',{text:gpu.usedMiB+' / '+gpu.totalMiB+' MiB · GPU '+(gpu.utilization??'—')+' % · '+(gpu.temperature??'—')+' °C · '+(gpu.powerW??'—')+' W'});
+            card.createEl('progress',{attr:{max:String(gpu.totalMiB),value:String(gpu.usedMiB),'aria-label':'Mémoire GPU utilisée'}});
+          }
+        }else this.body.createEl('p',{text:'Télémétrie GPU globale indisponible'});
         const table=this.body.createDiv({cls:'superia-ai-table-wrap'}).createEl('table'),head=table.createEl('thead').createEl('tr');
         for(const label of ['Modèle','Disque','VRAM chargée','Autorisé'])head.createEl('th',{text:label});
         const tbody=table.createEl('tbody');
         for(const model of (node.models||[]).slice(0,32)){
-          const row=tbody.createEl('tr'),loaded=(node.loaded||[]).find(m=>m.name===model.name);
-          for(const value of [model.name,(model.size/2**30).toFixed(2)+' Gio',loaded?(loaded.vram/2**30).toFixed(2)+' Gio':'Non chargé',model.authorized?'Oui':'Non'])row.createEl('td',{text:value});
+          const row=tbody.createEl('tr'),resident=loaded.find(m=>m.name===model.name);
+          for(const value of [model.name,gib(model.size),!known?'Inconnue':resident?gib(resident.vram):'Non chargé',model.authorized?'Oui':'Non'])row.createEl('td',{text:value});
         }
       }
       const metrics=this.body.createDiv();
@@ -455,7 +467,7 @@ class SuperIAView extends ItemView {
     this.historyButton=actions.createEl('button',{text:'Historique',type:'button'});
     this.historyButton.onclick=()=>new HistoryModal(this).open();
     actions.createEl('button',{text:'Trading',type:'button'}).onclick=()=>void this.plugin.activateTrading();
-    actions.createEl('button',{text:'AI Lab',type:'button'}).onclick=()=>new AILabModal(this.plugin).open();
+    actions.createEl('button',{text:'Mother Link',type:'button'}).onclick=()=>new AILabModal(this.plugin).open();
     this.clearButton = actions.createEl('button', { text: 'Nouveau', type: 'button' });
     this.preferences=new PreferencesModal(this);
     this.settingsToggle.onclick=()=>this.preferences.open();
