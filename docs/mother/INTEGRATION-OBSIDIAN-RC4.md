@@ -19,3 +19,7 @@ Compilation, tests combinés, affichage réel du plugin, résidence distante dep
 2. Sonic Studio : intégrer séparément la branche Sonic et résoudre les recouvrements serveur/plugin.
 3. QuantCore.
 4. RSS.
+
+## Résultat de compilation et tests physiques opérateur
+
+Première exécution sur le clone isolé ~/MU-TH-UR-6001-obsidian-test : compilation réussie, npm audit 0 vulnérabilité, 263/264 tests, échec unique du contrat UI cherchant l'ancien bouton AI Lab ; node --check du plugin réussi. Correctif c96f42a304b883ee735c72c21e2115e9164a207d : nouveau libellé Mother Link et assertions supplémentaires de rendu GPU, résidence et état inconnu. Nouvelle exécution opérateur : 264/264 pass, 0 fail/cancelled/skipped/todo, durée 5841.338058 ms. Recette logicielle de cet incrément validée ; télémétrie réelle depuis le coordinateur Linux et plugin Obsidian en coffre de test encore à qualifier. Aucun déploiement de production attesté.
