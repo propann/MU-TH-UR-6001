@@ -93,7 +93,7 @@ func (a *agent) verified(ctx context.Context,name string)bool{
 func fail(w http.ResponseWriter,status int,msg string){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":msg})}
 func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.TLS==nil || len(r.TLS.VerifiedChains)==0{fail(w,401,"certificat client requis");return}
- if len(r.TLS.PeerCertificates)>0 && a.telemetryOnly[sha256.Sum256(r.TLS.PeerCertificates[0].Raw)] && r.URL.Path!="/v1/gpu"{fail(w,403,"identité télémétrie uniquement");return}
+ if len(r.TLS.PeerCertificates)>0 && a.telemetryOnly[sha256.Sum256(r.TLS.PeerCertificates[0].Raw)] && r.URL.Path!="/v1/gpu" && r.URL.Path!="/v1/inventory"{fail(w,403,"identité télémétrie uniquement");return}
  if r.URL.RawQuery!=""{fail(w,400,"query non autorisée");return}
  ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
  switch r.URL.Path {
@@ -104,6 +104,12 @@ func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
   state:="online";if e!=nil{state="degraded";rows=nil}else if len(a.slot)>0{state="busy"}
   w.Header().Set("Content-Type","application/json")
   _=json.NewEncoder(w).Encode(map[string]any{"protocol":1,"nodeId":a.nodeID,"os":runtime.GOOS,"arch":runtime.GOARCH,"logicalCPU":runtime.NumCPU(),"state":state,"models":rows,"capacity":1,"active":len(a.slot)})
+ case "/v1/inventory":
+  if r.Method!="GET"{fail(w,405,"méthode refusée");return}
+  probe,stop:=context.WithTimeout(ctx,5*time.Second);defer stop()
+  snapshot:=a.readInventory(probe)
+  w.Header().Set("Content-Type","application/json")
+  _=json.NewEncoder(w).Encode(snapshot)
  case "/v1/gpu":
   if r.Method!="GET"{fail(w,405,"méthode refusée");return}
   w.Header().Set("Content-Type","application/json")
