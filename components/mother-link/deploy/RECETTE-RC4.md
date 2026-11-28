@@ -47,3 +47,7 @@ Journal opérateur Pop!_OS, code 60532b2 : `bash -n deploy/build-deb.sh`, fabric
 ### Vérification du paquet corrigé
 
 Journal opérateur Pop!_OS 28 novembre 2026, 15 h 32, SHA `eb5772a` : reconstruction Debian RC4 réussie ; dpkg-deb confirme répertoires et binaire 0755, unité systemd et documentation 0644, propriétaires root/root. SHA256SUMS régénéré puis `sha256sum -c SHA256SUMS` réussi. Le nouveau digest exact n'est pas affiché dans le journal ; ne pas réutiliser l'ancien. Fabrication Linux AMD64 qualifiée, installation et recette physique non effectuées. Prochaine porte : compilation Go Windows native, desktop .NET et paquet Windows.
+
+## Qualification Windows native — 28 novembre 2026
+
+Journal opérateur Windows amd64 : Go 1.27.4 et SDK .NET 8.0.428 installés ; SDK 10.0.403 également présent. `go test ./...` réussi (3.732s), `go vet ./...` sans diagnostic, build Release net8.0-windows réussi, publication autonome win-x64 et fabrication du dossier dist/windows-x64 réussies. Deux avertissements C# CS0108 (ControlCenter.Name) et CS8602 (status.Text) observés ; correctifs de renommage ModelName et de valeur de repli ajoutés, à recompiler. Le SHA exact du clone Windows n'a pas été affiché ; la vérification des empreintes du paquet final et la recette physique restent ouvertes. Aucun remplacement de RC3 ou changement de service.
