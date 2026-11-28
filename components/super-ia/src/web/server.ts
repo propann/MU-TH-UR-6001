@@ -23,7 +23,7 @@ import { createObsidianEntry } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
-import { configuredLinkTargets, inspectLink } from "./mother-link.js";
+import { configuredLinkTargets, inspectLink, inspectLinkTelemetry } from "./mother-link.js";
 import { renderMusicalNote } from "./musical-note.js";
 import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "./quant-tools.js";
 import { chatPolicy, selectToolNames } from "./chat-policy.js";
@@ -778,10 +778,16 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             const [inventory,runtime]=await Promise.all([query("/api/tags"),query("/api/ps")]);
             const models=(Array.isArray(inventory.models)?inventory.models:[]).filter((m:any)=>typeof m.name==="string"&&isLocalChatModelName(m.name)&&!m.remote_host&&!m.remote_model).slice(0,32).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:targets.length?targets.some(t=>t.port===port&&t.model===m.name&&t.digest===m.digest):port===11434}));
             const loaded=(Array.isArray(runtime.models)?runtime.models:[]).filter((m:any)=>models.some((n:any)=>n.name===m.name)).slice(0,16).map((m:any)=>({name:m.name,vram:Number(m.size_vram)||0,context:Number(m.context_length)||null}));
-            return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded};
-          }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[]};}
+            return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded,residencyKnown:true};
+          }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[],residencyKnown:false};}
         }));
-        const linkNodes=await Promise.all([...new Map(linkTargets.map(t=>[t.id,t])).values()].map(async t=>{try{const d=await inspectLink(t,AbortSignal.timeout(8000));return {name:t.id,online:d.state!=="degraded",configured:true,state:d.state,transport:"mother-link",models:d.models.filter((m:any)=>linkTargets.some(n=>n.id===t.id&&n.model===m.name&&n.digest===m.digest)).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:true})),loaded:[]};}catch{return {name:t.id,online:false,configured:true,state:"offline",transport:"mother-link",models:[],loaded:[]};}}));
+        const linkNodes=await Promise.all([...new Map(linkTargets.map(t=>[t.id,t])).values()].map(async t=>{
+          try{
+            const [d,telemetry]=await Promise.all([inspectLink(t,AbortSignal.timeout(6000)),inspectLinkTelemetry(t,linkTargets)]);
+            const models=d.models.filter((m:any)=>linkTargets.some(n=>n.id===t.id&&n.model===m.name&&n.digest===m.digest)).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:true}));
+            return {name:t.id,online:d.state!=="degraded",configured:true,state:d.state,transport:"mother-link",models,...telemetry,loaded:telemetry.loaded.filter(m=>models.some((n:any)=>n.name===m.name))};
+          }catch{return {name:t.id,online:false,configured:true,state:"offline",transport:"mother-link",models:[],loaded:[],residencyKnown:false,gpus:null};}
+        }));
         sendJson(response,200,{nodes:[...nodes.filter((_,i)=>!linkTargets.length||i===0),...linkNodes],automatic:true,router:linkTargets.length?"mother-link":chatPool?"catalogue":"local",rag:process.env.MOTHER_RAG_LEXICAL_ONLY==="0"?"hybride":"lexical",ragBudgetMs:5000,quantTools:quantEnabled()?quantTools.length:0});return;
       }
 
