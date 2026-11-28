@@ -1,0 +1,21 @@
+# Intégration Mother / Obsidian RC4
+
+Décision opérateur : terminer Mother et Mother Link dans Obsidian avant Sonic Studio, puis QuantCore, puis RSS. Ne pas fusionner Sonic à ce stade. Ne pas déployer sur develop/main ni modifier les services actifs sans validation.
+
+## Architecture
+Obsidian -> passerelle /ia/ -> SuperIA -> Ollama local 11434 ou Mother Link mTLS Windows. Le transport SSH historique reste disponible pour retour arrière, sans compter deux fois le même nœud. Les certificats d'inférence restent côté serveur, jamais dans le plugin. Le service natif RC4 n'est pas modifié.
+
+## Incrément
+Réutilisation du GET /api/ai/nodes déjà publié. Télémétrie distante /api/ps filtrée par digest et /v1/gpu vérifiée par nodeId. Requêtes concurrentes avec délais bornés. Télémétrie Linux par /usr/bin/nvidia-smi, sans shell ni arguments utilisateur. Affichage Mother Link dans AI Lab : état, GPU, mémoire, température, puissance, résidence et performances. Échec de télémétrie distinct d'un modèle non résident. Aucun changement de politique d'admission ou de routage. Pas de partage de VRAM pour un seul modèle.
+
+## Validation isolée
+Sur Pop!_OS, nouveau worktree ou clone de integration/obsidian-local-rc4, sans toucher à la copie de production. Dans components/super-ia : npm ci, npm test, node --check integrations/obsidian/superia-bridge/main.js. Les 262 tests antérieurs sont une référence de branche, pas une preuve de réussite de cet incrément. Deux nouveaux tests unitaires de projection ajoutés. Démarrer ensuite un laboratoire sur 127.0.0.1:3220 avec SUPERIA_LOCAL_CHAT_TARGETS et SUPERIA_MOTHER_LINK_TARGETS issus des catalogues de test existants, répertoires d'état et coffre isolés, MOTHER_QUANT_ENABLED=0. Vérifier GET /api/ai/nodes : deux nœuds, aucun doublon SSH, GPU locaux et distants, résidence, états dégradés, absence de certificats et chemins privés dans la réponse. Vérifier le plugin dans un coffre de test avant copie en production. Pas de changement du coffre principal ni des services pendant la recette.
+
+## Portes restantes
+Compilation, tests combinés, affichage réel du plugin, résidence distante depuis le coordinateur Linux vers Windows (la recette native antérieure portait sur le sens inverse), reconnexion, pare-feu fail-closed, reboot séquentiel. La passerelle LAN Obsidian existante ne devient pas authentifiée par le seul fait que Mother Link utilise mTLS ; ne pas exposer sur Internet. Optimisation du routage selon résidence à étudier après preuve fonctionnelle. Documentation de qualification à réconcilier avant fusion.
+
+## Suite
+1. Mother / Mother Link / Obsidian.
+2. Sonic Studio : intégrer séparément la branche Sonic et résoudre les recouvrements serveur/plugin.
+3. QuantCore.
+4. RSS.
