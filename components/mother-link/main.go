@@ -15,6 +15,7 @@ import (
  "net/http"
  "os"
  "regexp"
+ "runtime"
  "strings"
  "time"
 )
@@ -23,6 +24,7 @@ const upstream = "http://127.0.0.1:11434"
 const maxBody = 16 << 20
 
 type config struct {
+ NodeID string
  Listen string
  Cert string
  Key string
@@ -38,6 +40,7 @@ type model struct {
  RemoteModel string `json:"remote_model"`
 }
 type agent struct {
+ nodeID string
  allowed map[string]string
  client *http.Client
  slot chan struct{}
@@ -45,7 +48,9 @@ type agent struct {
 var digestPattern = regexp.MustCompile("^(sha256:)?[a-fA-F0-9]{64}$")
 var namePattern = regexp.MustCompile("^[a-zA-Z0-9._:/-]{1,180}$")
 
+var nodeIDPattern=regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,62}$")
 func validConfig(c config) error {
+ if c.NodeID!=""&&!nodeIDPattern.MatchString(c.NodeID){return errors.New("NodeID invalide")}
  if c.Engine!=nil{if !engineSupported(){return errors.New("Supervision Ollama réservée à Windows")};if e:=validateEngine(c.Engine);e!=nil{return e}}
  host,port,err:=net.SplitHostPort(c.Listen)
  if err!=nil || net.ParseIP(host)==nil || net.ParseIP(host).IsUnspecified() || port=="" {return errors.New("Listen : adresse IP explicite requise")}
@@ -87,6 +92,13 @@ func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.URL.RawQuery!=""{fail(w,400,"query non autorisée");return}
  ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
  switch r.URL.Path {
+ case "/v1/node":
+  if r.Method!="GET"{fail(w,405,"méthode refusée");return}
+  probe,stop:=context.WithTimeout(ctx,5*time.Second);defer stop()
+  rows,e:=a.inventory(probe,"/api/tags")
+  state:="online";if e!=nil{state="degraded";rows=nil}else if len(a.slot)>0{state="busy"}
+  w.Header().Set("Content-Type","application/json")
+  _=json.NewEncoder(w).Encode(map[string]any{"protocol":1,"nodeId":a.nodeID,"os":runtime.GOOS,"arch":runtime.GOARCH,"logicalCPU":runtime.NumCPU(),"state":state,"models":rows,"capacity":1,"active":len(a.slot)})
  case "/healthz","/api/tags","/api/ps":
   if r.Method!="GET"{fail(w,405,"méthode refusée");return}
   path:=r.URL.Path;if path=="/healthz"{path="/api/tags"}
@@ -131,7 +143,7 @@ func buildServer(path string)(*http.Server,config,error){
  if e=dec.Decode(&c);e!=nil{return nil,c,e};if e=validConfig(c);e!=nil{return nil,c,e}
  ca,e:=os.ReadFile(c.ClientCA);if e!=nil{return nil,c,e}
  roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM(ca){return nil,c,errors.New("CA client invalide")}
- a:=&agent{allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
+ a:=&agent{nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
  s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
  return s,c,nil
 }
