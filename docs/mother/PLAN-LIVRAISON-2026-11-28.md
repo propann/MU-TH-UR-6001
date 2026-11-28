@@ -1,5 +1,7 @@
 # Plan de livraison — Obsidian d'abord
 
+**Dernière décision opérateur (clôture du 28 novembre) :** Mother gel fonctionnel, RSS V1 déjà installée, Sonic Native V4 prioritaire, puis QuantCore. Optimisations IA reportées jusqu'aux usages réels. Voir [document de reprise](REPRISE-2026-11-29.md). Les priorités précédentes ci-dessous sont historiques ; les défauts ouverts restent documentés.
+
 ## Priorités actuelles après bascule RC4
 
 La production a été migrée par l'opérateur. Aucun nouveau déploiement ou merge automatique n'est autorisé. Le coffre Google Drive existant est unique ; ne pas créer un second coffre. Les étapes historiques ci-dessous sont conservées comme trace, pas comme instructions actuelles.
