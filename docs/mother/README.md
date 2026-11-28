@@ -1,4 +1,4 @@
-# MOTHER — référence fonctionnelle 1.15.0
+# MOTHER — référence de production RC4
 
 **Date : 27 novembre 2026.** Branche develop, référence logicielle `72ae8d792bbebb514ee7010339f5778209c82e23`. L'utilisateur confirme que le terminal fonctionne correctement après les réparations. Ce retour valide l'usage constaté, pas l'intégralité des scénarios de recette : aucun journal de tests de cette livraison n'est annexé. Cette documentation ne modifie aucun exécutable.
 
@@ -14,7 +14,7 @@ Les documents suivants décrivent la cible validée et l'état de qualification 
 
 ## Dernière qualification — 28 novembre 2026
 
-Deux candidats SuperIA compilés et testés sur Pop!_OS : Mother Link `282a19c` (260/260) et Local Only `24c4a37` (260/260). Voir [état de qualification](ETAT-QUALIFICATION-2026-11-28.md) et [plan de livraison](PLAN-LIVRAISON-2026-11-28.md). La recette native RC4, l'audit CLI, l'intégration et la recette physique Obsidian restent ouverts. La production n'a pas été modifiée.
+Production migrée sur le candidat `c96f42a` (264/264 tests locaux), Mother Link RC4 natif sur Linux et Windows, deux GPU accessibles, inférences réelles sur les deux nœuds, résidence simultanée et premier scénario automatique validé. Coffre Google Drive unique, bridge hybride préservant Sonic Native V4. Qualification partielle : mémoire, RAG, réponse automatique, arrêt propre, sécurité et démarrage autonome restent ouverts. Voir [état consolidé](ETAT-QUALIFICATION-2026-11-28.md), [journal d'intégration](INTEGRATION-OBSIDIAN-RC4.md), [exploitation RC4](EXPLOITATION-RC4.md) et [plan de livraison](PLAN-LIVRAISON-2026-11-28.md).
 
 ## Sommaire
 
