@@ -27,3 +27,16 @@ jobs:
       - run: GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-linux .
       - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-windows.exe .
       - run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /tmp/mother-link-arm64 .
+  windows-desktop:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: go test ./...
+      - run: go build -o mother-link.exe .
+      - run: dotnet build desktop/MotherLink.Desktop.csproj --configuration Release
