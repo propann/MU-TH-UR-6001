@@ -114,8 +114,8 @@ sealed class ControlCenter : Form
 
     static async Task<string> ReadRemote(CancellationToken token)
     {
-        try { using var peer = RemoteTelemetry.Load(); return peer == null ? "non appairé" : await peer.Read(token); }
-        catch when (!token.IsCancellationRequested) { return "hors ligne / appairage invalide"; }
+        try { return await RemoteTelemetry.Read(token); }
+        catch (Exception e) when (!token.IsCancellationRequested) { return "hors ligne / " + e.GetType().Name; }
     }
 
     static async Task<string> ReadGpu(CancellationToken token)
