@@ -1,5 +1,7 @@
 # MOTHER — référence de production RC4
 
+**Reprise et clôture du 28 novembre : [lire en premier REPRISE-2026-11-29.md](REPRISE-2026-11-29.md).** Mother gel fonctionnel, veille RSS V1 installée, Sonic prochain chantier. Trois PR de consolidation fusionnées sur integration/obsidian-local-rc4 ; develop/main inchangées. Aucune promotion de production.
+
 **Date : 27 novembre 2026.** Branche develop, référence logicielle `72ae8d792bbebb514ee7010339f5778209c82e23`. L'utilisateur confirme que le terminal fonctionne correctement après les réparations. Ce retour valide l'usage constaté, pas l'intégralité des scénarios de recette : aucun journal de tests de cette livraison n'est annexé. Cette documentation ne modifie aucun exécutable.
 
 ## Référence transversale — 28 novembre 2026
