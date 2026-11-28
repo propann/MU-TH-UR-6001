@@ -16,8 +16,17 @@ if ($LASTEXITCODE -ne 0) { throw 'ACL setup failed; do not activate service' }
 Copy-Item (Join-Path $PSScriptRoot 'mother-link.exe') $root
 Copy-Item (Join-Path $PSScriptRoot 'desktop') $root -Recurse
 $binary = '"{0}" -service -config "{1}"' -f (Join-Path $root 'mother-link.exe'),(Join-Path $data 'node.json')
-& sc.exe create $service binPath= $binary start= disabled obj= 'NT AUTHORITY\LocalService'
-if ($LASTEXITCODE -ne 0) { throw 'Service registration failed' }
+$created = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
+    Name = $service
+    DisplayName = 'Mother Link'
+    PathName = $binary
+    ServiceType = [uint32]16
+    ErrorControl = [uint32]1
+    StartMode = 'Disabled'
+    DesktopInteract = $false
+    StartName = 'NT AUTHORITY\LocalService'
+}
+if ($created.ReturnValue -ne 0) { throw "Service registration failed: $($created.ReturnValue)" }
 $shell = New-Object -ComObject WScript.Shell
 $link = $shell.CreateShortcut($startup)
 $link.TargetPath = Join-Path $root 'desktop\MotherLink.Desktop.exe'
