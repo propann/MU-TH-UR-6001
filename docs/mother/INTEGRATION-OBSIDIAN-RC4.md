@@ -51,3 +51,11 @@ Journaux opérateur PID 533309 : 19:51:46 qwen3:8b node-002, automatic=false, 43
 ## Résidence simultanée en production
 
 GET 3210/api/ai/nodes : Pop!_OS engineer-qwen2.5-coder-7b-q4km:latest résident, 4930729409 octets VRAM Ollama, contexte 8192, RTX 3060 Ti 5462/8192 MiB, 8 %, 28 °C, 22.48 W ; node-002 qwen3:8b résident, 6312228290 octets VRAM Ollama, contexte 8192, RTX 4060 Ti 7412/16380 MiB, 3 %, 50.37 °C, 15.84 W. Résidence simultanée confirmée sur deux GPU distincts, pas de preuve de génération simultanée ni de routage automatique dans cette mesure. Aucun changement de production supplémentaire.
+
+## Routage automatique en production — 19:56 CET
+
+POST /api/chat avec model=auto, think=false, vaultContext=false, memoryContext=false, maxTokens=128 ; demande de fonction Python inversant une chaîne. Réponse : qwen2.5-coder:14b sur node-002, automatic=true, aucun fallback de compatibilité, aucun dépassement RAG, 26 outils disponibles, 0 appel exécuté, 2352 tokens prompt et 48 réponse, loadMs=15766.1663, nodeMs=655, totalMs=20037, 27.84 tok/s. Le modèle a produit un appel write_file en JSON textuel au lieu du code attendu : aucun appel exécuté selon toolTurns=0, ne pas interpréter le texte comme un fichier créé. La sélection spécialisée automatique est attestée sur ce scénario, mais pas la qualité de réponse ni la priorité de résidence. Le modèle Engineer 7B était résident lors de la mesure précédente, pas sondé à l'instant exact de cette requête. Le code confirme que le pool tente les liens avant les cibles locales pour un modèle donné et ne compare pas la résidence inter-nœuds ; la sélection automatique essaie les candidats par ordre de préférence. Le test généraliste (ciel bleu) a été demandé, résultat non reçu au moment de ce gel documentaire. Ne pas déclarer la recette automatique exhaustive.
+
+## Gel documentaire
+
+La production fonctionne sur le SHA c96f42a, avec plugin hybride installé séparément. La branche documentaire avance sans changer les exécutables. Le coffre unique Google Drive est une décision opérateur : les mentions antérieures d'un coffre de test sont historiques et ne constituent plus la procédure de livraison. Voir [état consolidé](ETAT-QUALIFICATION-2026-11-28.md) et [exploitation RC4](EXPLOITATION-RC4.md).
