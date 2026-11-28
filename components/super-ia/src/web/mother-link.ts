@@ -74,7 +74,7 @@ export async function inspectLinkTelemetry(t:LinkTarget, targets:readonly LinkTa
   return r.json();
  };
  const [loaded,gpus]=await Promise.all([
-  query("/api/ps").then(d=>projectLinkRuntime(d,targets.filter(n=>n.id===t.id))).catch(()=>null),
+  query("/api/ps").then(d=>projectLinkRuntime(d,targets.filter(n=>n.id===t.id).map(n=>({name:n.model,digest:n.digest})))).catch(()=>null),
   query("/v1/gpu").then(d=>projectLinkGpu(d,t.id)).catch(()=>null)
  ]);
  return {loaded:loaded??[],residencyKnown:loaded!==null,gpus};
