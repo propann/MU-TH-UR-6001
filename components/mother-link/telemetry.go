@@ -20,6 +20,7 @@ type telemetrySnapshot struct {
  State string `json:"state"`
  GPUs []gpuStatus `json:"gpus"`
  ObservedAt time.Time `json:"observedAt"`
+ Inventory *inventorySnapshot `json:"inventory,omitempty"`
 }
 
 func fetchTelemetry(ctx context.Context,n enrolledNode)(telemetrySnapshot,error){
@@ -49,5 +50,21 @@ func telemetryCommand(args []string)error{
  n:=enrolledNode{ID:p.NodeID,URL:p.URL,ServerCA:filepath.Join(*dir,"peer.crt"),ClientCert:filepath.Join(*dir,"identity","identity.crt"),ClientKey:filepath.Join(*dir,"identity","identity.key")}
  ctx,cancel:=context.WithTimeout(context.Background(),7*time.Second);defer cancel()
  s,e:=fetchTelemetry(ctx,n);if e!=nil{return e}
+ // Older peers remain usable for GPU telemetry even without inventory support.
+ if inv,err:=fetchInventory(ctx,n);err==nil{s.Inventory=&inv}
  return json.NewEncoder(os.Stdout).Encode(s)
+}
+
+func fetchInventory(ctx context.Context,n enrolledNode)(inventorySnapshot,error){
+ var s inventorySnapshot
+ c,e:=nodeClient(n);if e!=nil{return s,e};defer c.CloseIdleConnections()
+ req,e:=http.NewRequestWithContext(ctx,"GET",n.URL+"/v1/inventory",nil);if e!=nil{return s,e}
+ r,e:=c.Do(req);if e!=nil{return s,e};defer r.Body.Close()
+ if r.StatusCode!=200{return s,fmt.Errorf("inventory HTTP %d",r.StatusCode)}
+ raw,e:=io.ReadAll(io.LimitReader(r.Body,65537));if e!=nil{return s,e};if len(raw)>65536{return s,errors.New("inventaire trop grand")}
+ if e=json.Unmarshal(raw,&s);e!=nil{return s,e}
+ age:=time.Since(s.ObservedAt)
+ if s.NodeID!=n.ID||len(s.Models)>32||age>30*time.Second||age< -30*time.Second||(s.State!="available"&&s.State!="partial"&&s.State!="unavailable"){return s,errors.New("inventaire invalide")}
+ for _,m:=range s.Models{if !namePattern.MatchString(m.Name)||m.Size<0||(m.VRAM!=nil&&*m.VRAM<0){return s,errors.New("modèle invalide")}}
+ return s,nil
 }
