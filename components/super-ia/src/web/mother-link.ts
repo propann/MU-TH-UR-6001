@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs";
+import { request as httpsRequest, Agent } from "node:https";
+import { Readable } from "node:stream";
+
+export type LinkTarget={id:string;url:string;ca:string;cert:string;key:string;model:string;digest:string};
+export function configuredLinkTargets(raw:string|undefined):LinkTarget[]{
+ if(!raw)return [];
+ const rows=JSON.parse(raw);
+ if(!Array.isArray(rows)||!rows.length||rows.length>128)throw Error("Catalogue Mother Link invalide.");
+ const seen=new Set<string>(),nodes=new Map<string,string>(),urls=new Map<string,string>();
+ return rows.map((r:any)=>{
+  if(!r||typeof r.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.id)||typeof r.url!=="string"||typeof r.model!=="string"||!/^[a-zA-Z0-9._:/-]{1,180}$/.test(r.model)||/cloud/i.test(r.model)||typeof r.digest!=="string"||!/^(?:sha256:)?[a-f0-9]{64}$/i.test(r.digest))throw Error("Identité Mother Link invalide.");
+  const u=new URL(r.url);
+  if(u.protocol!=="https:"||!u.port||u.username||u.password||u.pathname!=="/"||u.search||u.hash)throw Error("URL Mother Link invalide.");
+  for(const k of ["ca","cert","key"])if(typeof r[k]!=="string"||!r[k].startsWith("/"))throw Error("Chemin de certificat absolu requis.");
+  const identity=JSON.stringify([u.origin,r.ca,r.cert,r.key]);
+  if(nodes.has(r.id)&&nodes.get(r.id)!==identity||urls.has(u.origin)&&urls.get(u.origin)!==r.id)throw Error("Identité de nœud ambiguë.");
+  nodes.set(r.id,identity);urls.set(u.origin,r.id);
+  if(nodes.size>32||seen.has(r.id+":"+r.model))throw Error("Catalogue Mother Link dupliqué ou trop grand.");
+  seen.add(r.id+":"+r.model);
+  return {id:r.id,url:u.origin,ca:r.ca,cert:r.cert,key:r.key,model:r.model,digest:r.digest};
+ });
+}
+export function linkFetch(t:LinkTarget,path:"/v1/node"|"/api/show"|"/api/chat"|"/api/ps",init:RequestInit={}):Promise<Response>{
+ const agent=new Agent({ca:readFileSync(t.ca),cert:readFileSync(t.cert),key:readFileSync(t.key),minVersion:"TLSv1.3",rejectUnauthorized:true,keepAlive:false});
+ return new Promise((resolve,reject)=>{
+  const signal=init.signal??AbortSignal.timeout(8000);
+  const req=httpsRequest(t.url+path,{agent,method:init.method??"GET",headers:init.headers as Record<string,string>,signal},res=>{
+   const headers=new Headers();
+   for(const [k,v] of Object.entries(res.headers)){if(typeof v==="string")headers.set(k,v);else if(v)for(const item of v)headers.append(k,item);}
+   res.once("close",()=>agent.destroy());
+   try{resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>,{status:res.statusCode??502,headers}));}catch(e){res.destroy();agent.destroy();reject(e);}
+  });
+  req.once("error",e=>{agent.destroy();reject(e);});
+  if(typeof init.body==="string")req.end(init.body);else req.end();
+ });
+}
+export async function inspectLink(t:LinkTarget,signal:AbortSignal){
+ const r=await linkFetch(t,"/v1/node",{signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
+ if(!r.ok)throw Error("Mother Link indisponible.");
+ const d=await r.json();
+ if(d.protocol!==1||d.nodeId!==t.id||!["online","busy","degraded"].includes(d.state)||!Array.isArray(d.models)||d.models.length>32)throw Error("Identité Mother Link non confirmée.");
+ return d;
+}
+export async function verifyLink(t:LinkTarget,signal:AbortSignal){
+ const d=await inspectLink(t,signal);
+ if(d.state!=="online"||d.active!==0||d.capacity!==1||!d.models.some((m:any)=>m.name===t.model&&m.digest===t.digest&&!m.remote_model&&!m.remote_host))throw Error("Modèle Mother Link indisponible.");
+ const r=await linkFetch(t,"/api/show",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({model:t.model}),signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});
+ if(!r.ok)throw Error("Capacité Mother Link indisponible.");
+ const x=await r.json();
+ if(x.remote_model||x.remote_host||!Array.isArray(x.capabilities)||!x.capabilities.includes("completion"))throw Error("Capacité locale non confirmée.");
+}
