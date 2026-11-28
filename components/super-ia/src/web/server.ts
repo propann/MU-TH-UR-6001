@@ -25,6 +25,7 @@ import { createObsidianEntry } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
+import { configuredLinkTargets, inspectLink } from "./mother-link.js";
 import { renderMusicalNote } from "./musical-note.js";
 import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "./quant-tools.js";
 import { chatPolicy, selectToolNames } from "./chat-policy.js";
@@ -574,7 +575,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const documentBudget = new BoundedSearch(5000);
   const motherMetrics = new MotherMetrics();
   const targets = configuredChatTargets(process.env.SUPERIA_LOCAL_CHAT_TARGETS);
-  const chatPool = targets.length ? new ChatNodePool(targets) : undefined;
+  const linkTargets = configuredLinkTargets(process.env.SUPERIA_MOTHER_LINK_TARGETS);
+  const chatPool = targets.length || linkTargets.length ? new ChatNodePool(targets,undefined,undefined,undefined,linkTargets) : undefined;
   const consoles = new ConsoleManager();
   const speech = options.speech ?? new PiperSpeech(options.controlHome ?? resolveSuperIaHome());
   let knowledgePromise: Promise<KnowledgeStore> | undefined;
@@ -872,7 +874,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded};
           }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[]};}
         }));
-        sendJson(response,200,{nodes,automatic:true,router:chatPool?"catalogue":"local",rag:process.env.MOTHER_RAG_LEXICAL_ONLY==="0"?"hybride":"lexical",ragBudgetMs:5000,quantTools:quantEnabled()?quantTools.length:0});return;
+        const linkNodes=await Promise.all([...new Map(linkTargets.map(t=>[t.id,t])).values()].map(async t=>{try{const d=await inspectLink(t,AbortSignal.timeout(8000));return {name:t.id,online:d.state!=="degraded",configured:true,state:d.state,transport:"mother-link",models:d.models.filter((m:any)=>linkTargets.some(n=>n.id===t.id&&n.model===m.name&&n.digest===m.digest)).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:true})),loaded:[]};}catch{return {name:t.id,online:false,configured:true,state:"offline",transport:"mother-link",models:[],loaded:[]};}}));
+        sendJson(response,200,{nodes:[...nodes.filter((_,i)=>!linkTargets.length||i===0),...linkNodes],automatic:true,router:linkTargets.length?"mother-link":chatPool?"catalogue":"local",rag:process.env.MOTHER_RAG_LEXICAL_ONLY==="0"?"hybride":"lexical",ragBudgetMs:5000,quantTools:quantEnabled()?quantTools.length:0});return;
       }
 
       if (url.pathname === "/api/chat/models" && request.method === "GET" && ![null, "ollama"].includes(url.searchParams.get("provider"))) {
@@ -1029,7 +1032,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const remainingMs = inferenceDeadline - Date.now();
           if (clientAbort.signal.aborted) throw new Error("La requête a été annulée par le client.");
           if (remainingMs <= 0) throw new Error("Délai maximal de 3 minutes dépassé pendant la réponse du modèle local.");
-          const upstream = await fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat", {
+          const upstreamRequest = lease?.request ?? ((init:RequestInit)=>fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat",init));
+          const upstream = await upstreamRequest({
             method: "POST", redirect: "error",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ model, messages, stream, think: thinking, ...(toolTurns < 5 && availableTools.length ? {tools: availableTools} : {}), keep_alive:"30m", options: ollamaOptions }),
