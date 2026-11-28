@@ -1,5 +1,18 @@
 # Plan de livraison — Obsidian d'abord
 
+## Priorités actuelles après bascule RC4
+
+La production a été migrée par l'opérateur. Aucun nouveau déploiement ou merge automatique n'est autorisé. Le coffre Google Drive existant est unique ; ne pas créer un second coffre. Les étapes historiques ci-dessous sont conservées comme trace, pas comme instructions actuelles.
+
+1. Clore Mother : automatique généraliste, mémoire/historique/Inbox, sécurité réseau, arrêt propre et reboot séquentiel ; qualifier restauration et convergence du bridge hybride. Optimisations RAG, résidence et exposition des outils à tester hors production.
+2. Sonic Studio : préserver Native V4, réconcilier la branche et le bridge, tests physiques audio et composition.
+3. QuantCore : recherche, CI, lecture seule et dry-run ; pas de commandes financières.
+4. RSS : collecte et mémoire, sans dépendance de démarrage imposée.
+
+[État consolidé](ETAT-QUALIFICATION-2026-11-28.md) · [Exploitation RC4](EXPLOITATION-RC4.md)
+
+## Plan historique avant migration
+
 Référence : [étude globale](ETUDE-GLOBALE-2026-11-28.md). Aucun changement de production ni fusion automatique autorisés par ce plan.
 
 | Lot | Branche / périmètre | Critère de sortie |
