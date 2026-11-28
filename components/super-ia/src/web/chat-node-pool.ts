@@ -1,3 +1,4 @@
+import { linkFetch, verifyLink, type LinkTarget } from "./mother-link.js";
 import { LocalOllama } from "../providers/local-ollama.js";
 // Configuration opérateur uniquement. Les URL ne proviennent jamais du chat.
 export type ChatTarget={port:11434|11435;model:string;digest:string};
@@ -25,10 +26,17 @@ export async function residentModels(port:11434|11435):Promise<readonly {name:st
 }
 export class ChatNodePool{
   private busy=new Set<number>();
-  constructor(private readonly targets:readonly ChatTarget[],private readonly preferGpu=process.env.MOTHER_PREFER_WINDOWS_GPU==="1",private readonly verifyTarget=(t:ChatTarget)=>new LocalOllama(t.port).verify(t.model,t.digest,"completion"),private readonly probe:RuntimeProbe|undefined=process.env.MOTHER_RESIDENT_ROUTING==="1"?residentModels:undefined){}
-  models(){return [...new Set(this.targets.map(t=>t.model))].map(name=>({name}));}
-  async acquire(model:string,signal:AbortSignal){
-    const choices=this.targets.filter(t=>t.model===model&&!this.busy.has(t.port));
+  private linkBusy=new Set<string>();
+  constructor(private readonly targets:readonly ChatTarget[],private readonly preferGpu=process.env.MOTHER_PREFER_WINDOWS_GPU==="1",private readonly verifyTarget=(t:ChatTarget)=>new LocalOllama(t.port).verify(t.model,t.digest,"completion"),private readonly probe:RuntimeProbe|undefined=process.env.MOTHER_RESIDENT_ROUTING==="1"?residentModels:undefined,private readonly links:readonly LinkTarget[]=[] ){}
+  models(){return [...new Set([...this.targets.map(t=>t.model),...this.links.map(t=>t.model)])].map(name=>({name}));}
+  async acquire(model:string,signal:AbortSignal):Promise<{url:string;node:string;release:()=>void;request?: (init:RequestInit)=>Promise<Response>}>{
+    for(const t of this.links.filter(t=>t.model===model)){
+      if(signal.aborted)throw Error("Requête annulée.");
+      if(this.linkBusy.has(t.id))continue;
+      this.linkBusy.add(t.id);
+      try{await verifyLink(t,signal);if(signal.aborted)throw Error("Requête annulée.");let released=false;return {url:t.url+"/api/chat",node:t.id,request:(init)=>linkFetch(t,"/api/chat",init),release:()=>{if(!released){released=true;this.linkBusy.delete(t.id);}}};}catch{this.linkBusy.delete(t.id);}
+    }
+    const choices=this.targets.filter(t=>t.model===model&&!this.busy.has(t.port)&&!(t.port===11435&&this.links.length));
     const resident=new Set<number>();
     if(this.probe&&choices.length>1){
       await Promise.all(choices.map(async t=>{
