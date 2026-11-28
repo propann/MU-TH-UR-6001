@@ -5,6 +5,8 @@ import (
  "bytes"
  "context"
  "crypto/tls"
+ "crypto/sha256"
+ "encoding/pem"
  "crypto/x509"
  "encoding/json"
  "errors"
@@ -29,6 +31,7 @@ type config struct {
  Cert string
  Key string
  ClientCA string
+ TelemetryCA string
  Models map[string]string
  Engine *engineConfig
 }
@@ -44,6 +47,7 @@ type agent struct {
  allowed map[string]string
  client *http.Client
  slot chan struct{}
+ telemetryOnly map[[32]byte]bool
 }
 var digestPattern = regexp.MustCompile("^(sha256:)?[a-fA-F0-9]{64}$")
 var namePattern = regexp.MustCompile("^[a-zA-Z0-9._:/-]{1,180}$")
@@ -89,6 +93,7 @@ func (a *agent) verified(ctx context.Context,name string)bool{
 func fail(w http.ResponseWriter,status int,msg string){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":msg})}
 func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.TLS==nil || len(r.TLS.VerifiedChains)==0{fail(w,401,"certificat client requis");return}
+ if len(r.TLS.PeerCertificates)>0 && a.telemetryOnly[sha256.Sum256(r.TLS.PeerCertificates[0].Raw)] && r.URL.Path!="/v1/gpu"{fail(w,403,"identité télémétrie uniquement");return}
  if r.URL.RawQuery!=""{fail(w,400,"query non autorisée");return}
  ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
  switch r.URL.Path {
@@ -148,7 +153,16 @@ func buildServer(path string)(*http.Server,config,error){
  if e=dec.Decode(&c);e!=nil{return nil,c,e};if e=validConfig(c);e!=nil{return nil,c,e}
  ca,e:=os.ReadFile(c.ClientCA);if e!=nil{return nil,c,e}
  roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM(ca){return nil,c,errors.New("CA client invalide")}
- a:=&agent{nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
+ restricted:=map[[32]byte]bool{}
+ if c.TelemetryCA!=""{
+  raw,e:=os.ReadFile(c.TelemetryCA);if e!=nil{return nil,c,e}
+  block,rest:=pem.Decode(raw)
+  if block==nil||block.Type!="CERTIFICATE"||len(bytes.TrimSpace(rest))!=0{return nil,c,errors.New("Certificat télémétrie unique requis")}
+  leaf,e:=x509.ParseCertificate(block.Bytes);if e!=nil{return nil,c,e}
+  if leaf.IsCA||!roots.AppendCertsFromPEM(raw){return nil,c,errors.New("Certificat télémétrie invalide")}
+  restricted[sha256.Sum256(leaf.Raw)]=true
+ }
+ a:=&agent{telemetryOnly:restricted,nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
  s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
  return s,c,nil
 }
