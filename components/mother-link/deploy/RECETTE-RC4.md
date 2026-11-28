@@ -59,3 +59,7 @@ Journal opérateur Windows, SHA `4cdf059` : build Release avec `-warnaserror` r�
 ### Porte de mise à niveau Windows
 
 Journal opérateur du 28 novembre 2026 : paquet construit à `4cdf059`, manifeste non vide et 470 empreintes SHA256 vérifiées sans erreur ; plan upgrade-windows.ps1 sans -Apply affiché ; Get-Service MotherLink retourne Running. Intégrité locale et plan validés, sans attestation de signature externe. Mise à niveau non encore exécutée. Fermer uniquement le tray, vérifier l'absence d'inférence en cours, appliquer depuis une console administrateur avec sauvegarde des binaires, vérifier service et télémétrie avant de poursuivre sur Linux. Configurations, identités, Ollama et tunnel SSH préservés.
+
+### Recette opérateur Windows RC4
+
+28 novembre 2026 : l'opérateur confirme que la mise à niveau Windows et le fonctionnement du cockpit se sont bien déroulés. Confirmation utilisateur qualitative (« on y est tout va bien »), sans journal détaillé du script, état SCM après migration, chemin de sauvegarde ni inventaire chiffré annexé. Ne pas en déduire une preuve de reboot ou de chaque mesure GPU. Conserver la sauvegarde RC3 et vérifier la télémétrie après passage de Linux à RC4. Prochaine porte : contrôle du paquet Debian corrigé, sauvegarde et mise à niveau Linux réversible ; vérification physique de l'inventaire distant et des identités mTLS.
