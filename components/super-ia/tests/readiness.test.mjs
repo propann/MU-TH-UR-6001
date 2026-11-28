@@ -66,7 +66,8 @@ test("readiness distinguishes local control from real-agent evidence without net
   assert.equal(report.networkChecked, false);
   assert.equal(report.secretsRead, false);
   assert.equal(report.counts.fail, 0);
-  assert.equal(report.overall, "warn");
+  assert.equal(report.overall, "pass");
+  assert.equal(report.counts.warn, 0);
   assert.ok(report.checks.some((item) => item.id === "safety.emergency-stop" && item.level === "pass"));
   assert.match(renderReadinessReport(report), /Aucun accès réseau effectué/);
 });
