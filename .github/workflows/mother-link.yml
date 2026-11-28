@@ -3,10 +3,12 @@ on:
   push:
     paths:
       - 'components/mother-link/**'
+      - 'components/super-ia/**'
       - '.github/workflows/mother-link.yml'
   pull_request:
     paths:
       - 'components/mother-link/**'
+      - 'components/super-ia/**'
       - '.github/workflows/mother-link.yml'
 permissions:
   contents: read
@@ -40,3 +42,18 @@ jobs:
       - run: go test ./...
       - run: go build -o mother-link.exe .
       - run: dotnet build desktop/MotherLink.Desktop.csproj --configuration Release
+
+  coordinator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/super-ia
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/mother-link.test.mjs
