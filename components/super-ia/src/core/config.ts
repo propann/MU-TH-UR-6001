@@ -11,7 +11,7 @@ export const defaultConfig: SuperIaConfig = {
     requireHumanApprovalBeforeMerge: true,
     redactSecretsBeforeRemoteSend: true,
   },
-  preferredProviders: ["codex-cli", "mistral-vibe", "claude-code", "qwen-code"],
+  preferredProviders: ["ollama"],
 };
 
 export async function initializeProject(directory: string): Promise<{ path: string; created: boolean }> {
