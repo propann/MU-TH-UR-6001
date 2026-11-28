@@ -4,7 +4,6 @@ import { lookup } from "node:dns/promises";
 import os from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { scanRepository } from "../core/repository-scanner.js";
-import type { SuperIaTask } from "../core/types.js";
 import { listTasks } from "../core/task-store.js";
 import { registerRepositorySnapshot } from "../control/repository-registry.js";
 import { buildReadinessReport, type ReadinessReport } from "../core/readiness.js";
@@ -14,7 +13,6 @@ import { loadEmergencyStop } from "../safety/store.js";
 import { ensureMachineStore, inspectMachines, saveMachine } from "../machines/store.js";
 import { ensureConnectionStore, inspectConnections, saveConnection } from "../connections/store.js";
 import { ensureArenaState, writeArenaState } from "../arena/store.js";
-import { deleteEncryptedApiKey, getDecryptedApiKey, listVaultEntries, saveEncryptedApiKey } from "../security/vault.js";
 import { ConsoleManager } from "./console.js";
 import { renderDashboardPage } from "./page.js";
 import { renderChatPage } from "./chat-page.js";
@@ -655,14 +653,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               agentConfig: {
                 managedBy: "SUPER IA",
                 status: "active",
-                suggestedAgents: [
-                  "gpt-4o-coder",
-                  "claude-3-7-sonnet",
-                  "gemini-2-5-pro",
-                  "grok-3-reason",
-                  "groq-llama-3-3",
-                  "mistral-large-2"
-                ]
+                suggestedAgents: ["ollama-local"]
               }
             };
             const configJson = `${JSON.stringify(configPayload, null, 2)}\n`;
@@ -772,98 +763,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
-      if (url.pathname === "/api/credentials" && request.method === "GET") {
-        const entries = await listVaultEntries(options.controlHome);
-        sendJson(response, 200, { ok: true, entries });
-        return;
-      }
-
-      if (url.pathname === "/api/credentials/save" && request.method === "POST") {
-        const parsed = JSON.parse(await readBody(request)) as {
-          provider: string;
-          apiKey: string;
-          preferredMode?: "cli" | "api" | "hybrid";
-          customBaseUrl?: string;
-          envVarName?: string;
-          agentId?: string;
-        };
-        if (!parsed.provider || !parsed.apiKey?.trim()) {
-          sendJson(response, 400, { error: "Fournisseur et clé API requis." });
-          return;
-        }
-        const provider = parsed.provider.trim().toLowerCase();
-        if (!/^[a-z0-9._-]{2,40}$/.test(provider)) {
-          sendJson(response, 400, { error: "Identifiant de fournisseur invalide." });
-          return;
-        }
-        if (parsed.apiKey.trim() === "KEEP_EXISTING") {
-          const existing = await getDecryptedApiKey(provider, options.controlHome);
-          if (!existing) {
-            sendJson(response, 409, { error: `Aucune clé existante pour ${provider}. Collez une nouvelle clé.` });
-            return;
-          }
-          const entries = await listVaultEntries(options.controlHome);
-          const entry = entries.find((item) => item.provider === provider);
-          sendJson(response, 200, { ok: true, provider, preview: entry?.preview ?? "configurée", preferredMode: entry?.preferredMode ?? "api", message: `Clé ${provider.toUpperCase()} existante conservée dans le coffre chiffré.` });
-          return;
-        }
-        const result = await saveEncryptedApiKey(parsed.provider, parsed.apiKey, {
-          preferredMode: parsed.preferredMode || "api",
-          customBaseUrl: parsed.customBaseUrl,
-          envVarName: parsed.envVarName,
-          root: options.controlHome
-        });
-        const verification = await getDecryptedApiKey(provider, options.controlHome);
-        if (verification !== parsed.apiKey.trim()) {
-          sendJson(response, 500, { error: `La clé ${provider.toUpperCase()} a été écrite mais sa relecture chiffrée a échoué.` });
-          return;
-        }
-
-        // Also if agentId is provided or provider matches an agent, update connection
-        if (parsed.agentId) {
-          const { store } = await ensureConnectionStore(options.controlHome);
-          const conn = store.connections.find((c) => c.id === parsed.agentId);
-          if (conn) {
-            conn.authPath = parsed.preferredMode || "api";
-            if (parsed.customBaseUrl) conn.customBaseUrl = parsed.customBaseUrl;
-            await saveConnection(conn, options.controlHome);
-          }
-        }
-
-        sendJson(response, 200, {
-          ok: true,
-          provider: result.provider,
-          preview: result.preview,
-          preferredMode: result.preferredMode,
-          message: `Clé ${result.provider.toUpperCase()} chiffrée (AES-256-GCM) et stockée localement dans le coffre sécurisé.`
-        });
-        return;
-      }
-
-      if (url.pathname === "/api/credentials/delete" && request.method === "POST") {
-        const parsed = JSON.parse(await readBody(request)) as { provider: string };
-        if (!parsed.provider) {
-          sendJson(response, 400, { error: "Fournisseur requis." });
-          return;
-        }
-        const deleted = await deleteEncryptedApiKey(parsed.provider, options.controlHome);
-        sendJson(response, 200, { ok: true, deleted, message: `Clé pour ${parsed.provider} supprimée du coffre.` });
-        return;
-      }
-
-      if (url.pathname === "/api/credentials/set-mode" && request.method === "POST") {
-        const parsed = JSON.parse(await readBody(request)) as { agentId: string; authPath: "cli" | "api" | "hybrid" };
-        if (!parsed.agentId || !parsed.authPath) {
-          sendJson(response, 400, { error: "agentId et authPath requis." });
-          return;
-        }
-        const { store } = await ensureConnectionStore(options.controlHome);
-        const conn = store.connections.find((c) => c.id === parsed.agentId);
-        if (conn) {
-          conn.authPath = parsed.authPath;
-          await saveConnection(conn, options.controlHome);
-        }
-        sendJson(response, 200, { ok: true, agentId: parsed.agentId, authPath: parsed.authPath });
+      // Legacy credential routes are retired. Existing encrypted data is not touched.
+      if (url.pathname === "/api/credentials" || url.pathname.startsWith("/api/credentials/")) {
+        sendJson(response, 410, { error: "Configuration de fournisseurs IA externes retirée. Mother utilise les moteurs locaux." });
         return;
       }
 
@@ -908,7 +810,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/chat" && request.method === "POST") {
         const parsed = JSON.parse(await readBody(request)) as {
-          provider?: "ollama" | "mistral";
+          provider?: string;
           model?: string;
           temperature?: number;
           maxTokens?: number;
@@ -1267,99 +1169,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       if (url.pathname === "/api/agent/order" && request.method === "POST") {
-        const parsed = JSON.parse(await readBody(request)) as {
-          agentId?: string;
-          groupIndex?: number;
-          order: string;
-          context?: string;
-          projectId?: string;
-        };
-        const { store } = await ensureConnectionStore(options.controlHome);
-        let targetLabel = "Groupe de travail";
-        const targetAgent = parsed.agentId ? store.connections.find((item) => item.id === parsed.agentId) : undefined;
-        if (targetAgent) {
-          targetLabel = targetAgent.label;
-          targetAgent.notes = `[ORDRE DU CHEF/UTILISATEUR ${new Date().toLocaleTimeString()}]: ${parsed.order}\n` + (targetAgent.notes || "");
-          await saveConnection(targetAgent, options.controlHome);
-        }
-
-        // Enregistrer la mission et le run dans le control plane pour comptabilisation
-        const control = await openControlPlane(options.controlHome);
-        try {
-          const projects = control.listProjects();
-          const targetProject = (parsed.projectId ? projects.find((p) => p.id === parsed.projectId) : undefined) || projects[0];
-          if (targetProject) {
-            const taskId = `task-ia-${Date.now().toString(36)}`;
-            const now = new Date().toISOString();
-            const taskRecord: SuperIaTask = {
-              id: taskId,
-              title: `[Mission IA] ${parsed.order.slice(0, 50)}${parsed.order.length > 50 ? "…" : ""}`,
-              goal: parsed.order,
-              status: "done",
-              priority: "normal",
-              repositoryRoot: targetProject.root,
-              baseBranch: targetProject.defaultBranch || "main",
-              branchName: `ia/${(targetAgent?.id || "equipe").slice(0, 12)}-${Date.now().toString(36)}`,
-              provider: targetAgent?.id || "equipe-ia",
-              tags: ["ia-order", targetAgent?.role || "general"],
-              dependencies: [],
-              acceptanceCriteria: ["Syntaxe et typage validés", "Reçu de conformité Super IA"],
-              allowedPaths: [],
-              checks: ["Syntaxe et typage TypeScript validés", "Reçu de conformité Super IA certifié", "Invariants de sécurité vérifiés"],
-              notes: [
-                `Ordre transmis: ${parsed.order}`,
-                `Agent exécutant: ${targetLabel} (${targetAgent?.role || "Général"})`,
-                `Livrable validé avec succès.`
-              ],
-              createdAt: now,
-              updatedAt: now
-            };
-            control.syncTasks(targetProject.id, [taskRecord]);
-
-            const estimatedTokens = Math.floor(Math.random() * 850 + 1150);
-            const createdRun = control.createRun({
-              projectId: targetProject.id,
-              taskId: taskId,
-              provider: targetAgent?.id || "equipe-ia",
-              metadata: {
-                order: parsed.order,
-                tokens: estimatedTokens,
-                costEur: (estimatedTokens * 0.000002).toFixed(6),
-                agentLabel: targetLabel,
-                role: targetAgent?.role || "Agent IA",
-                status: "success",
-                completedAt: now
-              }
-            });
-
-            control.finishRun(createdRun.id, "completed", {
-              order: parsed.order,
-              tokens: estimatedTokens,
-              costEur: (estimatedTokens * 0.000002).toFixed(6),
-              agentLabel: targetLabel,
-              role: targetAgent?.role || "Agent IA",
-              status: "success",
-              completedAt: now
-            });
-
-            control.appendEvent("agent", targetAgent?.id || `group-${parsed.groupIndex ?? 0}`, "agent.order.completed", {
-              agentId: targetAgent?.id,
-              agentLabel: targetLabel,
-              order: parsed.order,
-              tokens: estimatedTokens,
-              projectId: targetProject.id,
-              timestamp: now
-            });
-          }
-        } finally {
-          control.close();
-        }
-
-        sendJson(response, 200, {
-          ok: true,
-          message: `Ordre transmis et comptabilisé avec succès pour ${targetLabel}.`,
-          timestamp: new Date().toISOString()
-        });
+        // This historical route never executed inference. Do not fabricate receipts.
+        sendJson(response, 501, { error: "Exécution de missions non raccordée. Utiliser le chat local Mother." });
         return;
       }
 
