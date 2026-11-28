@@ -19,3 +19,6 @@ Ajoute GET /v1/inventory, catalogue autorisé par nom/digest, projection minimal
 
 ## Limites
 VRAM non fusionnée ; réservations de nœud mais pas encore de scheduler basé sur VRAM libre ; un pair distant dans le cockpit ; pas de garantie de démarrage moteur Windows avant login. Aucun changement de production.
+## Diagnostic autonomie physique
+- Windows RC3 : service Running, LocalService, AUTO_START DELAYED confirmé. Linux RC2 : mother-link enabled ; Ollama est un service utilisateur enabled, processus azoth exécutant /home/azoth/.local/opt/ollama/bin/ollama serve. superia-web.service et superia-local.target également enabled. Linger à vérifier avant qualification pré-login. Ne pas créer de deuxième service Ollama.
+- iptables INPUT ACCEPT, FORWARD DROP, Docker gère ses chaînes. Port 8766 occupé par quant-hyperliquid-local-lan-gateway-1 (LAN) et freqtrade-freqtrade-ui-1 (loopback). Préserver ces services. Filtrage dédié nftables inet mother_link proposé sur 8767, application et persistance non confirmées.
