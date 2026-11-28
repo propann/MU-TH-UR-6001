@@ -76,6 +76,6 @@ func scanCommand(args []string)error{
 }
 func commandMain(args []string)(bool,error){
  if len(args)==0{return false,nil}
- switch args[0]{case "identity":return true,identityCommand(args[1:]);case "scan":return true,scanCommand(args[1:])}
+ switch args[0]{case "identity":return true,identityCommand(args[1:]);case "scan":return true,scanCommand(args[1:]);case "telemetry":return true,telemetryCommand(args[1:])}
  return false,nil
 }
