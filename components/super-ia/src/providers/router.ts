@@ -81,7 +81,7 @@ function measuredScore(summary: ProviderBenchmarkSummary | undefined): number {
 }
 
 function candidate(provider: ProviderCheck, request: RoutingRequest): ProviderRouteCandidate {
-  const rejectedBy: string[] = [];
+  const rejectedBy: string[] = ["Politique IA locale : routeur historique non exécutable ; utiliser Mother."];
   const reasons: string[] = [];
   const allowed = allowedCosts(request.budget);
   const benchmark = request.benchmarks?.[`${provider.id}:${request.mode}`];
@@ -138,11 +138,7 @@ export function routeProvider(providers: ProviderCheck[], request: RoutingReques
       return left.id.localeCompare(right.id);
     });
   const recommended = candidates.find((item) => item.eligible);
-  const launchBlockedBy = request.readyForRealAgents
-    ? []
-    : request.readinessBlockers?.length
-      ? request.readinessBlockers
-      : ["readiness agents réels non validé"];
+  const launchBlockedBy = ["Politique IA locale : aucun adaptateur de missions CLI autorisé.", ...(request.readinessBlockers ?? [])];
   return {
     schemaVersion: 1,
     mode: request.mode,
