@@ -8,7 +8,6 @@ import (
  "crypto/x509"
  "encoding/json"
  "errors"
- "flag"
  "fmt"
  "io"
  "log"
@@ -122,18 +121,24 @@ func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
  default:fail(w,404,"route refusée")
  }
 }
-func run()error{
- path:=flag.String("config","","Fichier JSON local");flag.Parse()
- if *path==""{return errors.New("-config requis")}
- raw,e:=os.ReadFile(*path);if e!=nil{return e}
+func buildServer(path string)(*http.Server,config,error){
  var c config
+ if path==""{return nil,c,errors.New("-config requis")}
+ raw,e:=os.ReadFile(path);if e!=nil{return nil,c,e}
  dec:=json.NewDecoder(bytes.NewReader(raw));dec.DisallowUnknownFields()
- if e=dec.Decode(&c);e!=nil{return e};if e=validConfig(c);e!=nil{return e}
- ca,e:=os.ReadFile(c.ClientCA);if e!=nil{return e}
- roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM(ca){return errors.New("CA client invalide")}
+ if e=dec.Decode(&c);e!=nil{return nil,c,e};if e=validConfig(c);e!=nil{return nil,c,e}
+ ca,e:=os.ReadFile(c.ClientCA);if e!=nil{return nil,c,e}
+ roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM(ca){return nil,c,errors.New("CA client invalide")}
  a:=&agent{allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
  s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
- log.Print("Mother Link écoute sur ",c.Listen)
- return s.ListenAndServeTLS(c.Cert,c.Key)
+ return s,c,nil
 }
-func main(){if e:=run();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
+func serve(ctx context.Context,path string)error{
+ s,c,e:=buildServer(path);if e!=nil{return e}
+ s.BaseContext=func(net.Listener)context.Context{return ctx}
+ done:=make(chan struct{});defer close(done)
+ go func(){select{case <-ctx.Done(): stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();if s.Shutdown(stop)!=nil{_ = s.Close()};case <-done:}}()
+ log.Print("Mother Link écoute sur ",c.Listen)
+ e=s.ListenAndServeTLS(c.Cert,c.Key);if errors.Is(e,http.ErrServerClosed){return nil};return e
+}
+func main(){if e:=platformMain();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
