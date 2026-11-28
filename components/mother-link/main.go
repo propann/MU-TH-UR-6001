@@ -1,0 +1,139 @@
+// Mother Link : transport local authentifié, sans shell ni gestion de modèles.
+package main
+
+import (
+ "bytes"
+ "context"
+ "crypto/tls"
+ "crypto/x509"
+ "encoding/json"
+ "errors"
+ "flag"
+ "fmt"
+ "io"
+ "log"
+ "net"
+ "net/http"
+ "os"
+ "regexp"
+ "strings"
+ "time"
+)
+
+const upstream = "http://127.0.0.1:11434"
+const maxBody = 16 << 20
+
+type config struct {
+ Listen string
+ Cert string
+ Key string
+ ClientCA string
+ Models map[string]string
+}
+type model struct {
+ Name string `json:"name"`
+ Model string `json:"model"`
+ Digest string `json:"digest"`
+ RemoteHost string `json:"remote_host"`
+ RemoteModel string `json:"remote_model"`
+}
+type agent struct {
+ allowed map[string]string
+ client *http.Client
+ slot chan struct{}
+}
+var digestPattern = regexp.MustCompile("^(sha256:)?[a-fA-F0-9]{64}$")
+var namePattern = regexp.MustCompile("^[a-zA-Z0-9._:/-]{1,180}$")
+
+func validConfig(c config) error {
+ host,port,err:=net.SplitHostPort(c.Listen)
+ if err!=nil || net.ParseIP(host)==nil || net.ParseIP(host).IsUnspecified() || port=="" {return errors.New("Listen : adresse IP explicite requise")}
+ if c.Cert=="" || c.Key=="" || c.ClientCA=="" || len(c.Models)<1 || len(c.Models)>32 {return errors.New("Certificats et catalogue requis")}
+ for n,d:=range c.Models {
+  if !namePattern.MatchString(n)|| strings.Contains(strings.ToLower(n),"cloud")||!digestPattern.MatchString(d){return errors.New("Modèle ou digest invalide")}
+ }
+ return nil
+}
+func (a *agent) request(ctx context.Context,method,path string,body []byte)(*http.Response,error){
+ r,e:=http.NewRequestWithContext(ctx,method,upstream+path,bytes.NewReader(body));if e!=nil{return nil,e}
+ if body!=nil {r.Header.Set("Content-Type","application/json")}
+ return a.client.Do(r)
+}
+func (a *agent) inventory(ctx context.Context,path string)([]json.RawMessage,error){
+ r,e:=a.request(ctx,"GET",path,nil);if e!=nil{return nil,e};defer r.Body.Close()
+ if r.StatusCode!=200{return nil,errors.New("moteur indisponible")}
+ var data struct{Models []json.RawMessage}
+ if e=json.NewDecoder(io.LimitReader(r.Body,2<<20)).Decode(&data);e!=nil{return nil,e}
+ if data.Models==nil{return nil,errors.New("inventaire invalide")}
+ out:=make([]json.RawMessage,0)
+ for _,raw:=range data.Models{
+  var m model
+  if json.Unmarshal(raw,&m)!=nil{continue}
+  n:=m.Name;if n==""{n=m.Model}
+  d,ok:=a.allowed[n]
+  if ok && strings.EqualFold(strings.TrimPrefix(d,"sha256:"),strings.TrimPrefix(m.Digest,"sha256:")) && m.RemoteHost=="" && m.RemoteModel==""{out=append(out,raw)}
+ }
+ return out,nil
+}
+func (a *agent) verified(ctx context.Context,name string)bool{
+ rows,e:=a.inventory(ctx,"/api/tags");if e!=nil{return false}
+ for _,raw:=range rows{var m model;if json.Unmarshal(raw,&m)==nil&&(m.Name==name||(m.Name==""&&m.Model==name)){return true}}
+ return false
+}
+func fail(w http.ResponseWriter,status int,msg string){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":msg})}
+func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
+ if r.TLS==nil || len(r.TLS.VerifiedChains)==0{fail(w,401,"certificat client requis");return}
+ if r.URL.RawQuery!=""{fail(w,400,"query non autorisée");return}
+ ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
+ switch r.URL.Path {
+ case "/healthz","/api/tags","/api/ps":
+  if r.Method!="GET"{fail(w,405,"méthode refusée");return}
+  path:=r.URL.Path;if path=="/healthz"{path="/api/tags"}
+  probe,stop:=context.WithTimeout(ctx,5*time.Second);defer stop()
+  rows,e:=a.inventory(probe,path);if e!=nil{fail(w,503,"Ollama indisponible");return}
+  w.Header().Set("Content-Type","application/json")
+  if r.URL.Path=="/healthz"{_ = json.NewEncoder(w).Encode(map[string]any{"online":true,"authorizedModels":len(rows)});return}
+  _ = json.NewEncoder(w).Encode(map[string]any{"models":rows})
+ case "/api/show","/api/chat","/api/generate":
+  if r.Method!="POST"{fail(w,405,"méthode refusée");return}
+  raw,e:=io.ReadAll(http.MaxBytesReader(w,r.Body,maxBody));if e!=nil{fail(w,413,"corps trop grand ou illisible");return}
+  var body map[string]json.RawMessage
+  if json.Unmarshal(raw,&body)!=nil||body==nil{fail(w,400,"JSON invalide");return}
+  var name string
+  if json.Unmarshal(body["model"],&name)!=nil||a.allowed[name]==""{fail(w,403,"modèle non autorisé");return}
+  // Pas d'URL, de modèle distant ni d'option d'amont arbitraire.
+  keys:=map[string]bool{"model":true}
+  if r.URL.Path=="/api/show"{keys["verbose"]=true}else{
+   for _,k:=range []string{"messages","prompt","system","template","context","stream","think","format","options","keep_alive","tools","images","suffix","raw"}{keys[k]=true}
+  }
+  for k:=range body{if !keys[k]{fail(w,400,"champ non autorisé");return}}
+  if r.URL.Path!="/api/show"{
+   select{case a.slot<-struct{}{}:defer func(){<-a.slot}();default:fail(w,429,"nœud occupé");return}
+  }
+  probe,stop:=context.WithTimeout(ctx,5*time.Second)
+  verified:=a.verified(probe,name);stop()
+  if !verified{fail(w,503,"empreinte modèle non confirmée");return}
+  // Canonicalisation JSON : pas de clés dupliquées interprétées différemment en amont.
+  raw,e=json.Marshal(body);if e!=nil{fail(w,400,"JSON invalide");return}
+  response,e:=a.request(ctx,"POST",r.URL.Path,raw);if e!=nil{fail(w,502,"moteur indisponible");return};defer response.Body.Close()
+  w.Header().Set("Content-Type",response.Header.Get("Content-Type"));w.WriteHeader(response.StatusCode)
+  buf:=make([]byte,16<<10)
+  for{n,e:=response.Body.Read(buf);if n>0{if _,we:=w.Write(buf[:n]);we!=nil{return};if f,ok:=w.(http.Flusher);ok{f.Flush()}};if e!=nil{return}}
+ default:fail(w,404,"route refusée")
+ }
+}
+func run()error{
+ path:=flag.String("config","","Fichier JSON local");flag.Parse()
+ if *path==""{return errors.New("-config requis")}
+ raw,e:=os.ReadFile(*path);if e!=nil{return e}
+ var c config
+ dec:=json.NewDecoder(bytes.NewReader(raw));dec.DisallowUnknownFields()
+ if e=dec.Decode(&c);e!=nil{return e};if e=validConfig(c);e!=nil{return e}
+ ca,e:=os.ReadFile(c.ClientCA);if e!=nil{return e}
+ roots:=x509.NewCertPool();if !roots.AppendCertsFromPEM(ca){return errors.New("CA client invalide")}
+ a:=&agent{allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
+ s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
+ log.Print("Mother Link écoute sur ",c.Listen)
+ return s.ListenAndServeTLS(c.Cert,c.Key)
+}
+func main(){if e:=run();e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}
