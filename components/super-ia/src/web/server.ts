@@ -23,7 +23,7 @@ import { createObsidianEntry } from "./obsidian-entry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
-import { configuredLinkTargets, inspectLink, inspectLinkTelemetry } from "./mother-link.js";
+import { configuredLinkTargets, inspectLink, inspectLinkTelemetry, inspectLocalGpu } from "./mother-link.js";
 import { renderMusicalNote } from "./musical-note.js";
 import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "./quant-tools.js";
 import { chatPolicy, selectToolNames } from "./chat-policy.js";
@@ -775,11 +775,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const name=port===11434?"Pop!_OS":"Windows";
           try{
             const query=async(path:string)=>{const res=await fetch("http://127.0.0.1:"+port+path,{redirect:"error",signal:AbortSignal.timeout(2500)});if(!res.ok)throw Error("HTTP "+res.status);return res.json();};
-            const [inventory,runtime]=await Promise.all([query("/api/tags"),query("/api/ps")]);
+            const [inventory,runtime,gpus]=await Promise.all([query("/api/tags"),query("/api/ps"),port===11434?inspectLocalGpu():Promise.resolve(null)]);
             const models=(Array.isArray(inventory.models)?inventory.models:[]).filter((m:any)=>typeof m.name==="string"&&isLocalChatModelName(m.name)&&!m.remote_host&&!m.remote_model).slice(0,32).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:targets.length?targets.some(t=>t.port===port&&t.model===m.name&&t.digest===m.digest):port===11434}));
             const loaded=(Array.isArray(runtime.models)?runtime.models:[]).filter((m:any)=>models.some((n:any)=>n.name===m.name)).slice(0,16).map((m:any)=>({name:m.name,vram:Number(m.size_vram)||0,context:Number(m.context_length)||null}));
-            return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded,residencyKnown:true};
-          }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[],residencyKnown:false};}
+            return {name,online:true,configured:port===11434||targets.some(t=>t.port===port),models,loaded,residencyKnown:true,gpus};
+          }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[],residencyKnown:false,gpus:null};}
         }));
         const linkNodes=await Promise.all([...new Map(linkTargets.map(t=>[t.id,t])).values()].map(async t=>{
           try{
