@@ -4,18 +4,19 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectionCatalog, defaultConnections } from "../dist/connections/catalog.js";
-import { ensureConnectionStore, inspectConnection, validateConnection, writeSecretsTemplate } from "../dist/connections/store.js";
+import { ensureConnectionStore, inspectConnection, inspectConnections, setConnectionEnabled, validateConnection, writeSecretsTemplate } from "../dist/connections/store.js";
 
 test("connection catalog exposes current role presets and local Ollama without duplicate IDs", () => {
   const ids = connectionCatalog.map((item) => item.id);
   assert.equal(new Set(ids).size, ids.length);
   const kinds = new Set(connectionCatalog.map((item) => item.kind));
-  for (const kind of ["cli-session", "api-key-env", "openai-compatible", "local-endpoint"]) {
+  for (const kind of ["local-endpoint"]) {
     assert.equal(kinds.has(kind), true, `missing ${kind}`);
   }
   assert.equal(defaultConnections().length, ids.length);
+  assert.ok(connectionCatalog.every(c => c.kind === "local-endpoint" && c.providerId === "ollama" && c.requiredEnv.length === 0));
   assert.equal(connectionCatalog.find(item => item.id === "ollama-local").baseUrl, "http://127.0.0.1:11434");
-  for (const id of ["ollama-local", "gpt-4o-coder", "mistral-large-2", "audio-midi-ia"]) assert.equal(ids.includes(id), true, id);
+  for (const id of ["ollama-local", "engineer-local", "eye-local"]) assert.equal(ids.includes(id), true, id);
 });
 
 test("connection store is private and never contains secret values", async () => {
@@ -32,8 +33,7 @@ test("connection store is private and never contains secret values", async () =>
     const template = await writeSecretsTemplate();
     assert.equal((await stat(template)).mode & 0o777, 0o600);
     const env = await readFile(template, "utf8");
-    assert.match(env, /OPENAI_API_KEY=/);
-    assert.match(env, /MISTRAL_API_KEY=/);
+    assert.doesNotMatch(env, /API_KEY=/);
     for (const key of new Set(connectionCatalog.flatMap(item => item.requiredEnv))) assert.ok(env.includes(`${key}=`));
     assert.doesNotMatch(env, /=.+/);
   } finally {
@@ -50,12 +50,16 @@ test("existing connection stores receive new defaults without losing user choice
     const created = await ensureConnectionStore();
     const custom = created.store.connections.find((item) => item.id === "ollama-local");
     custom.enabled = false;
-    await writeFile(created.path, JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), connections: [custom] }), "utf8");
+    await writeFile(created.path, JSON.stringify({ schemaVersion: 1, updatedAt: new Date().toISOString(), connections: [custom, {...custom, id:"legacy-cloud", kind:"api-key-env", providerId:"mistral", enabled:true, authMode:"environment", baseUrl:"https://example.invalid", requiredEnv:["MISTRAL_API_KEY"]}] }), "utf8");
     const migrated = await ensureConnectionStore();
     assert.equal(migrated.created, false);
     assert.ok(migrated.addedDefaults > 0);
     assert.equal(migrated.store.connections.find((item) => item.id === "ollama-local").enabled, false);
-    assert.equal(migrated.store.connections.some((item) => item.id === "gpt-4o-coder"), true);
+    assert.equal(migrated.store.connections.some((item) => item.id === "engineer-local"), true);
+    assert.equal(migrated.store.connections.find(item => item.id === "legacy-cloud").enabled, false);
+    assert.ok(!(await inspectConnections()).some(item => item.id === "legacy-cloud"));
+    await assert.rejects(() => setConnectionEnabled("legacy-cloud", true), /Politique IA locale/);
+    assert.equal((await ensureConnectionStore()).store.connections.find(item => item.id === "legacy-cloud").enabled,false);
   } finally {
     process.env.SUPERIA_HOME = previous;
     await rm(root, { recursive: true, force: true });
