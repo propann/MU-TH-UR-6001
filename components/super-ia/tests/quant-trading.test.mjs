@@ -44,7 +44,7 @@ async function fixture(saved, lanSubmit=false) {
   class ItemView { constructor() { this.contentEl = new Element(); } }
   const context = { Buffer, URL, URLSearchParams, setTimeout, clearTimeout, module: { exports: {} }, require: name => {
     assert.equal(name, 'obsidian', 'Aucune dépendance au réseau Node, à Electron ou au plugin IA');
-    return { requestUrl: async ({url,method,headers,body})=>{requests.push({url,method,headers,body});if(url.endsWith('/api/v1/token/login'))return {status:200,json:{access_token:'test-session'}};if(method==='POST')return {status:202,json:{status:'queued'}};const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'strategy/detail':{name:'IchiV1Research',code:'class IchiV1Research: pass',sha256:'abc',settings:{timeframe:'15m'},parameters:[],methods:[]},'backtest/status':{enabled:true,status:'idle',lan_submit:lanSubmit},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{},per_pair:[]}]},'hyperopt/history':[],'v1/ping':{status:'pong'},'v1/show_config':{state:'running',dry_run:true,exchange:'hyperliquid',stake_currency:'USDC',timeframe:'5m'},'v1/whitelist':{whitelist:['BTC/USDC:USDC']},'v1/balance':{total:55,total_bot:52},'v1/count':{current:0,total_stake:0},'v1/profit':{profit_all_coin:-4},'trading/view':{readOnly:true,dryRun:true,observedAt:'2026-11-27',data:{state:'running',positions:[],daily:[]}},'trading/status':{data:{dry_run:true}},'trading/logs':{data:{messages:['INFO moteur prêt']}}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
+    return { requestUrl: async ({url,method,headers,body})=>{requests.push({url,method,headers,body});if(url==='http://127.0.0.1:8790/api/operator/action')return {status:200,json:{accepted:true}};if(url.endsWith('/api/v1/token/login'))return {status:200,json:{access_token:'test-session'}};if(method==='POST')return {status:202,json:{status:'queued'}};const route=url.split('/api/')[1].split('?')[0]; const payload={inventory:[{status:'complete',pair:'BTC',timeframe:'15m'}],experiments:[{status:'completed',id:'a',strategy:'IchiV1Research',timerange:'20261101-20261122'}],indicators:{indicators:[{name:'RSI',supported:true,parameters:{timeperiod:14},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']},{name:'EMA',supported:true,parameters:{timeperiod:30},parameter_schema:{timeperiod:{type:'integer',min:1,max:500}},outputs:['real']}],library:'TA-Lib'},strategies:[{name:'IchiV1Research'}],'strategy/detail':{name:'IchiV1Research',code:'class IchiV1Research: pass',sha256:'abc',settings:{timeframe:'15m'},parameters:[],methods:[]},'backtest/status':{enabled:true,status:'idle',lan_submit:lanSubmit},series:{pair:'BTC/USDC:USDC',rows:[{date:'2026-11-01T00:00:00Z',open:1,high:3,low:0.5,close:2,volume:10,rsi:50,adx:25,ema_fast:1.5}]},'indicator-series':{rows:[{date:'2026-11-01',values:{real:1}}],outputs:['real'],audit:[]},'composer/catalog':{functions:['RSI','EMA'],transforms:['return','zscore'],max_nodes:8},'composer/series':{candles_used:2256,rows:[{date:'2026-11-01',values:{'r.real':1}}],outputs:['r.real'],audit:[]},compare:{experiments:[{strategy:'IchiV1Research',curve:[],metrics:{},per_pair:[]}]},'hyperopt/history':[],'v1/ping':{status:'pong'},'v1/show_config':{state:'running',dry_run:true,exchange:'hyperliquid',stake_currency:'USDC',timeframe:'5m'},'v1/whitelist':{whitelist:['BTC/USDC:USDC']},'v1/balance':{total:55,total_bot:52},'v1/count':{current:0,total_stake:0},'v1/profit':{profit_all_coin:-4},'trading/view':{readOnly:true,dryRun:true,observedAt:'2026-11-27',data:{state:'running',positions:[],daily:[]}},'trading/status':{data:{dry_run:true}},'trading/logs':{data:{messages:['INFO moteur prêt']}}};return {status:200,json:payload[route]};}, Plugin, ItemView, PluginSettingTab: class { constructor() { this.containerEl = new Element(); } }, Setting };
   } };
   vm.runInNewContext(source, context);
   const plugin = new context.module.exports();
@@ -242,4 +242,31 @@ test('Strategy Studio conserve un brouillon sans exécuter ni écrire sur le ser
  const elements=walk(controls),code=elements.find(x=>x['aria-label']==='Code Python du brouillon');assert.equal(code.value,'class IchiV1Research: pass');
  code.value='raise RuntimeError("never execute")';code.oninput();elements.find(x=>x['aria-label']==='Nom du brouillon').value='Test';await elements.find(x=>x.text==='Enregistrer un brouillon').onclick();
  assert.equal(f.writes.at(-1).strategyDrafts.Test.code,code.value);assert.ok(f.requests.every(x=>x.method==='GET'));assert.ok(f.requests.some(x=>x.url.endsWith('/api/strategy/detail?name=IchiV1Research')));f.plugin.onunload();
+});
+
+test('Operator : confirmation explicite, jeton mémoire et commande locale',async()=>{
+ const f=await fixture({endpoint:'http://localhost:8766/'});
+ try {
+  const v=f.plugin.factory({});await v.onOpen();v.tab='trading';v.render();
+  const controls=v.contentEl.children[1].children[2];
+  const walk=e=>[e,...e.children.flatMap(walk)];
+  const all=walk(controls);
+  const start=all.find(x=>x.text==='START'),confirm=all.find(x=>x['aria-label']==='Confirmation opérateur');
+  assert.equal(start.disabled,true);
+  const fields=controls.children.flatMap(x=>x.children).filter(x=>x.tag==='input');
+  fields[0].value='operator';fields[1].value='password-test';
+  await all.find(x=>x.text==='Connexion').onclick();
+  assert.equal(start.disabled,false);
+  await start.onclick();
+  assert.ok(!f.requests.some(x=>x.url.includes('/api/operator/action')));
+  confirm.value='CONFIRMER';await start.onclick();
+  const calls=f.requests.filter(x=>x.url.includes('/api/operator/action'));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'http://127.0.0.1:8790/api/operator/action');
+  assert.equal(calls[0].method,'POST');
+  assert.equal(calls[0].headers.Authorization,'Bearer test-session');
+  assert.deepEqual(JSON.parse(calls[0].body),{action:'start',confirmation:'CONFIRMER'});
+  assert.equal(confirm.value,'');
+  assert.equal(f.writes.length,0);
+ }finally{f.plugin.onunload();}
 });
