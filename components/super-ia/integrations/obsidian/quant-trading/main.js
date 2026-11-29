@@ -495,6 +495,23 @@ class TradingView extends ItemView {
       const draftStatus=editor.createEl('p',{attr:{role:'status'}});
       const code=editor.createEl('textarea',{attr:{rows:'24','aria-label':'Code Python du brouillon',spellcheck:'false'}});
       let original=null, dirty=false;
+      let researchNames=new Set();
+      const sourceFor=async(name)=>{
+        const matches=(snapshot?.repository||[]).filter(x=>x.is_strategy_candidate&&x.class_name===name);
+        if(matches.length>1)throw Error('Classe ambiguë dans le dépôt');
+        if(matches.length===1){
+          const fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto');
+          const root=fs.realpathSync(path.join(os.homedir(),'MU-TH-UR-6001-quant','components','freqtrade','strategies'));
+          const entry=matches[0];
+          if(typeof entry.path!=='string'||!entry.path.endsWith('.py'))throw Error('Chemin source invalide');
+          const file=fs.realpathSync(path.resolve(root,entry.path));
+          if(!file.startsWith(root+path.sep)||!fs.statSync(file).isFile()||fs.statSync(file).size>65536)throw Error('Source hors bibliothèque ou trop grande');
+          const bytes=fs.readFileSync(file);
+          return {name,code:bytes.toString('utf8'),sha256:crypto.createHash('sha256').update(bytes).digest('hex'),documentation:'Source Git locale · '+entry.path+' · analyse statique uniquement.',settings:{timeframe:entry.timeframe,can_short:entry.can_short,INTERFACE_VERSION:entry.interface_version},methods:entry.methods||[],parameters:[],local:true};
+        }
+        if(!researchNames.has(name))throw Error('Source absente du dépôt et du laboratoire');
+        return read('strategy/detail',query({name}));
+      };
       code.oninput=()=>{dirty=true;draftStatus.setText('Brouillon modifié, non sauvegardé.');};
       const library=()=>this.plugin.settings.strategyDrafts||{};
       const refreshDrafts=()=>{drafts.empty();drafts.createEl('option',{text:'Brouillons sauvegardés',attr:{value:''}});for(const n of Object.keys(library()).sort())drafts.createEl('option',{text:n,attr:{value:n}});drafts.value='';};
@@ -507,20 +524,20 @@ class TradingView extends ItemView {
         table(['Paramètre','Type','Plage / choix','Défaut','Espace','Optimisé'],(p.parameters||[]).map(x=>[x.name,x.kind,JSON.stringify(x.args),x.options?.default,x.options?.space,x.options?.optimize]));
         output.createEl('p',{text:'Méthodes : '+(p.methods||[]).join(', ')});
       };
-      const load=async()=>{if(dirty)throw Error('Sauvegarde le brouillon ou clique sur Réinitialiser avant de changer de source.');const p=await read('strategy/detail',query({name:chosen.value}));if(!live())return;if(typeof p.code!=='string'||p.name!==chosen.value)throw Error('Source invalide');original=p;code.value=p.code;dirty=false;info.setText('Source de référence : '+p.name+' · '+p.sha256);draftStatus.setText('Copie de travail, aucune écriture serveur.');display(p);};
+      const load=async()=>{if(dirty)throw Error('Sauvegarde le brouillon ou clique sur Réinitialiser avant de changer de source.');const p=await sourceFor(chosen.value);if(!live())return;if(typeof p.code!=='string'||p.name!==chosen.value)throw Error('Source invalide');original=p;code.value=p.code;dirty=false;info.setText('Source de référence : '+p.name+' · '+p.sha256);draftStatus.setText('Copie de travail, aucune écriture serveur.');display(p);};
       const openSource=registry.createEl('button',{text:'Charger la source',attr:{type:'button'}});openSource.onclick=()=>run(load);
       const reset=editor.createEl('button',{text:'Réinitialiser',attr:{type:'button'}});reset.onclick=()=>{if(!original)return;if(dirty&&!reset.confirm){reset.confirm=true;draftStatus.setText('Cliquer de nouveau pour abandonner les modifications.');return;}reset.confirm=false;code.value=original.code;dirty=false;draftStatus.setText('Copie de travail réinitialisée.');};
       const save=editor.createEl('button',{text:'Enregistrer un brouillon',attr:{type:'button'}});
       save.onclick=async()=>{try{if(!original)throw Error('Charge une source de référence');const n=String(title.value||'').trim();if(!/^[a-zA-Z0-9 _-]{1,60}$/.test(n)||['__proto__','constructor','prototype'].includes(n))throw Error('Nom invalide');const old=library();if(Object.hasOwn(old,n))throw Error('Nom déjà utilisé : choisis un autre nom');if(Object.keys(old).length>=20||!code.value.trim()||code.value.length>65536)throw Error('Limite : 20 brouillons, 65536 caractères chacun');await this.plugin.saveStrategyDrafts({...old,[n]:{strategy:original.name,sha256:original.sha256,code:code.value}});if(live()){dirty=false;refreshDrafts();drafts.value=n;draftStatus.setText('Brouillon sauvegardé · non exécutable.');}}catch(e){if(live())draftStatus.setText(e.message);}};
       const reopen=editor.createEl('button',{text:'Recharger le brouillon',attr:{type:'button'}});
-      reopen.onclick=async()=>{try{if(dirty)throw Error('Sauvegarde ou réinitialise d’abord la copie de travail');const d=library()[drafts.value];if(!d)throw Error('Choisir un brouillon');const p=await read('strategy/detail',query({name:d.strategy}));if(!live())return;original=p;chosen.value=d.strategy;code.value=d.code;title.value=drafts.value;dirty=false;info.setText('Référence : '+p.name+' · '+p.sha256);draftStatus.setText(p.sha256===d.sha256?'Brouillon rechargé.':'Source serveur modifiée depuis la création du brouillon.');output.empty();display(p);}catch(e){if(live())draftStatus.setText(e.message);}};
+      reopen.onclick=async()=>{try{if(dirty)throw Error('Sauvegarde ou réinitialise d’abord la copie de travail');const d=library()[drafts.value];if(!d)throw Error('Choisir un brouillon');const p=await sourceFor(d.strategy);if(!live())return;original=p;chosen.value=d.strategy;code.value=d.code;title.value=drafts.value;dirty=false;info.setText('Référence : '+p.name+' · '+p.sha256);draftStatus.setText(p.sha256===d.sha256?'Brouillon rechargé.':'Source serveur modifiée depuis la création du brouillon.');output.empty();display(p);}catch(e){if(live())draftStatus.setText(e.message);}};
       let deleteName='';
       const del=editor.createEl('button',{text:'Supprimer le brouillon sauvegardé',attr:{type:'button'}});
       drafts.onchange=()=>{deleteName='';};
       del.onclick=async()=>{const n=drafts.value;if(!n)return;if(deleteName!==n){deleteName=n;draftStatus.setText('Cliquer de nouveau pour confirmer : '+n);return;}try{const next={...library()};delete next[n];await this.plugin.saveStrategyDrafts(next);if(live()){deleteName='';refreshDrafts();draftStatus.setText('Brouillon supprimé.');}}catch(e){if(live())draftStatus.setText(e.message);}};
       const pair=select('Marché pour audit',pairs);
-      button('Auditer la référence serveur',async()=>{if(!original)throw Error('Charge une source');const a=await read('indicator-audit',query({pair:pair.value,strategy:original.name}));output.createEl('p',{text:'Audit de la référence installée, jamais du brouillon · OHLCV '+(a.ohlcv_preserved?'préservé':'non confirmé')+' · '+a.rows+' bougies'});table(['Indicateur','NaN','Infini','Préfixe','Formule'],a.indicators.map(x=>[x.name,x.missing_after_warmup,x.infinite_after_warmup,x.prefix_stable?'OK':'Échec',x.formula_check?.status]));for(const note of a.limitations||[])output.createEl('small',{text:note});});
-      void run(async()=>{const list=await read('strategies');if(!live())return;if(!list.length)throw Error('Aucune stratégie de recherche');for(const r of list)chosen.createEl('option',{text:r.name,attr:{value:r.name}});chosen.value=list[0].name;await load();});return;
+      button('Auditer la référence serveur',async()=>{if(!original)throw Error('Charge une source');if(!researchNames.has(original.name))throw Error('Cette stratégie est inventoriée mais non autorisée dans le laboratoire.');const reference=await read('strategy/detail',query({name:original.name}));if(reference.sha256!==original.sha256)throw Error('Source laboratoire différente de la référence chargée.');const a=await read('indicator-audit',query({pair:pair.value,strategy:original.name}));output.createEl('p',{text:'Audit de la référence installée, jamais du brouillon · OHLCV '+(a.ohlcv_preserved?'préservé':'non confirmé')+' · '+a.rows+' bougies'});table(['Indicateur','NaN','Infini','Préfixe','Formule'],a.indicators.map(x=>[x.name,x.missing_after_warmup,x.infinite_after_warmup,x.prefix_stable?'OK':'Échec',x.formula_check?.status]));for(const note of a.limitations||[])output.createEl('small',{text:note});});
+      void run(async()=>{let list=[];try{list=await read('strategies');}catch(e){if(!snapshot)throw e;}if(!live())return;researchNames=new Set(Array.isArray(list)?list.map(x=>x.name):[]);const names=[...new Set([...researchNames,...(snapshot?.repository||[]).filter(x=>x.is_strategy_candidate).map(x=>x.class_name)])].sort();if(!names.length)throw Error('Aucune stratégie disponible');for(const name of names)chosen.createEl('option',{text:name+(researchNames.has(name)?' · Lab':''),attr:{value:name}});chosen.value=names.includes('QuantCoreSqueezeAggressiveV2')?'QuantCoreSqueezeAggressiveV2':names[0];await load();});return;
     }
     if(tab==='market'){
       const pair=select('Marché',pairs),strategy=select('Stratégie',strategies);
