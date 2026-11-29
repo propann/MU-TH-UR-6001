@@ -243,11 +243,11 @@ class TradingView extends ItemView {
           const amount=(r)=>r.status==='fulfilled'?r.value.replace(/0+$/,'').replace(/\.$/,''):'indisponible';
           walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD · EVM : '+amount(results[1])+' USDC / '+amount(results[0])+' HYPE');
           if(results.some(r=>r.status==='rejected'))walletStatus.setText('HyperCore connecté · HyperEVM partiellement indisponible');
-          const [mids,orders,fills,ledger,funding,portfolio]=await Promise.allSettled(['allMids','openOrders','userFills','userNonFundingLedgerUpdates','userFunding','portfolio'].map(info));
+          const [mids,orders,fills,ledger,funding,portfolio]=await Promise.allSettled(['allMids','frontendOpenOrders','userFills','userNonFundingLedgerUpdates','userFunding','portfolio'].map(info));
           if(!live())return;
           walletDetails.empty();
           const val=r=>r.status==='fulfilled'?r.value:null;
-          const price=Number(val(mids)?.HYPE);
+          const price=Number(val(mids)?.['@107']); // HYPE/USDC spot, not perpetual mark
           const evmUsdc=results[1].status==='fulfilled'?Number(results[1].value):NaN;
           const evmHype=results[0].status==='fulfilled'?Number(results[0].value):NaN;
           const history=val(portfolio);
@@ -257,7 +257,7 @@ class TradingView extends ItemView {
           if(Number.isFinite(core)&&Number.isFinite(evmUsdc)&&Number.isFinite(evmHype)&&(evmHype===0||Number.isFinite(price)&&price>0)){
             const total=core+evmUsdc+evmHype*(evmHype===0?0:price);
             walletDetails.createEl('strong',{text:'Valorisation indicative Core + USDC/HYPE EVM : '+total.toFixed(2)+' USD'});
-            walletDetails.createEl('small',{text:' · Core historique API + EVM actuel · USDC estimé à 1 USD · autres actifs EVM non inclus'});
+            walletDetails.createEl('small',{text:' · Core historique API + EVM actuel · HYPE spot @107 · USDC estimé à 1 USD · autres actifs EVM non inclus'});
           }else walletDetails.createEl('p',{text:'Valorisation globale indisponible'});
           const rows=(label,data,headers,mapper)=>{
             const d=walletDetails.createEl('details');
@@ -268,11 +268,11 @@ class TradingView extends ItemView {
             for(const item of data.slice(0,30)){const tr=body.createEl('tr');for(const x of mapper(item))tr.createEl('td',{text:String(x??'—')});}
           };
           const date=t=>Number.isFinite(t)?new Date(t).toLocaleString('fr-FR'):'—';
-          rows('Positions réelles Core',perps.assetPositions,['Actif','Taille','Entrée','PnL'],x=>[x.position?.coin,x.position?.szi,x.position?.entryPx,x.position?.unrealizedPnl]);
-          rows('Ordres ouverts Core',val(orders),['Actif','Sens','Prix','Taille'],x=>[x.coin,x.side,x.limitPx,x.sz]);
+          rows('Positions réelles Core · DEX principal',perps.assetPositions,['Actif','Taille','Entrée','PnL'],x=>[x.position?.coin,x.position?.szi,x.position?.entryPx,x.position?.unrealizedPnl]);
+          rows('Ordres ouverts Core · DEX principal',val(orders),['Actif','Sens','Type','Prix','Taille','Reduce only','Trigger'],x=>[x.coin,x.side,x.orderType,x.limitPx,x.sz,x.reduceOnly,x.triggerPx]);
           rows('Exécutions réelles Core',val(fills),['Date','Actif','Sens','Prix','Taille','Frais'],x=>[date(x.time),x.coin,x.dir,x.px,x.sz,x.fee+' '+x.feeToken]);
-          rows('Mouvements Core',val(ledger),['Date','Type','Actif','Montant'],x=>[date(x.time),x.delta?.type,x.delta?.token,x.delta?.amount??x.delta?.usdc]);
-          rows('Funding Core',val(funding),['Date','Actif','USDC'],x=>[date(x.time),x.delta?.coin,x.delta?.usdc]);
+          rows('Mouvements Core · 30 jours',val(ledger),['Date','Type','Actif','Montant'],x=>[date(x.time),x.delta?.type,x.delta?.token,x.delta?.amount??x.delta?.usdc]);
+          rows('Funding Core · 30 jours',val(funding),['Date','Actif','USDC'],x=>[date(x.time),x.delta?.coin,x.delta?.usdc]);
 
 
         }catch(e){if(live()){walletValues.setText('—');walletDetails.empty();walletStatus.setText('Wallet indisponible : '+e.message);}}finally{walletBusy=false;}
