@@ -201,14 +201,16 @@ class TradingView extends ItemView {
       const pair=select('Paire',[]);
       const interval=select('Actualisation',[['0','Manuelle'],['10','10 s'],['30','30 s'],['60','60 s']]);
       interval.value='10';
-      let offset=0, session=this.plugin.tradingSession;
+      let offset=0, session=this.plugin.tradingSession, confirmedMode=null;
+      const operatorButtons=[];
+      const updateOperator=()=>{for(const b of operatorButtons)b.disabled=confirmedMode!==true||!session||session!==this.plugin.tradingSession||!isLoopback(base)||new URL(base).port!=='8766';};
       const engine=async(route,q)=>{
         if(!['show_config','balance','status','count','profit','trades','whitelist','strategies','pair_candles','logs'].includes(route))throw Error('Route moteur interdite');
         if(!session||session.base!==base||session!==this.plugin.tradingSession)throw Error('Connexion REST requise');
         const result=await tradingRequest(base,route,q,{Authorization:'Bearer '+session.token});
         if(result.status===401||result.status===403){
           if(this.plugin.tradingSession===session)this.plugin.tradingSession=null;
-          session=null;throw Error('Session expirée ou accès refusé : reconnecte-toi.');
+          session=null;confirmedMode=null;updateOperator();throw Error('Session expirée ou accès refusé : reconnecte-toi.');
         }
         if(result.status!==200)throw Error('Moteur HTTP '+result.status);
         return result.json;
@@ -216,9 +218,11 @@ class TradingView extends ItemView {
       const cards=entries=>{const grid=output.createDiv({cls:'quant-native-metrics'});for(const [k,v] of entries){const card=grid.createDiv({cls:'quant-native-metric'});card.createEl('small',{text:k});card.createEl('strong',{text:v==null?'—':String(v)});}};
       const load=async()=>{
         clearTimeout(this.tradingPoll);
+        confirmedMode=null;updateOperator();
         const config=await engine('show_config');
         if(!live())return;
         if(!config||typeof config.dry_run!=='boolean')throw Error('Mode du moteur inconnu');
+        confirmedMode=config.dry_run;updateOperator();
         output.createEl('p',{text:(config.dry_run?'DRY-RUN · Simulation':'LIVE · Compte réel, lecture seule')+' · '+new Date().toISOString()});
         const list=await engine('whitelist');if(!live())return;
         const pairs=Array.isArray(list?.whitelist)?list.whitelist:[];
@@ -274,6 +278,30 @@ class TradingView extends ItemView {
       const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=refresh;
       const prev=controls.createEl('button',{text:'Précédent',attr:{type:'button'}});prev.onclick=()=>{if(section.value==='history'){offset=Math.max(0,offset-50);void refresh();}};
       const next=controls.createEl('button',{text:'Suivant',attr:{type:'button'}});next.onclick=()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);void refresh();}};
+      const operator=controls.createDiv({cls:'quant-native-controls'});
+      operator.createEl('p',{text:'Pilotage local · simulation uniquement. Suspendre les entrées et attendre la clôture des positions avant STOP / RELOAD.'});
+      const confirmation=operator.createEl('input',{attr:{type:'text',placeholder:'CONFIRMER','aria-label':'Confirmation opérateur'}});
+      const feedback=operator.createEl('p',{attr:{role:'status'}});
+      for(const [action,label] of [['start','START'],['pause','PAUSE entrées'],['stop','STOP'],['reload','RELOAD']]){
+        const b=operator.createEl('button',{text:label,attr:{type:'button'}});operatorButtons.push(b);
+        b.onclick=async()=>{
+          if(busy||b.disabled||!live())return;
+          if(confirmation.value!=='CONFIRMER'){feedback.setText('Saisir CONFIRMER avant chaque commande.');return;}
+          if(!session||session!==this.plugin.tradingSession||confirmedMode!==true||!isLoopback(base)||new URL(base).port!=='8766')return;
+          confirmation.value='';clearTimeout(this.tradingPoll);
+          busy=true;for(const x of operatorButtons)x.disabled=true;
+          feedback.setText('Commande en cours…');
+          let timer;
+          try{
+            const response=await Promise.race([requestUrl({url:'http://127.0.0.1:8790/api/operator/action',method:'POST',headers:{Authorization:'Bearer '+session.token},contentType:'application/json',body:JSON.stringify({action,confirmation:'CONFIRMER'}),throw:false}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Délai dépassé')),30000);})]);
+            if(!live())return;
+            if(response.status!==200||response.json?.accepted!==true)throw Error(response.json?.error||'HTTP '+response.status);
+            feedback.setText('Commande acceptée : '+label+' · vérifier le nouvel état.');
+          }catch(e){if(live())feedback.setText('Commande non confirmée : '+e.message+' · vérifier avant de réessayer.');}
+          finally{clearTimeout(timer);busy=false;if(live())await refresh();}
+        };
+      }
+      updateOperator();
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
       if(session&&session.base===base)void refresh();else status.setText('Connexion REST requise.');
       return;
