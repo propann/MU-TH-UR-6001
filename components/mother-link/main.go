@@ -177,12 +177,9 @@ func buildServer(path string)(*http.Server,config,error){
   quant,e=loadQuantService(c.QuantClientCert,roots);if e!=nil{return nil,c,e}
   if restricted[quant.identity]{return nil,c,errors.New("identités Quant et télémétrie doivent être distinctes")}
   // Reject any certificate already trusted as an inference identity.
-  quantPEM,err:=os.ReadFile(c.QuantClientCert);if err!=nil{return nil,c,err}
-  block,_:=pem.Decode(quantPEM)
-  if block==nil{return nil,c,errors.New("certificat Quant invalide")}
-  leaf,err:=x509.ParseCertificate(block.Bytes);if err!=nil{return nil,c,err}
+  leaf:=quant.leaf
   inferenceRoots:=x509.NewCertPool();inferenceRoots.AppendCertsFromPEM(ca)
-  if _,err=leaf.Verify(x509.VerifyOptions{Roots:inferenceRoots,KeyUsages:[]x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}});err==nil{return nil,c,errors.New("identité Quant déjà autorisée pour inférence")}
+  if _,err:=leaf.Verify(x509.VerifyOptions{Roots:inferenceRoots,KeyUsages:[]x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}});err==nil{return nil,c,errors.New("identité Quant déjà autorisée pour inférence")}
  }
  a:=&agent{quant:quant,telemetryOnly:restricted,nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
  s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
