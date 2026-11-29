@@ -15,6 +15,7 @@ import (
 )
 
 type quantService struct {
+ leaf *x509.Certificate
  identity [32]byte
  client *http.Client
 }
@@ -24,7 +25,7 @@ func loadQuantService(path string, roots *x509.CertPool) (*quantService,error) {
  if block==nil||block.Type!="CERTIFICATE"||len(bytes.TrimSpace(rest))!=0{return nil,errors.New("certificat Quant unique requis")}
  leaf,e:=x509.ParseCertificate(block.Bytes)
  if e!=nil||leaf.IsCA||!roots.AppendCertsFromPEM(raw){return nil,errors.New("certificat Quant invalide")}
- return &quantService{identity:sha256.Sum256(leaf.Raw),client:&http.Client{Timeout:8*time.Second,Transport:&http.Transport{Proxy:nil},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+ return &quantService{leaf:leaf,identity:sha256.Sum256(leaf.Raw),client:&http.Client{Timeout:8*time.Second,Transport:&http.Transport{Proxy:nil},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 
 func (q *quantService) serve(w http.ResponseWriter,r *http.Request){
