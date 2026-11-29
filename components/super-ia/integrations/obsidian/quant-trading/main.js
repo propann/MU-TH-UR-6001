@@ -35,13 +35,23 @@ function normalizeEndpoint(value) {
   return url.href;
 }
 
+async function tradingRequest(base,route,query,headers){
+  const origin=new URL(base);
+  if(origin.protocol!=='https:'&&!isLoopback(base))throw Error('Transport REST non sécurisé');
+  const login=route==='token/login';
+  let timer;
+  try {
+    return await Promise.race([requestUrl({url:base+'api/v1/'+route+(query?'?'+query.toString():''),method:login?'POST':'GET',headers,throw:false}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Délai REST dépassé')),10000);})]);
+  } finally {clearTimeout(timer);}
+}
+
 // Historical market terminal; all rendering and interaction stay on the client.
 function marketTerminal(parent, payload, live) {
   const rows=payload.rows.filter(r=>[r.open,r.high,r.low,r.close].every(Number.isFinite));
   if(!rows.length){parent.createEl('p',{text:'Aucune bougie OHLC valide.'});return;}
   const panel=parent.createDiv({cls:'quant-market-terminal'});
   const header=panel.createDiv({cls:'quant-market-header'});
-  header.createEl('strong',{text:payload.pair+' · '+(payload.timeframe||'15m')+' · HISTORIQUE UTC'});
+  header.createEl('strong',{text:payload.pair+' · '+(payload.timeframe||'15m')+' · '+(payload.source||'HISTORIQUE UTC')});
   const info=header.createEl('span',{text:''});
   const toolbar=panel.createDiv({cls:'quant-market-tools'});
   let count=Math.min(120,rows.length),end=rows.length,hover=null;
@@ -108,6 +118,7 @@ class TradingView extends ItemView {
   async onOpen() { this.plugin.views.add(this); this.render(); }
   render() {
     clearTimeout(this.jobPoll);
+    clearTimeout(this.tradingPoll);
     const generation = this.generation = (this.generation || 0)+1;
     if (this.frame) this.frame.src = 'about:blank';
     this.frame = null;
@@ -179,59 +190,93 @@ class TradingView extends ItemView {
     };
     if(tab==='trading'){
       const endpoint=this.plugin.settings.endpoint;
-      if(!endpoint){status.setText('Adresse du moteur à renseigner dans les réglages Quant Trading.');return;}
-      const host=new URL(endpoint);host.port='8765';host.pathname='/ia/';
-      const engine=async(path,q)=>{
-        if(!['status','view','logs'].includes(path))throw Error('Route moteur interdite');
-        const url=new URL('api/trading/'+path,host);if(q)url.search=q.toString();
-        const response=await requestUrl({url:url.href,method:'GET',throw:false});
-        if(response.status!==200)throw Error('Moteur HTTP '+response.status);
-        return response.json;
+      if(!endpoint){status.setText('Adresse FreqUI à renseigner dans les réglages.');return;}
+      // Plain HTTP on LAN is not suitable for credentials. Use the local gateway
+      // or an SSH tunnel to port 8766; the research endpoint remains unchanged.
+      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:'http://127.0.0.1:8766/';
+      page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
+      if(base!==endpoint)page.createEl('p',{text:'HTTP LAN non chiffré : connexion locale ou tunnel SSH requis pour Trading.'});
+      const user=input('Utilisateur REST',''),password=input('Mot de passe REST','','password');
+      const section=select('Vue',[['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Chandeliers / signaux'],['strategy','Configuration'],['logs','Journaux']]);
+      const pair=select('Paire',[]);
+      const interval=select('Actualisation',[['0','Manuelle'],['10','10 s'],['30','30 s'],['60','60 s']]);
+      interval.value='10';
+      let offset=0, session=this.plugin.tradingSession;
+      const engine=async(route,q)=>{
+        if(!['show_config','balance','status','count','profit','trades','whitelist','strategies','pair_candles','logs'].includes(route))throw Error('Route moteur interdite');
+        if(!session||session.base!==base||session!==this.plugin.tradingSession)throw Error('Connexion REST requise');
+        const result=await tradingRequest(base,route,q,{Authorization:'Bearer '+session.token});
+        if(result.status===401||result.status===403){
+          if(this.plugin.tradingSession===session)this.plugin.tradingSession=null;
+          session=null;throw Error('Session expirée ou accès refusé : reconnecte-toi.');
+        }
+        if(result.status!==200)throw Error('Moteur HTTP '+result.status);
+        return result.json;
       };
-      const section=select('Vue',[['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Chandeliers / signaux'],['strategy','Configuration'],['logs','Journaux'],['backtests','Backtests du moteur']]);
-      const pair=select('Paire', [['BTC/USDC:USDC','BTC'],['ETH/USDC:USDC','ETH'],['SOL/USDC:USDC','SOL'],['LINK/USDC:USDC','LINK'],['AVAX/USDC:USDC','AVAX']]);
-      const timeframe=select('Période',[['5m','5m'],['15m','15m'],['1h','1h']]);
-      let offset=0;
-      const search=input('Filtre des journaux','');
-      const cards=(entries)=>{const grid=output.createDiv({cls:'quant-native-metrics'});for(const [k,v] of entries){const card=grid.createDiv({cls:'quant-native-metric'});card.createEl('small',{text:k});card.createEl('strong',{text:v==null?'—':String(v)});}};
-      const val=(v)=>v==null?'—':typeof v==='object'?JSON.stringify(v):String(v);
+      const cards=entries=>{const grid=output.createDiv({cls:'quant-native-metrics'});for(const [k,v] of entries){const card=grid.createDiv({cls:'quant-native-metric'});card.createEl('small',{text:k});card.createEl('strong',{text:v==null?'—':String(v)});}};
       const load=async()=>{
-        const s=section.value;
-        if(s==='logs'){const state=await engine('status');if(state.data?.dry_run!==true)throw Error('Mode dry-run non confirmé');const r=await engine('logs',new URLSearchParams({limit:'200'}));if(!live())return;output.createEl('pre',{cls:'quant-engine-logs',text:(r.data?.messages||[]).filter(x=>String(x).toLowerCase().includes(search.value.toLowerCase())).join('\n')||'Aucune ligne correspondante.'});return;}
-        const params=new URLSearchParams({section:s==='positions'?'overview':s});
-        if(s==='history')params.set('offset',String(offset));
-        if(s==='candles'){params.set('pair',pair.value);params.set('timeframe',timeframe.value);}
-        const r=await engine('view',params);
+        clearTimeout(this.tradingPoll);
+        const config=await engine('show_config');
         if(!live())return;
-        if(r.readOnly!==true||r.dryRun!==true||!r.data)throw Error('Contrat dry-run non confirmé par le moteur');
-        const d=r.data;
-        output.createEl('p',{text:'DRY-RUN · '+(r.stale?'PÉRIMÉ · ':r.degraded?'PARTIEL · ':'')+(r.observedAt||'')});
-        if(r.degraded)output.createEl('p',{text:'Sources indisponibles : '+(r.unavailable||[]).join(', ')});
-        if(s==='overview'){
-          cards([['État',d.state],['Stratégie',d.strategy],['Exchange',d.exchange],['Solde bot',d.balance?.total_bot],['PnL réalisé',d.profit?.profit_all_coin],['PnL %',d.profit?.profit_all_percent],['Exposition',d.exposure],['Positions',d.positions?.length],['Max. positions',d.max_open_trades]]);
-          table(['Jour','PnL réalisé','Ratio','Trades'],(d.daily||[]).map(x=>[x.date,x.abs_profit,x.rel_profit,x.trade_count]));
-        }else if(s==='positions')table(['Paire','Sens short','Entrée','Cours','Capital','PnL','PnL %','Stop','Ouverture'],(d.positions||[]).map(x=>[x.pair,x.is_short,x.open_rate,x.current_rate,x.stake_amount,x.profit_abs,x.profit_pct,x.stop_loss_abs,x.open_date]));
-        else if(s==='history'){
-          output.createEl('p',{text:'À partir de '+offset+' · total '+val(d.total)});
-          table(['ID','Paire','Ouverture','Clôture','PnL','Sortie'],(d.trades||[]).map(x=>[x.trade_id,x.pair,x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
-          output.createEl('h3',{text:'Ordres associés'});
-          table(['Paire','ID','État','Sens','Prix','Exécuté'],(d.trades||[]).flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
-        }else if(s==='strategy'){
-          table(['Paramètre','Valeur'],Object.entries(d).filter(([k])=>k!=='locks').map(([k,v])=>[k,val(v)]));
-          table(['Paire','Sens','Motif','Fin','Actif'],(d.locks||[]).map(x=>[x.pair,x.side,x.reason,x.lock_end_time,x.active]));
-        }else if(s==='candles'){
-          const rows=(d.candles||[]).map(x=>({...x,date:typeof x.date==='number'?new Date(x.date).toISOString():x.date}));
-          marketTerminal(output,{pair:pair.value,timeframe:timeframe.value,rows},live);
+        if(!config||typeof config.dry_run!=='boolean')throw Error('Mode du moteur inconnu');
+        output.createEl('p',{text:(config.dry_run?'DRY-RUN · Simulation':'LIVE · Compte réel, lecture seule')+' · '+new Date().toISOString()});
+        const list=await engine('whitelist');if(!live())return;
+        const pairs=Array.isArray(list?.whitelist)?list.whitelist:[];
+        const selected=pair.value;pair.empty();for(const p of pairs)pair.createEl('option',{text:p,attr:{value:p}});
+        pair.value=pairs.includes(selected)?selected:(pairs[0]||'');
+        const mode=section.value;
+        if(mode==='overview'){
+          const [balance,count,profit]=await Promise.all(['balance','count','profit'].map(x=>engine(x)));if(!live())return;
+          cards([['État',config.state],['Stratégie',config.strategy],['Exchange',config.exchange],['Période',config.timeframe],['Solde '+config.stake_currency,balance.total],['Capital bot',balance.total_bot],['Positions',count.current],['Exposition engagée',count.total_stake],['PnL historique global',profit.profit_all_coin]]);
+          output.createEl('small',{text:'Le PnL global peut inclure plusieurs exchanges, devises et stratégies.'});
+        }else if(mode==='positions'){
+          const positions=await engine('status');if(!live())return;
+          table(['Paire','Sens','Entrée','Cours','Capital','PnL','PnL %','Stop'],positions.map(x=>[x.pair,x.is_short?'Short':'Long',x.open_rate,x.current_rate,x.stake_amount,x.profit_abs,x.profit_pct,x.stop_loss_abs]));
+        }else if(mode==='history'){
+          const data=await engine('trades',new URLSearchParams({limit:'50',offset:String(offset)}));if(!live())return;
+          const trades=data.trades||[];
+          output.createEl('p',{text:'À partir de '+offset+' · total '+(data.total_trades??'—')});
+          table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
+          table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
+        }else if(mode==='strategy'){
+          const strategies=await engine('strategies');if(!live())return;
+          table(['Paramètre','Valeur'],['strategy','timeframe','exchange','trading_mode','margin_mode','stake_currency','stake_amount','max_open_trades'].map(k=>[k,config[k]]));
+          table(['Stratégies disponibles'],(strategies.strategies||[]).map(x=>[x]));
+        }else if(mode==='candles'){
+          if(!pair.value||!config.timeframe)throw Error('Paire ou timeframe indisponible');
+          const data=await engine('pair_candles',new URLSearchParams({pair:pair.value,timeframe:config.timeframe,limit:'200'}));if(!live())return;
+          if(!Array.isArray(data.columns)||!Array.isArray(data.data))throw Error('Format chandeliers invalide');
+          const rows=data.data.map(values=>Object.fromEntries(data.columns.map((k,i)=>[k,values[i]])));
+          marketTerminal(output,{pair:pair.value,timeframe:config.timeframe,rows,source:'MOTEUR · UTC'},live);
           table(['Date','Entrée long','Entrée short','Sortie long','Sortie short'],rows.filter(x=>x.enter_long||x.enter_short||x.exit_long||x.exit_short).slice(-50).map(x=>[x.date,x.enter_long,x.enter_short,x.exit_long,x.exit_short]));
-          output.createEl('h3',{text:'Exécutions retournées par le moteur'});
-          table(['ID','Paire','Entrée','Prix entrée','Sortie','Prix sortie'],(d.executions||[]).map(x=>[x.trade_id,x.pair,x.open_date,x.open_rate,x.close_date,x.close_rate]));
-        }else if(s==='backtests')table(['Rapport','Stratégie','Période','Profit','Trades','Début','Fin'],(d.results||[]).map(x=>[x.filename,x.strategy,x.timeframe,x.profit_total,x.total_trades,x.backtest_start_time,x.backtest_end_time]));
+        }else if(mode==='logs'){
+          const data=await engine('logs',new URLSearchParams({limit:'100'}));if(!live())return;
+          output.createEl('pre',{cls:'quant-engine-logs',text:(data.logs||[]).map(x=>Array.isArray(x)?x.join(' '):String(x)).join('\n')||'Aucune ligne.'});
+        }
       };
-      button('Actualiser',load);
-      button('Précédent',async()=>{if(section.value==='history'){offset=Math.max(0,offset-50);await load();}});
-      button('Suivant',async()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);await load();}});
-      section.onchange=()=>{offset=0;void run(load);};
-      void run(load);return;
+      const refresh=async()=>{clearTimeout(this.tradingPoll);await run(load);if(live()&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
+      button('Connexion',async()=>{
+        clearTimeout(this.tradingPoll);
+        const attempt=this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;
+        this.plugin.tradingSession=null;session=null;
+        const secret=password.value;password.value='';
+        if(!user.value||!secret)throw Error('Identifiants REST requis');
+        const credentials=Buffer.from(user.value+':'+secret,'utf8').toString('base64');
+        const result=await tradingRequest(base,'token/login',null,{Authorization:'Basic '+credentials});
+        if(!live()||attempt!==this.plugin.tradingAuthGeneration)return;
+        if(result.status!==200||typeof result.json?.access_token!=='string')throw Error('Authentification refusée (HTTP '+result.status+')');
+        session={base,token:result.json.access_token};this.plugin.tradingSession=session;
+        await load();
+        if(live()&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);
+      });
+      const logout=controls.createEl('button',{text:'Déconnexion',attr:{type:'button'}});
+      logout.onclick=()=>{this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;session=null;password.value='';this.render();};
+      const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=refresh;
+      const prev=controls.createEl('button',{text:'Précédent',attr:{type:'button'}});prev.onclick=()=>{if(section.value==='history'){offset=Math.max(0,offset-50);void refresh();}};
+      const next=controls.createEl('button',{text:'Suivant',attr:{type:'button'}});next.onclick=()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);void refresh();}};
+      section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
+      if(session&&session.base===base)void refresh();else status.setText('Connexion REST requise.');
+      return;
     }
     const audit=p=>table(['Sortie','NaN','Infini','Préfixe'],(p.audit||[]).map(a=>[a.output,a.missing,a.infinite,a.prefix_stable?'OK':'Échec']));
     const pairs=['BTC','ETH','SOL','LINK','AVAX'].map(c=>[c+'/USDC:USDC',c]);
@@ -526,6 +571,7 @@ class TradingView extends ItemView {
   }
   onClose() {
     clearTimeout(this.jobPoll);
+    clearTimeout(this.tradingPoll);
     this.generation=(this.generation||0)+1;
     if (this.frame) this.frame.src = 'about:blank';
     this.frame = null;
@@ -575,6 +621,8 @@ class QuantTrading extends Plugin {
   async applyEndpoint(input) {
     const next = { ...this.settings, endpoint: normalizeEndpoint(input) };
     await this.saveData(next);
+    this.tradingSession=null;
+    this.tradingAuthGeneration=(this.tradingAuthGeneration||0)+1;
     this.settings = next;
     for (const view of this.views) view.render();
   }
@@ -610,6 +658,8 @@ class QuantTrading extends Plugin {
   }
   onunload() {
     this.startupCancelled = true;
+    this.tradingSession=null;
+    this.tradingAuthGeneration=(this.tradingAuthGeneration||0)+1;
     for (const view of [...this.views]) view.onClose();
   }
 }
