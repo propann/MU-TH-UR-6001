@@ -202,7 +202,11 @@ class TradingView extends ItemView {
       walletCard.createEl('small',{text:'HYPERLIQUID · WALLET RÉEL · lecture seule'});
       const walletStatus=walletCard.createEl('p',{text:'Adresse publique locale non configurée'});
       const walletValues=walletCard.createEl('strong',{text:'—'});
+      const walletDetails=walletCard.createDiv();
+      let walletBusy=false;
       const readWallet=async()=>{
+        if(walletBusy)return;
+        walletBusy=true;
         try{
           if(typeof require!=='function')return;
           const fs=require('fs'),os=require('os'),path=require('path');
@@ -211,7 +215,7 @@ class TradingView extends ItemView {
           const address=JSON.parse(fs.readFileSync(file,'utf8')).address;
           if(typeof address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(address)||/^0x0{40}$/.test(address))throw Error('Adresse publique invalide');
           const info=async(type)=>{
-            const response=await requestUrl({url:'https://api.hyperliquid.xyz/info',method:'POST',contentType:'application/json',body:JSON.stringify({type,user:address}),throw:false});
+            const response=await requestUrl({url:'https://api.hyperliquid.xyz/info',method:'POST',contentType:'application/json',body:JSON.stringify({type,user:address,...(['userFunding','userNonFundingLedgerUpdates'].includes(type)?{startTime:Date.now()-30*86400000}:{})}),throw:false});
             if(response.status!==200)throw Error('Hyperliquid HTTP '+response.status);
             return response.json;
           };
@@ -239,8 +243,39 @@ class TradingView extends ItemView {
           const amount=(r)=>r.status==='fulfilled'?r.value.replace(/0+$/,'').replace(/\.$/,''):'indisponible';
           walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD · EVM : '+amount(results[1])+' USDC / '+amount(results[0])+' HYPE');
           if(results.some(r=>r.status==='rejected'))walletStatus.setText('HyperCore connecté · HyperEVM partiellement indisponible');
+          const [mids,orders,fills,ledger,funding,portfolio]=await Promise.allSettled(['allMids','openOrders','userFills','userNonFundingLedgerUpdates','userFunding','portfolio'].map(info));
+          if(!live())return;
+          walletDetails.empty();
+          const val=r=>r.status==='fulfilled'?r.value:null;
+          const price=Number(val(mids)?.HYPE);
+          const evmUsdc=results[1].status==='fulfilled'?Number(results[1].value):NaN;
+          const evmHype=results[0].status==='fulfilled'?Number(results[0].value):NaN;
+          const history=val(portfolio);
+          const all=Array.isArray(history)?history.find(x=>Array.isArray(x)&&x[0]==='allTime')?.[1]:null;
+          const last=Array.isArray(all?.accountValueHistory)?all.accountValueHistory.at(-1):null;
+          const core=last&&typeof last[1]==='string'&&last[1].trim()?Number(last[1]):NaN;
+          if(Number.isFinite(core)&&Number.isFinite(evmUsdc)&&Number.isFinite(evmHype)&&(evmHype===0||Number.isFinite(price)&&price>0)){
+            const total=core+evmUsdc+evmHype*(evmHype===0?0:price);
+            walletDetails.createEl('strong',{text:'Valorisation indicative Core + USDC/HYPE EVM : '+total.toFixed(2)+' USD'});
+            walletDetails.createEl('small',{text:' · Core historique API + EVM actuel · USDC estimé à 1 USD · autres actifs EVM non inclus'});
+          }else walletDetails.createEl('p',{text:'Valorisation globale indisponible'});
+          const rows=(label,data,headers,mapper)=>{
+            const d=walletDetails.createEl('details');
+            d.createEl('summary',{text:label+' · '+(Array.isArray(data)?data.length:'indisponible')});
+            if(!Array.isArray(data)||!data.length)return;
+            const t=d.createEl('table'),h=t.createEl('thead').createEl('tr'),body=t.createEl('tbody');
+            headers.forEach(x=>h.createEl('th',{text:x}));
+            for(const item of data.slice(0,30)){const tr=body.createEl('tr');for(const x of mapper(item))tr.createEl('td',{text:String(x??'—')});}
+          };
+          const date=t=>Number.isFinite(t)?new Date(t).toLocaleString('fr-FR'):'—';
+          rows('Positions réelles Core',perps.assetPositions,['Actif','Taille','Entrée','PnL'],x=>[x.position?.coin,x.position?.szi,x.position?.entryPx,x.position?.unrealizedPnl]);
+          rows('Ordres ouverts Core',val(orders),['Actif','Sens','Prix','Taille'],x=>[x.coin,x.side,x.limitPx,x.sz]);
+          rows('Exécutions réelles Core',val(fills),['Date','Actif','Sens','Prix','Taille','Frais'],x=>[date(x.time),x.coin,x.dir,x.px,x.sz,x.fee+' '+x.feeToken]);
+          rows('Mouvements Core',val(ledger),['Date','Type','Actif','Montant'],x=>[date(x.time),x.delta?.type,x.delta?.token,x.delta?.amount??x.delta?.usdc]);
+          rows('Funding Core',val(funding),['Date','Actif','USDC'],x=>[date(x.time),x.delta?.coin,x.delta?.usdc]);
 
-        }catch(e){if(live()){walletValues.setText('—');walletStatus.setText('Wallet indisponible : '+e.message);}}
+
+        }catch(e){if(live()){walletValues.setText('—');walletDetails.empty();walletStatus.setText('Wallet indisponible : '+e.message);}}finally{walletBusy=false;}
       };
       void readWallet();
       const user=input('Utilisateur REST',''),password=input('Mot de passe REST','','password');
