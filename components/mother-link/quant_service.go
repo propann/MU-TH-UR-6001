@@ -30,13 +30,15 @@ func loadQuantService(path string, roots *x509.CertPool) (*quantService,error) {
 
 func (q *quantService) serve(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Cache-Control","no-store")
- if r.Method!="GET" {fail(w,405,"lecture seule");return}
+ login:=r.URL.Path=="/v1/quant/token/login"
+ if (!login&&r.Method!="GET")||(login&&r.Method!="POST"){fail(w,405,"méthode refusée");return}
  if r.URL.RawQuery!=""||r.URL.ForceQuery||r.URL.RawPath!="" {fail(w,400,"query ou encodage refusé");return}
  var route string
  switch r.URL.Path {
  case "/v1/services":
   w.Header().Set("Content-Type","application/json")
   _=json.NewEncoder(w).Encode(map[string]any{"protocol":1,"services":[]string{"quant.ping","quant.show_config","quant.balance","quant.status","quant.count","quant.profit","quant.whitelist"}});return
+ case "/v1/quant/token/login":route="token/login"
  case "/v1/quant/ping":route="ping"
  case "/v1/quant/show_config":route="show_config"
  case "/v1/quant/balance":route="balance"
@@ -46,9 +48,14 @@ func (q *quantService) serve(w http.ResponseWriter,r *http.Request){
  case "/v1/quant/whitelist":route="whitelist"
  default:fail(w,403,"route Quant refusée");return
  }
- req,e:=http.NewRequestWithContext(r.Context(),"GET","http://127.0.0.1:8766/api/v1/"+route,nil)
+ req,e:=http.NewRequestWithContext(r.Context(),r.Method,"http://127.0.0.1:8766/api/v1/"+route,nil)
  if e!=nil{fail(w,502,"requête indisponible");return}
- if route!="ping" {
+ if login {
+  token:=r.Header.Get("Authorization")
+  if len(token)<7||len(token)>4096||token[:6]!="Basic "{fail(w,401,"authentification Quant requise");return}
+  if r.ContentLength!=0 {fail(w,400,"corps interdit");return}
+  req.Header.Set("Authorization",token)
+ }else if route!="ping" {
   token:=r.Header.Get("Authorization")
   if len(token)<8||len(token)>4096||token[:7]!="Bearer "{fail(w,401,"session Quant requise");return}
   req.Header.Set("Authorization",token)
@@ -57,5 +64,6 @@ func (q *quantService) serve(w http.ResponseWriter,r *http.Request){
  if res.StatusCode!=200{switch res.StatusCode{case 401,403:fail(w,res.StatusCode,"session Quant refusée");default:fail(w,502,"Quant indisponible")};return}
  raw,e:=io.ReadAll(io.LimitReader(res.Body,(2<<20)+1))
  if e!=nil||len(raw)>2<<20||!json.Valid(raw){fail(w,502,"réponse Quant invalide");return}
+ if login {var result struct{AccessToken string `json:"access_token"`};if json.Unmarshal(raw,&result)!=nil||result.AccessToken==""||len(result.AccessToken)>4096{fail(w,502,"session Quant invalide");return};w.Header().Set("Content-Type","application/json");_=json.NewEncoder(w).Encode(result);return}
  w.Header().Set("Content-Type","application/json");_,_=w.Write(raw)
 }
