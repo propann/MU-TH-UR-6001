@@ -196,6 +196,36 @@ class TradingView extends ItemView {
       const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:'http://127.0.0.1:8766/';
       page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
       if(base!==endpoint)page.createEl('p',{text:'HTTP LAN non chiffré : connexion locale ou tunnel SSH requis pour Trading.'});
+      // Public wallet data is independent of the authenticated Freqtrade session.
+      const walletPanel=page.createDiv({cls:'quant-native-metrics'});
+      const walletCard=walletPanel.createDiv({cls:'quant-native-metric'});
+      walletCard.createEl('small',{text:'HYPERLIQUID · WALLET RÉEL · lecture seule'});
+      const walletStatus=walletCard.createEl('p',{text:'Adresse publique locale non configurée'});
+      const walletValues=walletCard.createEl('strong',{text:'—'});
+      const readWallet=async()=>{
+        try{
+          if(typeof require!=='function')return;
+          const fs=require('fs'),os=require('os'),path=require('path');
+          const file=path.join(os.homedir(),'.config','quant-core','wallet.json');
+          if(!fs.existsSync(file))return;
+          const address=JSON.parse(fs.readFileSync(file,'utf8')).address;
+          if(typeof address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(address)||/^0x0{40}$/.test(address))throw Error('Adresse publique invalide');
+          const info=async(type)=>{
+            const response=await requestUrl({url:'https://api.hyperliquid.xyz/info',method:'POST',contentType:'application/json',body:JSON.stringify({type,user:address}),throw:false});
+            if(response.status!==200)throw Error('Hyperliquid HTTP '+response.status);
+            return response.json;
+          };
+          const [perps,spot]=await Promise.all([info('clearinghouseState'),info('spotClearinghouseState')]);
+          const number=v=>{if(typeof v!=='string'||!v.trim()||!Number.isFinite(Number(v)))throw Error('Solde indisponible');return Number(v).toLocaleString('fr-FR',{maximumFractionDigits:4});};
+          if(!Array.isArray(spot?.balances)||!Array.isArray(perps?.assetPositions))throw Error('Réponse wallet invalide');
+          const usdc=spot.balances.find(b=>b.coin==='USDC');
+          const values='Perps : '+number(perps.marginSummary?.accountValue)+' USD · Spot USDC : '+(usdc?number(usdc.total):'0')+' USDC';
+          if(!live())return;
+          walletValues.setText(values);
+          walletStatus.setText(address.slice(0,8)+'…'+address.slice(-6)+' · '+new Date().toLocaleTimeString('fr-FR')+' · soldes séparés, non additionnés');
+        }catch(e){if(live()){walletValues.setText('—');walletStatus.setText('Wallet indisponible : '+e.message);}}
+      };
+      void readWallet();
       const user=input('Utilisateur REST',''),password=input('Mot de passe REST','','password');
       const section=select('Vue',[['overview','Vue d’ensemble'],['positions','Positions'],['history','Historique / ordres'],['candles','Chandeliers / signaux'],['strategy','Configuration'],['logs','Journaux']]);
       const pair=select('Paire',[]);
@@ -310,7 +340,7 @@ class TradingView extends ItemView {
       });
       const logout=controls.createEl('button',{text:'Déconnexion',attr:{type:'button'}});
       logout.onclick=()=>{this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;this.plugin.configDraft=null;session=null;password.value='';this.render();};
-      const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=refresh;
+      const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=()=>{void readWallet();void refresh();};
       const prev=controls.createEl('button',{text:'Précédent',attr:{type:'button'}});prev.onclick=()=>{if(section.value==='history'){offset=Math.max(0,offset-50);void refresh();}};
       const next=controls.createEl('button',{text:'Suivant',attr:{type:'button'}});next.onclick=()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);void refresh();}};
       const operator=controls.createDiv({cls:'quant-native-controls'});
