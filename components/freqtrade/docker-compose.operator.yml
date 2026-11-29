@@ -5,10 +5,13 @@ services:
     entrypoint: ["python", "/opt/operator/quant_operator.py"]
     volumes:
       - ./scripts/quant_operator.py:/opt/operator/quant_operator.py:ro
+      - ./scripts/quant_maintenance.py:/opt/operator/quant_maintenance.py:ro
+      - ${QUANT_GATE_HOST_DIR:?Set QUANT_GATE_HOST_DIR to private local directory}:/maintenance:rw
     ports:
       - "127.0.0.1:8790:8790"
     networks:
       - trading
+    user: "${QUANT_OPERATOR_UID:-1000}:${QUANT_OPERATOR_GID:-1000}"
     read_only: true
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
