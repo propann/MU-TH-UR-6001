@@ -10,11 +10,15 @@ function researchBase(endpoint) {
   url.port = '8787';
   return url.href;
 }
-function localStrategyCatalog(){
+function localStrategyCatalog(app){
   try{
     const fs=require('fs'),os=require('os'),path=require('path');
-    const file=path.join(os.homedir(),'.config','quant-core','strategy-inventory.json');
-    if(!fs.existsSync(file))return null;
+    const files=[path.join(os.homedir(),'.config','quant-core','strategy-inventory.json')];
+    const vault=app?.vault;
+    const root=vault?.adapter?.getBasePath?.();
+    if(root)files.push(path.join(root,vault.configDir||'.obsidian','plugins','quant-trading','strategy-inventory.json'));
+    const file=files.find(f=>fs.existsSync(f));
+    if(!file)return null;
     const payload=JSON.parse(fs.readFileSync(file,'utf8'));
     if(payload.schema_version!==1||!Array.isArray(payload.engine)||!Array.isArray(payload.repository))return null;
     return payload;
@@ -338,7 +342,7 @@ class TradingView extends ItemView {
           table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
-          const snapshot=base==='http://127.0.0.1:8766/'?localStrategyCatalog():null;
+          const snapshot=base==='http://127.0.0.1:8766/'?localStrategyCatalog(this.app):null;
           const installed=(snapshot?.engine||[]).filter(x=>x.is_strategy_candidate&&typeof x.class_name==='string');
           const counts=new Map();for(const x of installed)counts.set(x.class_name,(counts.get(x.class_name)||0)+1);
           let strategies;
@@ -403,7 +407,7 @@ class TradingView extends ItemView {
         const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
         try{
           const st=fs.fstatSync(fd);
-          if(!st.isFile()||(st.mode&0o077)!==0||st.uid!==process.getuid()||st.size>8192)throw Error('Configuration REST locale non sécurisée');
+          if(typeof process.getuid!=='function'||!st.isFile()||(st.mode&0o077)!==0||st.uid!==process.getuid()||st.size>8192)throw Error('Configuration REST locale non sécurisée');
           const auth=JSON.parse(fs.readFileSync(fd,'utf8'));
           if(typeof auth.username!=='string'||!auth.username||auth.username.includes(':')||typeof auth.password!=='string'||!auth.password)throw Error('Configuration REST locale invalide');
           return auth;
@@ -472,7 +476,7 @@ class TradingView extends ItemView {
     };
     if(loaders[tab]){button('Actualiser',loaders[tab]);void run(loaders[tab]);return;}
     if(tab==='strategies'){
-      const snapshot=localStrategyCatalog();
+      const snapshot=localStrategyCatalog(this.app);
       if(snapshot){
         const catalog=page.createDiv({cls:'quant-native-table'});
         catalog.createEl('h3',{text:'Bibliothèque locale · inventaire statique'});
@@ -746,15 +750,22 @@ class TradingView extends ItemView {
   }
   renderHome(generation) {
     const page = this.contentEl.createDiv({cls:'quant-native-home'});
-    page.createEl('h2',{text:'QuantCore · Centre de recherche'});
+    page.createEl('h2',{text:'QuantCore · Tableau de bord'});
+    page.createEl('small',{text:'Plugin '+this.plugin.manifest.version+' · '+(typeof process!=='undefined'?process.platform:'mobile')});
     const base=researchBase(this.plugin.settings.endpoint);
     const status = page.createEl('p',{text:'Connexion à '+base+'…',attr:{role:'status'}});
     const metrics = page.createDiv({cls:'quant-native-metrics'});
+    const snapshot=localStrategyCatalog(this.app);
+    const catalog=metrics.createDiv({cls:'quant-native-metric'});
+    catalog.createEl('small',{text:'Bibliothèque moteur / Git'});
+    const count=rows=>new Set(rows.filter(x=>x.is_strategy_candidate).map(x=>x.class_name)).size;
+    catalog.createEl('strong',{text:snapshot?count(snapshot.engine)+' / '+count(snapshot.repository)+' classes':'Inventaire non disponible sur ce poste'});
+    if(snapshot)catalog.createEl('small',{text:'Inventaire : '+snapshot.generated_at});
     const cards = [
       ['inventory','Données',data=>{if(!Array.isArray(data))throw Error('Format invalide');return data.filter(x=>x.status==='complete').length+' / '+data.length+' séries continues';}],
       ['experiments','Expériences',data=>{if(!Array.isArray(data))throw Error('Format invalide');return data.filter(x=>x.status==='completed').length+' terminées';}],
       ['indicators','Indicateurs',data=>data.indicators.length+' fonctions '+data.library],
-      ['strategies','Stratégies',data=>data.length+' disponibles'],
+      ['strategies','Stratégies autorisées Lab',data=>data.length+' disponibles'],
       ['backtest/status','Calculs',data=>data.enabled&&(isLoopback(base)||data.lan_submit===true)?String(data.status):'Lecture seule · '+String(data.status)]
     ];
     const tasks=cards.map(async ([route,label,format])=>{
@@ -774,12 +785,7 @@ class TradingView extends ItemView {
     Promise.all(tasks).then(results=>{
       if(this.generation===generation)status.setText(results.every(Boolean)?'Laboratoire connecté · '+base:results.filter(Boolean).length+' / '+results.length+' services répondent. Vérifier '+base);
     });
-    page.createEl('h3',{text:'Modules'});
-    const actions=page.createDiv({cls:'quant-native-actions'});
-    for(const [id,label] of [['trading','Trading · FreqUI'],...RESEARCH_SECTIONS]){
-      const button=actions.createEl('button',{text:label,attr:{type:'button'}});
-      button.onclick=()=>{this.tab=id;this.render();};
-    }
+    page.createEl('p',{text:'Trading : connexion sécurisée via la passerelle locale 8766. Le laboratoire reste indépendant.'});
     
   }
   onClose() {
