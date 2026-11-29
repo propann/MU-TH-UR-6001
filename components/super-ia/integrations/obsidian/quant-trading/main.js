@@ -278,6 +278,8 @@ class TradingView extends ItemView {
           save.onclick=()=>{if(!live())return;pausePolling();try{const value=collect();this.plugin.configDraft={key,value};preview.setText(JSON.stringify(value,null,2));result.setText('Brouillon valide localement · compatibilité moteur à vérifier · non appliqué.');}catch(e){result.setText(e.message);}};
           const reset=draft.createEl('button',{text:'Revenir aux valeurs actives',attr:{type:'button'}});
           reset.onclick=()=>{if(!live())return;this.plugin.configDraft=null;void refresh();};
+          const exportButton=draft.createEl('button',{text:'Copier le brouillon JSON',attr:{type:'button'}});
+          exportButton.onclick=async()=>{if(!live())return;try{const value=collect();await navigator.clipboard.writeText(JSON.stringify(value,null,2));result.setText('Brouillon copié · utiliser quant-config-stage sur le serveur.');}catch(e){result.setText('Copie impossible : '+e.message);}};
           if(savedDraft)preview.setText(JSON.stringify(savedDraft,null,2));
         }else if(mode==='candles'){
           if(!pair.value||!config.timeframe)throw Error('Paire ou timeframe indisponible');
