@@ -10,6 +10,16 @@ function researchBase(endpoint) {
   url.port = '8787';
   return url.href;
 }
+function localStrategyCatalog(){
+  try{
+    const fs=require('fs'),os=require('os'),path=require('path');
+    const file=path.join(os.homedir(),'.config','quant-core','strategy-inventory.json');
+    if(!fs.existsSync(file))return null;
+    const payload=JSON.parse(fs.readFileSync(file,'utf8'));
+    if(payload.schema_version!==1||!Array.isArray(payload.engine)||!Array.isArray(payload.repository))return null;
+    return payload;
+  }catch{return null;}
+}
 function isLoopback(base) { return ['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname); }
 async function readLocal(route, query, base=RESEARCH_URL) {
   if (!READ_ROUTES.includes(route)) throw new Error('Route non autorisée');
@@ -328,7 +338,12 @@ class TradingView extends ItemView {
           table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
-          let strategies;try{strategies=await engine('strategies');}catch(e){if(!live())return;output.createEl('p',{text:'Catalogue moteur indisponible : '+e.message+' · seule la stratégie active est proposée.'});}if(!live())return;
+          const snapshot=base==='http://127.0.0.1:8766/'?localStrategyCatalog():null;
+          const installed=(snapshot?.engine||[]).filter(x=>x.is_strategy_candidate&&typeof x.class_name==='string');
+          const counts=new Map();for(const x of installed)counts.set(x.class_name,(counts.get(x.class_name)||0)+1);
+          let strategies;
+          if(snapshot){strategies={strategies:installed.filter(x=>counts.get(x.class_name)===1).map(x=>x.class_name)};output.createEl('p',{text:'Inventaire statique local · '+snapshot.generated_at+' · compatibilité non validée, brouillon uniquement.'});}
+          else try{strategies=await engine('strategies');}catch(e){if(!live())return;output.createEl('p',{text:'Catalogue moteur indisponible : '+e.message+' · seule la stratégie active est proposée.'});}if(!live())return;
           table(['Paramètre actif','Valeur'],['strategy','timeframe','exchange','trading_mode','margin_mode','stake_currency','stake_amount','max_open_trades'].map(k=>[k,config[k]]));
           const available=[...new Set([config.strategy,...(Array.isArray(strategies?.strategies)?strategies.strategies:[])].filter(x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(x)))];
           output.createEl('h3',{text:'Configuration Studio · Brouillon'});
@@ -457,6 +472,19 @@ class TradingView extends ItemView {
     };
     if(loaders[tab]){button('Actualiser',loaders[tab]);void run(loaders[tab]);return;}
     if(tab==='strategies'){
+      const snapshot=localStrategyCatalog();
+      if(snapshot){
+        const catalog=page.createDiv({cls:'quant-native-table'});
+        catalog.createEl('h3',{text:'Bibliothèque locale · inventaire statique'});
+        catalog.createEl('p',{text:'Moteur et dépôt · '+snapshot.generated_at+' · présence du code ≠ compatibilité ni validation financière.'});
+        const t=catalog.createEl('table'),h=t.createEl('thead').createEl('tr'),body=t.createEl('tbody');
+        ['Classe','Moteur','Dépôt','Timeframe','Short déclaré'].forEach(x=>h.createEl('th',{text:x}));
+        const names=[...new Set([...snapshot.engine,...snapshot.repository].filter(x=>x.is_strategy_candidate).map(x=>x.class_name))].sort();
+        for(const name of names){
+          const a=snapshot.engine.filter(x=>x.class_name===name),b=snapshot.repository.filter(x=>x.class_name===name),x=a[0]||b[0];
+          const tr=body.createEl('tr');for(const v of [name,a.map(x=>x.path).join(', ')||'—',b.map(x=>x.path).join(', ')||'—',x.timeframe||'—',x.can_short===true?'Oui':'Non déclaré'])tr.createEl('td',{text:v});
+        }
+      }
       const registry=controls.createDiv({cls:'quant-strategy-registry'});
       const chosen=registry.createEl('select',{attr:{'aria-label':'Stratégie de recherche'}});
       // Keep persistent controls outside output, which run() clears.
