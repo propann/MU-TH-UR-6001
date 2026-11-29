@@ -1,9 +1,9 @@
 {
   "id": "quant-trading",
   "name": "Quant Trading",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "minAppVersion": "1.5.0",
-  "description": "Terminal QuantCore : FreqUI et laboratoire local dans un onglet indépendant de Mother.",
+  "description": "Terminal QuantCore autonome : API REST Freqtrade authentifiée, consultation et laboratoire indépendant de Mother.",
   "author": "Azoth",
   "isDesktopOnly": true
 }
