@@ -1,5 +1,7 @@
 """Local dry-run operator gateway. No exchange credentials or Docker socket."""
 import json
+import os
+from quant_maintenance import maintenance_gate, MaintenanceBusy
 import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +18,15 @@ def engine(route, token, method="GET"):
     with urllib.request.urlopen(req, timeout=8) as response:
         return json.load(response)
 
-def execute(action, token, call=engine):
+def execute(action, token, call=engine, gate_dir=None):
+    try:
+        with maintenance_gate(gate_dir or os.environ.get('QUANT_GATE_DIR', '/maintenance')):
+            return execute_locked(action, token, call)
+    except MaintenanceBusy:
+        return 409, {'error': 'Maintenance en cours'}
+
+
+def execute_locked(action, token, call=engine):
     if not isinstance(action, str) or action not in ACTIONS:
         return 400, {"error": "Action interdite"}
     with LOCK:
