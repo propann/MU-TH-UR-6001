@@ -49,6 +49,34 @@ function normalizeEndpoint(value) {
   return url.href;
 }
 
+// Optional, explicitly enrolled client. No private identity in the shared vault.
+function motherLinkPeer(){
+  if(typeof process==='undefined'||!process.versions?.node)return null;
+  const fs=require('fs'),path=require('path'),os=require('os');
+  const dir=path.join(os.homedir(),'.config','quant-core','motherlink');
+  const file=path.join(dir,'peer.json');
+  if(!fs.existsSync(file))return null;
+  const cfg=JSON.parse(fs.readFileSync(file,'utf8'));
+  const u=new URL(cfg.url);
+  if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||!u.port||!require('net').isIP(u.hostname.replace(/^\[|\]$/g,'')))throw Error('Adresse MotherLink invalide');
+  return {base:u.href,dir};
+}
+async function motherLinkRequest(peer,route,query,headers){
+  const allowed=['ping','token/login','show_config','balance','status','count','profit','whitelist'];
+  if(!allowed.includes(route)||query)throw Error('Route RC5 non disponible');
+  const fs=require('fs'),path=require('path'),https=require('https');
+  const read=name=>{const p=path.join(peer.dir,name);const st=fs.lstatSync(p);if(!st.isFile()||st.size>65536)throw Error('Identité MotherLink invalide');if(name==='identity.key'&&typeof process.getuid==='function'&&(st.uid!==process.getuid()||(st.mode&0o077)!==0))throw Error('Permissions clé MotherLink invalides');return fs.readFileSync(p);};
+  return new Promise((resolve,reject)=>{
+    const req=https.request(new URL('v1/quant/'+route,peer.base),{method:route==='token/login'?'POST':'GET',headers,ca:read('peer.crt'),cert:read('identity.crt'),key:read('identity.key'),minVersion:'TLSv1.3',rejectUnauthorized:true,agent:false},res=>{
+      const chunks=[];let size=0;
+      res.on('data',chunk=>{size+=chunk.length;if(size>2*1024*1024){req.destroy(Error('Réponse MotherLink trop grande'));return;}chunks.push(chunk);});
+      res.on('error',reject);res.on('end',()=>{try{resolve({status:res.statusCode,json:JSON.parse(Buffer.concat(chunks).toString('utf8'))});}catch{reject(Error('Réponse MotherLink invalide'));}});
+    });
+    const timer=setTimeout(()=>req.destroy(Error('Délai MotherLink dépassé')),10000);
+    req.on('close',()=>clearTimeout(timer));req.on('error',reject);req.end();
+  });
+}
+
 async function tradingRequest(base,route,query,headers){
   const origin=new URL(base);
   if(origin.protocol!=='https:'&&!isLoopback(base))throw Error('Transport REST non sécurisé');
@@ -207,10 +235,14 @@ class TradingView extends ItemView {
       // Plain HTTP on LAN is not suitable for credentials. Use the local gateway
       // or an SSH tunnel to port 8766; the research endpoint remains unchanged.
       const remoteWindows=typeof process!=='undefined'&&process.platform==='win32';
-      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:(remoteWindows?'http://127.0.0.1:18766/':'http://127.0.0.1:8766/');
+      let peer=null,peerError=null;
+      try{peer=motherLinkPeer();}catch(e){peerError=e.message;}
+      const base=peer?.base||(new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:(remoteWindows?'http://127.0.0.1:18766/':'http://127.0.0.1:8766/'));
+      const transport=(route,query,headers)=>{if(peerError)throw Error('Configuration MotherLink : '+peerError);return peer?motherLinkRequest(peer,route,query,headers):tradingRequest(base,route,query,headers);};
       const operatorPort=isLoopback(base)&&new URL(base).port==='8766'?'8790':null;
       page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
-      if(base!==endpoint)page.createEl('p',{text:'Trading : accès local ou tunnel SSH vers '+new URL(endpoint).hostname+' · '+new URL(base).port+(operatorPort?' / '+operatorPort:' · lecture seule')+' · Recherche : adresse LAN conservée.'});
+      if(peer||peerError)page.createEl('p',{text:peerError?'MotherLink : '+peerError:'MotherLink RC5 · mTLS · lecture seule'});
+      else if(base!==endpoint)page.createEl('p',{text:'Trading : accès local ou tunnel SSH vers '+new URL(endpoint).hostname+' · '+new URL(base).port+(operatorPort?' / '+operatorPort:' · lecture seule')+' · Recherche : adresse LAN conservée.'});
       // Public wallet data is independent of the authenticated Freqtrade session.
       const walletPanel=page.createDiv({cls:'quant-native-metrics'});
       const walletCard=walletPanel.createDiv({cls:'quant-native-metric'});
@@ -306,7 +338,7 @@ class TradingView extends ItemView {
       const engine=async(route,q)=>{
         if(!['show_config','balance','status','count','profit','trades','whitelist','strategies','pair_candles','logs'].includes(route))throw Error('Route moteur interdite');
         if(!session||session.base!==base||session!==this.plugin.tradingSession)throw Error('Connexion REST requise');
-        const result=await tradingRequest(base,route,q,{Authorization:'Bearer '+session.token});
+        const result=await transport(route,q,{Authorization:'Bearer '+session.token});
         if(result.status===401||result.status===403){
           if(this.plugin.tradingSession===session)this.plugin.tradingSession=null;
           session=null;confirmedMode=null;updateOperator();throw Error('Session expirée ou accès refusé : reconnecte-toi.');
@@ -344,7 +376,7 @@ class TradingView extends ItemView {
           table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
-          const snapshot=isLoopback(base)?localStrategyCatalog(this.app):null;
+          const snapshot=localStrategyCatalog(this.app);
           const installed=(snapshot?.engine||[]).filter(x=>x.is_strategy_candidate&&typeof x.class_name==='string');
           const counts=new Map();for(const x of installed)counts.set(x.class_name,(counts.get(x.class_name)||0)+1);
           let strategies;
@@ -424,7 +456,7 @@ class TradingView extends ItemView {
         const username=auth?.username||user.value,secret=auth?.password||password.value;password.value='';
         if(!username||!secret)throw Error('Identifiants REST requis');
         const credentials=Buffer.from(username+':'+secret,'utf8').toString('base64');
-        const result=await tradingRequest(base,'token/login',null,{Authorization:'Basic '+credentials});
+        const result=await transport('token/login',null,{Authorization:'Basic '+credentials});
         if(!live()||attempt!==this.plugin.tradingAuthGeneration)return;
         if(result.status!==200||typeof result.json?.access_token!=='string')throw Error('Authentification refusée (HTTP '+result.status+')');
         session={base,token:result.json.access_token};this.plugin.tradingSession=session;
@@ -463,8 +495,8 @@ class TradingView extends ItemView {
       updateOperator();
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
       if(session&&session.base===base)void refresh();
-      else if(isLoopback(base)&&['8766','18766'].includes(new URL(base).port)&&!this.plugin.tradingManualLogout){
-        void run(async()=>{const probe=await tradingRequest(base,'ping',null,{});if(probe.status!==200||probe.json?.status!=='pong')throw Error('Passerelle Trading indisponible : vérifier le tunnel SSH.');if(!localCredentials()){output.createEl('p',{text:'Passerelle connectée · saisir les identifiants REST dans Connexion.'});return;}await connect(true);});
+      else if((peer||peerError||isLoopback(base)&&['8766','18766'].includes(new URL(base).port))&&!this.plugin.tradingManualLogout){
+        void run(async()=>{const probe=await transport('ping',null,{});if(probe.status!==200||probe.json?.status!=='pong')throw Error('Passerelle Trading indisponible : vérifier le tunnel SSH.');if(!localCredentials()){output.createEl('p',{text:'Passerelle connectée · saisir les identifiants REST dans Connexion.'});return;}await connect(true);});
       }else status.setText('Connexion REST requise.');
       return;
     }
