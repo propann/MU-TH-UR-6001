@@ -206,9 +206,11 @@ class TradingView extends ItemView {
       const endpoint=this.plugin.settings.endpoint||'http://127.0.0.1:8766/';
       // Plain HTTP on LAN is not suitable for credentials. Use the local gateway
       // or an SSH tunnel to port 8766; the research endpoint remains unchanged.
-      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:'http://127.0.0.1:8766/';
+      const remoteWindows=typeof process!=='undefined'&&process.platform==='win32';
+      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:(remoteWindows?'http://127.0.0.1:18766/':'http://127.0.0.1:8766/');
+      const operatorPort=isLoopback(base)&&new URL(base).port==='8766'?'8790':null;
       page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
-      if(base!==endpoint)page.createEl('p',{text:'Trading : tunnel SSH vers le serveur '+new URL(endpoint).hostname+' requis depuis un autre poste. Recherche : adresse LAN conservée.'});
+      if(base!==endpoint)page.createEl('p',{text:'Trading : accès local ou tunnel SSH vers '+new URL(endpoint).hostname+' · '+new URL(base).port+(operatorPort?' / '+operatorPort:' · lecture seule')+' · Recherche : adresse LAN conservée.'});
       // Public wallet data is independent of the authenticated Freqtrade session.
       const walletPanel=page.createDiv({cls:'quant-native-metrics'});
       const walletCard=walletPanel.createDiv({cls:'quant-native-metric'});
@@ -342,7 +344,7 @@ class TradingView extends ItemView {
           table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
-          const snapshot=base==='http://127.0.0.1:8766/'?localStrategyCatalog(this.app):null;
+          const snapshot=isLoopback(base)?localStrategyCatalog(this.app):null;
           const installed=(snapshot?.engine||[]).filter(x=>x.is_strategy_candidate&&typeof x.class_name==='string');
           const counts=new Map();for(const x of installed)counts.set(x.class_name,(counts.get(x.class_name)||0)+1);
           let strategies;
@@ -461,7 +463,7 @@ class TradingView extends ItemView {
       updateOperator();
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
       if(session&&session.base===base)void refresh();
-      else if(base==='http://127.0.0.1:8766/'&&!this.plugin.tradingManualLogout){
+      else if(isLoopback(base)&&['8766','18766'].includes(new URL(base).port)&&!this.plugin.tradingManualLogout){
         void run(async()=>{const probe=await tradingRequest(base,'ping',null,{});if(probe.status!==200||probe.json?.status!=='pong')throw Error('Passerelle Trading indisponible : vérifier le tunnel SSH.');if(!localCredentials()){output.createEl('p',{text:'Passerelle connectée · saisir les identifiants REST dans Connexion.'});return;}await connect(true);});
       }else status.setText('Connexion REST requise.');
       return;
