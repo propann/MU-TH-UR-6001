@@ -215,13 +215,15 @@ class TradingView extends ItemView {
             if(response.status!==200)throw Error('Hyperliquid HTTP '+response.status);
             return response.json;
           };
-          const [perps,spot]=await Promise.all([info('clearinghouseState'),info('spotClearinghouseState')]);
+          const [perps,spot,vaults]=await Promise.all([info('clearinghouseState'),info('spotClearinghouseState'),info('userVaultEquities')]);
           const number=v=>{if(typeof v!=='string'||!v.trim()||!Number.isFinite(Number(v)))throw Error('Solde indisponible');return Number(v).toLocaleString('fr-FR',{maximumFractionDigits:4});};
           if(!Array.isArray(spot?.balances)||!Array.isArray(perps?.assetPositions))throw Error('Réponse wallet invalide');
           const usdc=spot.balances.find(b=>b.coin==='USDC');
           const values='Perps : '+number(perps.marginSummary?.accountValue)+' USD · Spot USDC : '+(usdc?number(usdc.total):'0')+' USDC';
+          if(!Array.isArray(vaults)||vaults.some(v=>typeof v.equity!=='string'||!v.equity.trim()||!Number.isFinite(Number(v.equity))))throw Error('Capital Vaults indisponible');
+          const vaultEquity=vaults.reduce((sum,v)=>sum+Number(v.equity),0);
           if(!live())return;
-          walletValues.setText(values);
+          walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD');
           walletStatus.setText(address.slice(0,8)+'…'+address.slice(-6)+' · '+new Date().toLocaleTimeString('fr-FR')+' · soldes séparés, non additionnés');
         }catch(e){if(live()){walletValues.setText('—');walletStatus.setText('Wallet indisponible : '+e.message);}}
       };
