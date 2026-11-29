@@ -225,6 +225,21 @@ class TradingView extends ItemView {
           if(!live())return;
           walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD');
           walletStatus.setText(address.slice(0,8)+'…'+address.slice(-6)+' · '+new Date().toLocaleTimeString('fr-FR')+' · soldes séparés, non additionnés');
+          const evm=async(method,params,decimals)=>{
+            const response=await requestUrl({url:'https://rpc.hyperliquid.xyz/evm',method:'POST',contentType:'application/json',body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),throw:false});
+            if(response.status!==200||response.json?.error||!/^0x[0-9a-fA-F]+$/.test(response.json?.result||''))throw Error('RPC EVM indisponible');
+            const raw=BigInt(response.json.result),scale=10n**BigInt(decimals);
+            return String(raw/scale)+'.'+String(raw%scale).padStart(decimals,'0');
+          };
+          const results=await Promise.allSettled([
+            evm('eth_getBalance',[address,'latest'],18),
+            evm('eth_call',[{to:'0xb88339CB7199b77E23DB6E890353E22632Ba630f',data:'0x70a08231'+address.slice(2).padStart(64,'0')},'latest'],6)
+          ]);
+          if(!live())return;
+          const amount=(r)=>r.status==='fulfilled'?r.value.replace(/0+$/,'').replace(/\.$/,''):'indisponible';
+          walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD · EVM : '+amount(results[1])+' USDC / '+amount(results[0])+' HYPE');
+          if(results.some(r=>r.status==='rejected'))walletStatus.setText('HyperCore connecté · HyperEVM partiellement indisponible');
+
         }catch(e){if(live()){walletValues.setText('—');walletStatus.setText('Wallet indisponible : '+e.message);}}
       };
       void readWallet();
