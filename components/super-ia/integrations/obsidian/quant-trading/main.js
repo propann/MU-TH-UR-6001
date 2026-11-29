@@ -189,11 +189,10 @@ class TradingView extends ItemView {
       keys.forEach((k,i)=>{ctx.strokeStyle=ctx.fillStyle=['#78d6b1','#68cbe8','#e6bd77','#b8a2ef'][i%4];ctx.beginPath();let started=false;rows.forEach((r,j)=>{const v=read(r,k);if(!Number.isFinite(v)){started=false;return;}const x=m+j*(w-2*m)/Math.max(1,rows.length-1);if(started)ctx.lineTo(x,y(v));else ctx.moveTo(x,y(v));started=true;});ctx.stroke();ctx.fillText(k,m+i*150,16);});
     };
     if(tab==='trading'){
-      const endpoint=this.plugin.settings.endpoint;
-      if(!endpoint){status.setText('Adresse FreqUI à renseigner dans les réglages.');return;}
+      const endpoint=this.plugin.settings.endpoint||'http://127.0.0.1:8766/';
       // Plain HTTP on LAN is not suitable for credentials. Use the local gateway
       // or an SSH tunnel to port 8766; the research endpoint remains unchanged.
-      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:'http://127.0.0.1:8766/';
+      const base=new URL(endpoint).protocol==='https:'?endpoint:(isLoopback(endpoint)&&new URL(endpoint).port!=='8766'?endpoint:'http://127.0.0.1:8766/');
       page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
       if(base!==endpoint)page.createEl('p',{text:'HTTP LAN non chiffré : connexion locale ou tunnel SSH requis pour Trading.'});
       // Public wallet data is independent of the authenticated Freqtrade session.
@@ -203,7 +202,8 @@ class TradingView extends ItemView {
       const walletStatus=walletCard.createEl('p',{text:'Adresse publique locale non configurée'});
       const walletValues=walletCard.createEl('strong',{text:'—'});
       const walletDetails=walletCard.createDiv();
-      let walletBusy=false;
+      let walletBusy=false,walletUpdated=0;
+      const walletRequest=async(options)=>{let timer;try{return await Promise.race([requestUrl(options),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Délai API wallet dépassé')),12000);})]);}finally{clearTimeout(timer);}};
       const readWallet=async()=>{
         if(walletBusy)return;
         walletBusy=true;
@@ -215,7 +215,7 @@ class TradingView extends ItemView {
           const address=JSON.parse(fs.readFileSync(file,'utf8')).address;
           if(typeof address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(address)||/^0x0{40}$/.test(address))throw Error('Adresse publique invalide');
           const info=async(type)=>{
-            const response=await requestUrl({url:'https://api.hyperliquid.xyz/info',method:'POST',contentType:'application/json',body:JSON.stringify({type,user:address,...(['userFunding','userNonFundingLedgerUpdates'].includes(type)?{startTime:Date.now()-30*86400000}:{})}),throw:false});
+            const response=await walletRequest({url:'https://api.hyperliquid.xyz/info',method:'POST',contentType:'application/json',body:JSON.stringify({type,user:address,...(['userFunding','userNonFundingLedgerUpdates'].includes(type)?{startTime:Date.now()-30*86400000}:{})}),throw:false});
             if(response.status!==200)throw Error('Hyperliquid HTTP '+response.status);
             return response.json;
           };
@@ -230,7 +230,7 @@ class TradingView extends ItemView {
           walletValues.setText(values+' · Vaults : '+number(String(vaultEquity))+' USD');
           walletStatus.setText(address.slice(0,8)+'…'+address.slice(-6)+' · '+new Date().toLocaleTimeString('fr-FR')+' · soldes séparés, non additionnés');
           const evm=async(method,params,decimals)=>{
-            const response=await requestUrl({url:'https://rpc.hyperliquid.xyz/evm',method:'POST',contentType:'application/json',body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),throw:false});
+            const response=await walletRequest({url:'https://rpc.hyperliquid.xyz/evm',method:'POST',contentType:'application/json',body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),throw:false});
             if(response.status!==200||response.json?.error||!/^0x[0-9a-fA-F]+$/.test(response.json?.result||''))throw Error('RPC EVM indisponible');
             const raw=BigInt(response.json.result),scale=10n**BigInt(decimals);
             return String(raw/scale)+'.'+String(raw%scale).padStart(decimals,'0');
@@ -273,6 +273,7 @@ class TradingView extends ItemView {
           rows('Exécutions réelles Core',val(fills),['Date','Actif','Sens','Prix','Taille','Frais'],x=>[date(x.time),x.coin,x.dir,x.px,x.sz,x.fee+' '+x.feeToken]);
           rows('Mouvements Core · 30 jours',val(ledger),['Date','Type','Actif','Montant'],x=>[date(x.time),x.delta?.type,x.delta?.token,x.delta?.amount??x.delta?.usdc]);
           rows('Funding Core · 30 jours',val(funding),['Date','Actif','USDC'],x=>[date(x.time),x.delta?.coin,x.delta?.usdc]);
+          walletUpdated=Date.now();
 
 
         }catch(e){if(live()){walletValues.setText('—');walletDetails.empty();walletStatus.setText('Wallet indisponible : '+e.message);}}finally{walletBusy=false;}
@@ -361,7 +362,7 @@ class TradingView extends ItemView {
           const reset=draft.createEl('button',{text:'Revenir aux valeurs actives',attr:{type:'button'}});
           reset.onclick=()=>{if(!live())return;this.plugin.configDraft=null;void refresh();};
           const exportButton=draft.createEl('button',{text:'Copier le brouillon JSON',attr:{type:'button'}});
-          exportButton.onclick=async()=>{if(!live())return;try{const value=collect();await navigator.clipboard.writeText(JSON.stringify(value,null,2));result.setText('Brouillon copié · utiliser quant-config-stage sur le serveur.');}catch(e){result.setText('Copie impossible : '+e.message);}};
+          exportButton.onclick=async()=>{if(!live())return;try{const value=collect();await navigator.clipboard.writeText(JSON.stringify(value,null,2));result.setText('Brouillon copié · utiliser scripts/quant_config_stage.py sur le serveur.');}catch(e){result.setText('Copie impossible : '+e.message);}};
           if(savedDraft)preview.setText(JSON.stringify(savedDraft,null,2));
         }else if(mode==='candles'){
           if(!pair.value||!config.timeframe)throw Error('Paire ou timeframe indisponible');
@@ -375,7 +376,7 @@ class TradingView extends ItemView {
           output.createEl('pre',{cls:'quant-engine-logs',text:(data.logs||[]).map(x=>Array.isArray(x)?x.join(' '):String(x)).join('\n')||'Aucune ligne.'});
         }
       };
-      const refresh=async()=>{clearTimeout(this.tradingPoll);await run(load);if(live()&&section.value!=='strategy'&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
+      const refresh=async()=>{clearTimeout(this.tradingPoll);if(Date.now()-walletUpdated>60000)void readWallet();if(busy)return;await run(load);if(live()&&section.value!=='strategy'&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
       const localCredentials=()=>{
         // Only the exact local gateway may receive provisioned credentials.
         if(base!=='http://127.0.0.1:8766/')return null;
@@ -439,7 +440,7 @@ class TradingView extends ItemView {
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
       if(session&&session.base===base)void refresh();
       else if(base==='http://127.0.0.1:8766/'&&!this.plugin.tradingManualLogout){
-        void run(async()=>{if(localCredentials())await connect(true);else status.setText('Configuration REST locale absente · connexion manuelle possible.');});
+        void run(async()=>{if(!localCredentials())throw Error('Configuration REST locale absente · connexion manuelle possible.');await connect(true);});
       }else status.setText('Connexion REST requise.');
       return;
     }
