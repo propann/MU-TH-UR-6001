@@ -59,7 +59,8 @@ def main():
     exchange = c.get("exchange", {})
     for key in ("key", "secret", "password", "uid", "private_key", "walletAddress", "wallet_address"):
         exchange.pop(key, None)
-    c["telegram"] = {"enabled": False}
+    # Freqtrade 2026.7 requires these fields even when Telegram is disabled.
+    c["telegram"] = {"enabled": False, "token": "validation-only", "chat_id": "0"}
     c["api_server"] = {"enabled": False, "listen_ip_address": "127.0.0.1",
                        "listen_port": 8080, "username": "validation",
                        "password": "validation-only",
