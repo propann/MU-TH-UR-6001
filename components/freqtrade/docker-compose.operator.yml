@@ -1,0 +1,24 @@
+# Local operator only. Existing engine and FreqUI are not recreated.
+services:
+  operator:
+    image: ${QUANT_OPERATOR_IMAGE:-quant-core/hyperliquid-lab:local}
+    entrypoint: ["python", "/opt/operator/quant_operator.py"]
+    volumes:
+      - ./scripts/quant_operator.py:/opt/operator/quant_operator.py:ro
+    ports:
+      - "127.0.0.1:8790:8790"
+    networks:
+      - trading
+    read_only: true
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 0.25
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+networks:
+  trading:
+    external: true
+    name: ${FREQUI_ENGINE_NETWORK:-freqtrade_default}
