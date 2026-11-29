@@ -1,6 +1,5 @@
 """Local dry-run operator gateway. No exchange credentials or Docker socket."""
 import json
-import os
 import urllib.request
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,21 +17,27 @@ def engine(route, token, method="GET"):
         return json.load(response)
 
 def execute(action, token, call=engine):
-    if action not in ACTIONS:
+    if not isinstance(action, str) or action not in ACTIONS:
         return 400, {"error": "Action interdite"}
     with LOCK:
         config = call("show_config", token)
-        if config.get("dry_run") is not True:
+        if not isinstance(config, dict) or config.get("dry_run") is not True:
             return 403, {"error": "Dry-run non confirmé"}
         if action in ("stop", "reload"):
+            if config.get("state") not in ("stopped", "stopbuy"):
+                return 409, {"error": "Suspendre les entrées avant cette commande"}
             positions = call("status", token)
             if not isinstance(positions, list) or positions:
                 return 409, {"error": "Positions ouvertes ou état inconnu"}
         result = call(ACTIONS[action], token, "POST")
+        if not isinstance(result, dict):
+            return 502, {"error": "Réponse moteur inattendue : vérifier son état"}
         return 200, {"accepted": True, "action": action,
                      "engine_status": result.get("status")}
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 10
+
     def log_message(self, *args):
         pass
 
@@ -54,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/operator/action":
             return self.reply(404, {"error": "Route inconnue"})
-        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
+        if self.headers.get("Host") not in ("127.0.0.1:8790", "localhost:8790") or self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site"):
             return self.reply(403, {"error": "Requête navigateur refusée"})
         token = self.headers.get("Authorization", "")
         if not token.startswith("Bearer ") or len(token) > 4096:
