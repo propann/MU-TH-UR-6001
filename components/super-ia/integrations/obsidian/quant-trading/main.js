@@ -307,13 +307,15 @@ class TradingView extends ItemView {
         if(!config||typeof config.dry_run!=='boolean')throw Error('Mode du moteur inconnu');
         confirmedMode=config.dry_run;updateOperator();
         output.createEl('p',{text:(config.dry_run?'DRY-RUN · Simulation':'LIVE · Compte réel, lecture seule')+' · '+new Date().toISOString()});
-        const list=await engine('whitelist');if(!live())return;
+        let list;try{list=await engine('whitelist');}catch(e){if(!live())return;output.createEl('p',{text:'Whitelist indisponible : '+e.message});}if(!live())return;
         const pairs=Array.isArray(list?.whitelist)?list.whitelist:[];
         const selected=pair.value;pair.empty();for(const p of pairs)pair.createEl('option',{text:p,attr:{value:p}});
         pair.value=pairs.includes(selected)?selected:(pairs[0]||'');
         const mode=section.value;
         if(mode==='overview'){
-          const [balance,count,profit]=await Promise.all(['balance','count','profit'].map(x=>engine(x)));if(!live())return;
+          const metrics=await Promise.allSettled(['balance','count','profit'].map(x=>engine(x)));if(!live())return;
+          const [balance,count,profit]=metrics.map(x=>x.status==='fulfilled'?x.value||{}:{});
+          metrics.forEach((x,i)=>{if(x.status==='rejected')output.createEl('p',{text:['Solde','Compteur','PnL'][i]+' indisponible : '+x.reason.message});});
           cards([['État',config.state],['Stratégie',config.strategy],['Exchange',config.exchange],['Période',config.timeframe],[(config.dry_run?'Solde simulé ':'Solde moteur ')+config.stake_currency,balance.total],['Capital bot',balance.total_bot],['Positions',count.current],['Exposition engagée',count.total_stake],['PnL historique global',profit.profit_all_coin]]);
           output.createEl('small',{text:'Le PnL global peut inclure plusieurs exchanges, devises et stratégies.'});
         }else if(mode==='positions'){
@@ -326,7 +328,7 @@ class TradingView extends ItemView {
           table(['ID','Exchange','Devise','Stratégie','Paire','Sens','Ouverture','Clôture','PnL','Sortie'],trades.map(x=>[x.trade_id,x.exchange,x.quote_currency,x.strategy,x.pair,x.is_short?'Short':'Long',x.open_date,x.close_date,x.close_profit_abs,x.exit_reason]));
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
-          const strategies=await engine('strategies');if(!live())return;
+          let strategies;try{strategies=await engine('strategies');}catch(e){if(!live())return;output.createEl('p',{text:'Catalogue moteur indisponible : '+e.message+' · seule la stratégie active est proposée.'});}if(!live())return;
           table(['Paramètre actif','Valeur'],['strategy','timeframe','exchange','trading_mode','margin_mode','stake_currency','stake_amount','max_open_trades'].map(k=>[k,config[k]]));
           const available=[...new Set([config.strategy,...(Array.isArray(strategies?.strategies)?strategies.strategies:[])].filter(x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(x)))];
           output.createEl('h3',{text:'Configuration Studio · Brouillon'});
