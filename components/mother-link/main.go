@@ -32,6 +32,7 @@ type config struct {
  Key string
  ClientCA string
  TelemetryCA string
+ QuantClientCert string // RC5 opt-in, dedicated identity
  Models map[string]string
  Engine *engineConfig
 }
@@ -48,6 +49,7 @@ type agent struct {
  client *http.Client
  slot chan struct{}
  telemetryOnly map[[32]byte]bool
+ quant *quantService
 }
 var digestPattern = regexp.MustCompile("^(sha256:)?[a-fA-F0-9]{64}$")
 var namePattern = regexp.MustCompile("^[a-zA-Z0-9._:/-]{1,180}$")
@@ -93,6 +95,8 @@ func (a *agent) verified(ctx context.Context,name string)bool{
 func fail(w http.ResponseWriter,status int,msg string){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":msg})}
 func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
  if r.TLS==nil || len(r.TLS.VerifiedChains)==0{fail(w,401,"certificat client requis");return}
+ if a.quant!=nil && len(r.TLS.PeerCertificates)>0 && sha256.Sum256(r.TLS.PeerCertificates[0].Raw)==a.quant.identity {a.quant.serve(w,r);return}
+ if strings.HasPrefix(r.URL.Path,"/v1/quant/")||r.URL.Path=="/v1/services"{fail(w,403,"identité Quant dédiée requise");return}
  if len(r.TLS.PeerCertificates)>0 && a.telemetryOnly[sha256.Sum256(r.TLS.PeerCertificates[0].Raw)] && r.URL.Path!="/v1/gpu" && r.URL.Path!="/v1/inventory"{fail(w,403,"identité télémétrie uniquement");return}
  if r.URL.RawQuery!=""{fail(w,400,"query non autorisée");return}
  ctx,cancel:=context.WithTimeout(r.Context(),4*time.Minute);defer cancel()
@@ -168,7 +172,19 @@ func buildServer(path string)(*http.Server,config,error){
   if leaf.IsCA||!roots.AppendCertsFromPEM(raw){return nil,c,errors.New("Certificat télémétrie invalide")}
   restricted[sha256.Sum256(leaf.Raw)]=true
  }
- a:=&agent{telemetryOnly:restricted,nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
+ var quant *quantService
+ if c.QuantClientCert!=""{
+  quant,e=loadQuantService(c.QuantClientCert,roots);if e!=nil{return nil,c,e}
+  if restricted[quant.identity]{return nil,c,errors.New("identités Quant et télémétrie doivent être distinctes")}
+  // Reject any certificate already trusted as an inference identity.
+  quantPEM,err:=os.ReadFile(c.QuantClientCert);if err!=nil{return nil,c,err}
+  block,_:=pem.Decode(quantPEM)
+  if block==nil{return nil,c,errors.New("certificat Quant invalide")}
+  leaf,err:=x509.ParseCertificate(block.Bytes);if err!=nil{return nil,c,err}
+  inferenceRoots:=x509.NewCertPool();inferenceRoots.AppendCertsFromPEM(ca)
+  if _,err=leaf.Verify(x509.VerifyOptions{Roots:inferenceRoots,KeyUsages:[]x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}});err==nil{return nil,c,errors.New("identité Quant déjà autorisée pour inférence")}
+ }
+ a:=&agent{quant:quant,telemetryOnly:restricted,nodeID:c.NodeID,allowed:c.Models,slot:make(chan struct{},1),client:&http.Client{Transport:&http.Transport{Proxy:nil,DialContext:(&net.Dialer{Timeout:3*time.Second}).DialContext,ResponseHeaderTimeout:4*time.Minute},CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}}
  s:=&http.Server{Addr:c.Listen,Handler:a,ReadHeaderTimeout:5*time.Second,ReadTimeout:20*time.Second,IdleTimeout:30*time.Second,MaxHeaderBytes:16<<10,TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13,ClientAuth:tls.RequireAndVerifyClientCert,ClientCAs:roots}}
  return s,c,nil
 }
