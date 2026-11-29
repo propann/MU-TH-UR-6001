@@ -313,7 +313,7 @@ class TradingView extends ItemView {
         const mode=section.value;
         if(mode==='overview'){
           const [balance,count,profit]=await Promise.all(['balance','count','profit'].map(x=>engine(x)));if(!live())return;
-          cards([['État',config.state],['Stratégie',config.strategy],['Exchange',config.exchange],['Période',config.timeframe],['Solde '+config.stake_currency,balance.total],['Capital bot',balance.total_bot],['Positions',count.current],['Exposition engagée',count.total_stake],['PnL historique global',profit.profit_all_coin]]);
+          cards([['État',config.state],['Stratégie',config.strategy],['Exchange',config.exchange],['Période',config.timeframe],[(config.dry_run?'Solde simulé ':'Solde moteur ')+config.stake_currency,balance.total],['Capital bot',balance.total_bot],['Positions',count.current],['Exposition engagée',count.total_stake],['PnL historique global',profit.profit_all_coin]]);
           output.createEl('small',{text:'Le PnL global peut inclure plusieurs exchanges, devises et stratégies.'});
         }else if(mode==='positions'){
           const positions=await engine('status');if(!live())return;
@@ -376,22 +376,39 @@ class TradingView extends ItemView {
         }
       };
       const refresh=async()=>{clearTimeout(this.tradingPoll);await run(load);if(live()&&section.value!=='strategy'&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
-      button('Connexion',async()=>{
+      const localCredentials=()=>{
+        // Only the exact local gateway may receive provisioned credentials.
+        if(base!=='http://127.0.0.1:8766/')return null;
+        const fs=require('fs'),os=require('os'),path=require('path');
+        const file=path.join(os.homedir(),'.config','quant-core','freqtrade-auth.json');
+        if(!fs.existsSync(file))return null;
+        const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);
+        try{
+          const st=fs.fstatSync(fd);
+          if(!st.isFile()||(st.mode&0o077)!==0||st.uid!==process.getuid()||st.size>8192)throw Error('Configuration REST locale non sécurisée');
+          const auth=JSON.parse(fs.readFileSync(fd,'utf8'));
+          if(typeof auth.username!=='string'||!auth.username||auth.username.includes(':')||typeof auth.password!=='string'||!auth.password)throw Error('Configuration REST locale invalide');
+          return auth;
+        }finally{fs.closeSync(fd);}
+      };
+      const connect=async(auto=false)=>{
         clearTimeout(this.tradingPoll);
         const attempt=this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;
         this.plugin.tradingSession=null;session=null;
-        const secret=password.value;password.value='';
-        if(!user.value||!secret)throw Error('Identifiants REST requis');
-        const credentials=Buffer.from(user.value+':'+secret,'utf8').toString('base64');
+        const auth=auto?localCredentials():null;
+        const username=auth?.username||user.value,secret=auth?.password||password.value;password.value='';
+        if(!username||!secret)throw Error('Identifiants REST requis');
+        const credentials=Buffer.from(username+':'+secret,'utf8').toString('base64');
         const result=await tradingRequest(base,'token/login',null,{Authorization:'Basic '+credentials});
         if(!live()||attempt!==this.plugin.tradingAuthGeneration)return;
         if(result.status!==200||typeof result.json?.access_token!=='string')throw Error('Authentification refusée (HTTP '+result.status+')');
         session={base,token:result.json.access_token};this.plugin.tradingSession=session;
         await load();
         if(live()&&section.value!=='strategy'&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);
-      });
+      };
+      button('Connexion',async()=>{this.plugin.tradingManualLogout=false;await connect(!user.value&&!password.value);});
       const logout=controls.createEl('button',{text:'Déconnexion',attr:{type:'button'}});
-      logout.onclick=()=>{this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;this.plugin.configDraft=null;session=null;password.value='';this.render();};
+      logout.onclick=()=>{this.plugin.tradingManualLogout=true;this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;this.plugin.configDraft=null;session=null;password.value='';this.render();};
       const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=()=>{void readWallet();void refresh();};
       const prev=controls.createEl('button',{text:'Précédent',attr:{type:'button'}});prev.onclick=()=>{if(section.value==='history'){offset=Math.max(0,offset-50);void refresh();}};
       const next=controls.createEl('button',{text:'Suivant',attr:{type:'button'}});next.onclick=()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);void refresh();}};
@@ -420,7 +437,10 @@ class TradingView extends ItemView {
       }
       updateOperator();
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
-      if(session&&session.base===base)void refresh();else status.setText('Connexion REST requise.');
+      if(session&&session.base===base)void refresh();
+      else if(base==='http://127.0.0.1:8766/'&&!this.plugin.tradingManualLogout){
+        void run(async()=>{if(localCredentials())await connect(true);else status.setText('Configuration REST locale absente · connexion manuelle possible.');});
+      }else status.setText('Connexion REST requise.');
       return;
     }
     const audit=p=>table(['Sortie','NaN','Infini','Préfixe'],(p.audit||[]).map(a=>[a.output,a.missing,a.infinite,a.prefix_stable?'OK':'Échec']));
