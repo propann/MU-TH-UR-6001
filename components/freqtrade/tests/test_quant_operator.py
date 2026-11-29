@@ -1,6 +1,11 @@
 import importlib.util
 import pathlib
 import unittest
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'scripts'))
 
 spec = importlib.util.spec_from_file_location("quant_operator", pathlib.Path(__file__).resolve().parents[1] / "scripts" / "quant_operator.py")
 operator = importlib.util.module_from_spec(spec)
@@ -8,6 +13,26 @@ spec.loader.exec_module(operator)
 
 
 class OperatorTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = patch.dict('os.environ', {'QUANT_GATE_DIR': tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+        self.gate_dir = tmp.name
+
+    def test_operator_refuses_concurrent_maintenance(self):
+        calls, call = self.fixture()
+        with operator.maintenance_gate(self.gate_dir):
+            self.assertEqual(operator.execute('start', 'Bearer fake', call)[0], 409)
+        self.assertEqual(calls, [])
+
+    def test_gate_missing_fails_closed(self):
+        calls, call = self.fixture()
+        with self.assertRaises(RuntimeError):
+            operator.execute('start', 'Bearer fake', call, self.gate_dir + '/absent')
+        self.assertEqual(calls, [])
+
     def fixture(self, mode=True, state="stopbuy", positions=None):
         calls = []
         def call(route, token, method="GET"):
