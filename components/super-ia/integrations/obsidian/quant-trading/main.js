@@ -206,9 +206,9 @@ class TradingView extends ItemView {
       const endpoint=this.plugin.settings.endpoint||'http://127.0.0.1:8766/';
       // Plain HTTP on LAN is not suitable for credentials. Use the local gateway
       // or an SSH tunnel to port 8766; the research endpoint remains unchanged.
-      const base=new URL(endpoint).protocol==='https:'?endpoint:(isLoopback(endpoint)&&new URL(endpoint).port!=='8766'?endpoint:'http://127.0.0.1:8766/');
+      const base=new URL(endpoint).protocol==='https:'||isLoopback(endpoint)?endpoint:'http://127.0.0.1:8766/';
       page.createEl('p',{text:'API Trading : '+base+' · consultation uniquement'});
-      if(base!==endpoint)page.createEl('p',{text:'HTTP LAN non chiffré : connexion locale ou tunnel SSH requis pour Trading.'});
+      if(base!==endpoint)page.createEl('p',{text:'Trading : tunnel SSH vers le serveur '+new URL(endpoint).hostname+' requis depuis un autre poste. Recherche : adresse LAN conservée.'});
       // Public wallet data is independent of the authenticated Freqtrade session.
       const walletPanel=page.createDiv({cls:'quant-native-metrics'});
       const walletCard=walletPanel.createDiv({cls:'quant-native-metric'});
@@ -225,7 +225,7 @@ class TradingView extends ItemView {
           if(typeof require!=='function')return;
           const fs=require('fs'),os=require('os'),path=require('path');
           const file=path.join(os.homedir(),'.config','quant-core','wallet.json');
-          if(!fs.existsSync(file))return;
+          if(!fs.existsSync(file)){if(live())walletStatus.setText('Adresse publique absente sur ce poste : '+file);return;}
           const address=JSON.parse(fs.readFileSync(file,'utf8')).address;
           if(typeof address!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(address)||/^0x0{40}$/.test(address))throw Error('Adresse publique invalide');
           const info=async(type)=>{
@@ -399,6 +399,7 @@ class TradingView extends ItemView {
       };
       const refresh=async()=>{clearTimeout(this.tradingPoll);if(Date.now()-walletUpdated>60000)void readWallet();if(busy)return;await run(load);if(live()&&section.value!=='strategy'&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
       const localCredentials=()=>{
+        if(typeof process==='undefined'||typeof process.getuid!=='function')return null;
         // Only the exact local gateway may receive provisioned credentials.
         if(base!=='http://127.0.0.1:8766/')return null;
         const fs=require('fs'),os=require('os'),path=require('path');
@@ -461,7 +462,7 @@ class TradingView extends ItemView {
       section.onchange=()=>{offset=0;void refresh();};pair.onchange=refresh;interval.onchange=refresh;
       if(session&&session.base===base)void refresh();
       else if(base==='http://127.0.0.1:8766/'&&!this.plugin.tradingManualLogout){
-        void run(async()=>{if(!localCredentials())throw Error('Configuration REST locale absente · connexion manuelle possible.');await connect(true);});
+        void run(async()=>{const probe=await tradingRequest(base,'ping',null,{});if(probe.status!==200||probe.json?.status!=='pong')throw Error('Passerelle Trading indisponible : vérifier le tunnel SSH.');if(!localCredentials()){output.createEl('p',{text:'Passerelle connectée · saisir les identifiants REST dans Connexion.'});return;}await connect(true);});
       }else status.setText('Connexion REST requise.');
       return;
     }
@@ -751,7 +752,7 @@ class TradingView extends ItemView {
   renderHome(generation) {
     const page = this.contentEl.createDiv({cls:'quant-native-home'});
     page.createEl('h2',{text:'QuantCore · Tableau de bord'});
-    page.createEl('small',{text:'Plugin '+this.plugin.manifest.version+' · '+(typeof process!=='undefined'?process.platform:'mobile')});
+    page.createEl('small',{text:'Plugin '+(this.plugin.manifest?.version||'2.6.1')+' · '+(typeof process!=='undefined'?process.platform:'mobile')});
     const base=researchBase(this.plugin.settings.endpoint);
     const status = page.createEl('p',{text:'Connexion à '+base+'…',attr:{role:'status'}});
     const metrics = page.createDiv({cls:'quant-native-metrics'});
