@@ -244,8 +244,41 @@ class TradingView extends ItemView {
           table(['Paire','ID ordre','État','Sens','Prix','Exécuté'],trades.flatMap(x=>(x.orders||[]).map(o=>[x.pair,o.order_id,o.status,o.ft_order_side,o.price,o.filled])));
         }else if(mode==='strategy'){
           const strategies=await engine('strategies');if(!live())return;
-          table(['Paramètre','Valeur'],['strategy','timeframe','exchange','trading_mode','margin_mode','stake_currency','stake_amount','max_open_trades'].map(k=>[k,config[k]]));
-          table(['Stratégies disponibles'],(strategies.strategies||[]).map(x=>[x]));
+          table(['Paramètre actif','Valeur'],['strategy','timeframe','exchange','trading_mode','margin_mode','stake_currency','stake_amount','max_open_trades'].map(k=>[k,config[k]]));
+          const available=[...new Set([config.strategy,...(Array.isArray(strategies?.strategies)?strategies.strategies:[])].filter(x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(x)))];
+          output.createEl('h3',{text:'Configuration Studio · Brouillon'});
+          output.createEl('p',{text:'Préparation uniquement. Aucun changement de configuration, aucun rechargement du moteur. Exchange, devise et mode verrouillés.'});
+          const draft=output.createDiv({cls:'quant-native-controls'});
+          const field=(label,value,type='text')=>{const l=draft.createEl('label',{text:label+' '});const el=l.createEl('input',{attr:{type,value:String(value??'')}});el.value=String(value??'');return el;};
+          const choose=(label,items,value)=>{const l=draft.createEl('label',{text:label+' '});const el=l.createEl('select');for(const x of items)el.createEl('option',{text:x,attr:{value:x}});el.value=value;return el;};
+          const baseline={strategy:config.strategy,timeframe:config.timeframe,stake_amount:config.stake_amount,max_open_trades:config.max_open_trades,pairs:[...pairs]};
+          const key=base+'|'+String(config.exchange)+'|'+String(config.stake_currency);
+          const savedDraft=this.plugin.configDraft?.key===key?this.plugin.configDraft.value:null;
+          const previous=savedDraft||baseline;
+          const strategy=choose('Stratégie',available,available.includes(previous.strategy)?previous.strategy:config.strategy);
+          const timeframes=[...new Set([config.timeframe,'1m','5m','15m','30m','1h','4h'].filter(x=>typeof x==='string'&&/^\d+[mhdw]$/.test(x)))];
+          const tf=choose('Timeframe proposé',timeframes,previous.timeframe);
+          const stake=field('Capital par position ('+config.stake_currency+')',previous.stake_amount);
+          const maximum=field('Positions max.',previous.max_open_trades,'number');
+          const markets=field('Paires (virgules)',previous.pairs.join(', '));
+          const result=draft.createEl('p',{attr:{role:'status'}});
+          const preview=output.createEl('pre');
+          const collect=()=>{
+            const raw=stake.value.trim(),amount=Number(raw),max=Number(maximum.value);
+            const selected=[...new Set(markets.value.split(',').map(x=>x.trim()).filter(Boolean))];
+            if(!available.includes(strategy.value)||!timeframes.includes(tf.value))throw Error('Stratégie ou timeframe invalide');
+            if(!raw||!Number.isFinite(amount)||amount<=0||amount>1000000)throw Error('Capital numérique strictement positif requis');
+            if(!maximum.value||!Number.isInteger(max)||max<1||max>20)throw Error('Positions max. : entier de 1 à 20');
+            if(!selected.length||selected.length>30||selected.some(x=>!pairs.includes(x)))throw Error('Choisir uniquement des paires de la whitelist actuelle (30 max.)');
+            return {strategy:strategy.value,timeframe:tf.value,stake_amount:amount,max_open_trades:max,pairs:selected};
+          };
+          const pausePolling=()=>{clearTimeout(this.tradingPoll);interval.value='0';};
+          for(const el of [strategy,tf,stake,maximum,markets]){el.oninput=pausePolling;el.onchange=pausePolling;}
+          const save=draft.createEl('button',{text:'Valider le brouillon',attr:{type:'button'}});
+          save.onclick=()=>{if(!live())return;pausePolling();try{const value=collect();this.plugin.configDraft={key,value};preview.setText(JSON.stringify(value,null,2));result.setText('Brouillon valide localement · compatibilité moteur à vérifier · non appliqué.');}catch(e){result.setText(e.message);}};
+          const reset=draft.createEl('button',{text:'Revenir aux valeurs actives',attr:{type:'button'}});
+          reset.onclick=()=>{if(!live())return;this.plugin.configDraft=null;void refresh();};
+          if(savedDraft)preview.setText(JSON.stringify(savedDraft,null,2));
         }else if(mode==='candles'){
           if(!pair.value||!config.timeframe)throw Error('Paire ou timeframe indisponible');
           const data=await engine('pair_candles',new URLSearchParams({pair:pair.value,timeframe:config.timeframe,limit:'200'}));if(!live())return;
@@ -258,7 +291,7 @@ class TradingView extends ItemView {
           output.createEl('pre',{cls:'quant-engine-logs',text:(data.logs||[]).map(x=>Array.isArray(x)?x.join(' '):String(x)).join('\n')||'Aucune ligne.'});
         }
       };
-      const refresh=async()=>{clearTimeout(this.tradingPoll);await run(load);if(live()&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
+      const refresh=async()=>{clearTimeout(this.tradingPoll);await run(load);if(live()&&section.value!=='strategy'&&session&&session===this.plugin.tradingSession&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);};
       button('Connexion',async()=>{
         clearTimeout(this.tradingPoll);
         const attempt=this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;
@@ -271,10 +304,10 @@ class TradingView extends ItemView {
         if(result.status!==200||typeof result.json?.access_token!=='string')throw Error('Authentification refusée (HTTP '+result.status+')');
         session={base,token:result.json.access_token};this.plugin.tradingSession=session;
         await load();
-        if(live()&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);
+        if(live()&&section.value!=='strategy'&&Number(interval.value)>0)this.tradingPoll=setTimeout(refresh,Number(interval.value)*1000);
       });
       const logout=controls.createEl('button',{text:'Déconnexion',attr:{type:'button'}});
-      logout.onclick=()=>{this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;session=null;password.value='';this.render();};
+      logout.onclick=()=>{this.plugin.tradingAuthGeneration=(this.plugin.tradingAuthGeneration||0)+1;this.plugin.tradingSession=null;this.plugin.configDraft=null;session=null;password.value='';this.render();};
       const actual=controls.createEl('button',{text:'Actualiser',attr:{type:'button'}});actual.onclick=refresh;
       const prev=controls.createEl('button',{text:'Précédent',attr:{type:'button'}});prev.onclick=()=>{if(section.value==='history'){offset=Math.max(0,offset-50);void refresh();}};
       const next=controls.createEl('button',{text:'Suivant',attr:{type:'button'}});next.onclick=()=>{if(section.value==='history'){offset=Math.min(100000,offset+50);void refresh();}};
@@ -650,6 +683,7 @@ class QuantTrading extends Plugin {
     const next = { ...this.settings, endpoint: normalizeEndpoint(input) };
     await this.saveData(next);
     this.tradingSession=null;
+    this.configDraft=null;
     this.tradingAuthGeneration=(this.tradingAuthGeneration||0)+1;
     this.settings = next;
     for (const view of this.views) view.render();
