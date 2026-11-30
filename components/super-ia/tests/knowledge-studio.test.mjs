@@ -119,6 +119,34 @@ test("writer-ops : wrap, préfixe de ligne, insertion de bloc, recherche/remplac
   assert.ok(parsed.some((b) => b.type === "paragraph" && /bonjour/.test(b.text)));
 });
 
+test("graph : nœuds, arêtes résolues, liens cassés, orphelins (depuis l'index local)", async () => {
+  const home = await mkdtemp(join(tmpdir(), "ks-graph-"));
+  const vault = await mkdtemp(join(tmpdir(), "ks-gvault-"));
+  await writeFile(join(vault, "A.md"), "# A\n\n[[B]] et [[Casse]]\n");
+  await writeFile(join(vault, "B.md"), "# B\n\n[[A]]\n");
+  await writeFile(join(vault, "Orpheline.md"), "# seule\n");
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b ?? {}) });
+    const vid = (await (await post("/api/vaults/mount", { path: vault })).json()).vault.id;
+    await post(`/api/vaults/${vid}/scan`, {});
+    const g = await (await fetch(`${base}/api/vaults/${vid}/graph`)).json();
+    assert.equal(g.nodes.length, 3);
+    assert.ok(g.edges.some((e) => e.from === "A.md" && e.to === "B.md"));
+    assert.ok(g.edges.some((e) => e.from === "B.md" && e.to === "A.md"));
+    assert.ok(g.broken.some((b) => b.from === "A.md" && b.target === "Casse"));
+    assert.deepEqual(g.orphans, ["Orpheline.md"]);
+    const a = g.nodes.find((n) => n.path === "A.md");
+    assert.equal(a.backlinks, 1);
+    assert.equal(a.links, 2);
+  } finally {
+    await server.close();
+    await rm(home, { recursive: true, force: true });
+    await rm(vault, { recursive: true, force: true });
+  }
+});
+
 test("API reading : routes loopback, annotations jamais dans le coffre monté", async () => {
   const home = await mkdtemp(join(tmpdir(), "ks-home-"));
   const vault = await mkdtemp(join(tmpdir(), "ks-vault-"));

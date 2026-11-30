@@ -49,6 +49,11 @@ export async function handleVaultsRoute(
       sendJson(response, 200, { ok: true });
       return true;
     }
+    const graphMatch = path.match(/^\/api\/vaults\/([^/]+)\/graph$/);
+    if (graphMatch && method === "GET") {
+      sendJson(response, 200, await vaults.graph(decodeURIComponent(graphMatch[1])));
+      return true;
+    }
     const scanMatch = path.match(/^\/api\/vaults\/([^/]+)\/scan$/);
     if (scanMatch && method === "POST") {
       // Balayage incrémental + détection des changements externes (index hors du coffre).

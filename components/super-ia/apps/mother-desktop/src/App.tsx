@@ -3,13 +3,15 @@ import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, 
 import MemorySpace from './Memory';
 import WatchSpace from './Watch';
 import ConnectSpace from './Connect';
+import GraphSpace from './Graph';
 
-type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'home' | 'chat' | 'memory' | 'graph' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'chat', label: 'Chat Mother', module: 'chat' },
   { id: 'memory', label: 'Memory', module: 'mother-memory' },
+  { id: 'graph', label: 'Graphe', module: 'mother-memory' },
   { id: 'projects', label: 'Projects' },
   { id: 'watch', label: 'Watch', module: 'mother-watch' },
   { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
@@ -23,6 +25,17 @@ const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'assets', label: 'Asset Store', module: 'asset-store' },
   { id: 'settings', label: 'Settings' },
 ];
+
+// Graphe : lit le coffre par défaut pour afficher le graphe du coffre réel.
+function GraphWrapper() {
+  const [vault, setVault] = useState('memory');
+  useEffect(() => {
+    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    }).catch(() => {});
+  }, []);
+  return <GraphSpace vault={vault} onOpen={() => { /* navigation gérée dans Memory */ }} />;
+}
 
 function moduleState(inventory: ModuleInventory | null, moduleId: string | undefined): string {
   if (!moduleId) return 'active';
@@ -242,13 +255,15 @@ export default function App() {
         {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
         {space === 'memory' && currentState === 'active' && <MemorySpace />}
         {space === 'memory' && currentState !== 'active' && <Planned label="Memory" state={currentState} />}
+        {space === 'graph' && currentState === 'active' && <GraphWrapper />}
+        {space === 'graph' && currentState !== 'active' && <Planned label="Graphe" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

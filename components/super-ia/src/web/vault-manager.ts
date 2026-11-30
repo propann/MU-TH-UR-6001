@@ -219,6 +219,58 @@ export class VaultManager {
       .map(([p]) => p);
   }
 
+  /**
+   * Knowledge Studio — graphe documentaire d'un coffre monté, calculé depuis l'index
+   * local : nœuds (notes .md), arêtes (wikilinks résolus), liens cassés, orphelins.
+   */
+  async graph(id: string): Promise<{
+    nodes: { path: string; folder: string; links: number; backlinks: number }[];
+    edges: { from: string; to: string }[];
+    broken: { from: string; target: string }[];
+    orphans: string[];
+  }> {
+    const index = await this.readIndex(id);
+    const mdFiles = Object.keys(index.files).filter((p) => p.toLowerCase().endsWith(".md"));
+    const set = new Set(mdFiles);
+    const norm = (t: string) => t.replace(/\.md$/i, "").replace(/\\/g, "/").split("/").pop() ?? t;
+    // Résolution façon Obsidian : chemin exact, relatif au dossier, puis nom de note unique.
+    const byBase = new Map<string, string[]>();
+    for (const p of mdFiles) {
+      const b = p.replace(/\.md$/i, "").split("/").pop()!.toLowerCase();
+      (byBase.get(b) ?? byBase.set(b, []).get(b)!).push(p);
+    }
+    const resolveTarget = (from: string, target: string): string | null => {
+      const raw = target.replace(/\.md$/i, "").replace(/\\/g, "/");
+      if (set.has(raw + ".md")) return raw + ".md";
+      if (set.has(raw)) return raw;
+      const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+      const rel = (dir ? dir + "/" : "") + raw + ".md";
+      if (set.has(rel)) return rel;
+      const base = raw.split("/").pop()!.toLowerCase();
+      const cands = byBase.get(base) ?? [];
+      return cands.length === 1 ? cands[0] : null;
+    };
+    const edges: { from: string; to: string }[] = [];
+    const broken: { from: string; target: string }[] = [];
+    for (const [note, targets] of Object.entries(index.links)) {
+      for (const t of targets) {
+        const resolved = resolveTarget(note, t);
+        if (resolved) edges.push({ from: note, to: resolved });
+        else broken.push({ from: note, target: t });
+      }
+    }
+    const backCount: Record<string, number> = {};
+    for (const e of edges) backCount[e.to] = (backCount[e.to] ?? 0) + 1;
+    const nodes = mdFiles.map((p) => ({
+      path: p,
+      folder: p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "(racine)",
+      links: (index.links[p] ?? []).length,
+      backlinks: backCount[p] ?? 0,
+    }));
+    const orphans = nodes.filter((n) => n.backlinks === 0 && n.links === 0).map((n) => n.path);
+    return { nodes, edges, broken, orphans };
+  }
+
   async backlinks(id: string, path: string): Promise<{ links: string[]; backlinks: string[] }> {
     const index = await this.readIndex(id);
     const normalized = path.replace(/\.md$/i, "");
