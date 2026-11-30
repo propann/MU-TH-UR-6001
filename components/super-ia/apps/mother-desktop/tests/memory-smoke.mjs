@@ -45,7 +45,11 @@ try {
   await until(`document.body.textContent.includes('EN LIGNE')`);
   await clickNav('Memory');
   await until(`document.body.textContent.includes('Explorateur')`, 10000);
-  console.log('PASS memory : espace documentaire chargé');
+  // Le coffre par défaut est le vrai coffre en lecture seule : basculer sur le coffre "memory" (read-write) pour les écritures de test.
+  await until(`(() => { const s=[...document.querySelectorAll('select')].find(x=>x.parentElement?.textContent.includes('Coffre')); return s && [...s.options].some(o=>o.value==='memory'); })()`, 10000);
+  await evaluate(`(() => { const s=[...document.querySelectorAll('select')].find(x=>x.parentElement?.textContent.includes('Coffre')); const setter=Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype,'value').set; setter.call(s,'memory'); s.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
+  await wait(800);
+  console.log('PASS memory : espace documentaire chargé, coffre read-write sélectionné pour les écritures de test');
 
   // Ouvrir le journal du jour (création auto).
   await clickButton('Journal du jour');
