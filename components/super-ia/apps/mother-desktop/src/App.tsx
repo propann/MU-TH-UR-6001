@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
 import WatchSpace from './Watch';
+import ConnectSpace from './Connect';
 
-type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'home', label: 'Home' },
@@ -15,6 +16,7 @@ const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
   { id: 'engineering', label: 'Engineering' },
   { id: 'link', label: 'Mother Link', module: 'mother-link' },
+  { id: 'system', label: 'System', module: 'mother-connect' },
   { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
   { id: 'darkroom', label: 'Darkroom', module: 'darkroom' },
   { id: 'creative', label: 'Creative Lab', module: 'creative-lab' },
@@ -243,6 +245,8 @@ export default function App() {
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
+        {space === 'system' && currentState === 'active' && <ConnectSpace />}
+        {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
         {!['home', 'chat', 'link', 'settings'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>

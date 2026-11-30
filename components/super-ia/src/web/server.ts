@@ -29,6 +29,10 @@ import { WatchEngine } from "./watch/engine.js";
 import { handleWatchRoute } from "./routes/watch.js";
 import { VaultManager } from "./vault-manager.js";
 import { handleVaultsRoute } from "./routes/vaults.js";
+import { IdentityStore } from "../link/connect/identity.js";
+import { ConnectRegistry } from "../link/connect/registry.js";
+import { ConnectService } from "../link/connect/service.js";
+import { handleConnectRoute } from "./routes/connect.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
@@ -676,6 +680,14 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // V08B : gestionnaire de coffres montables (memory read-write + coffres externes lecture seule par défaut).
   let vaultsPromise: Promise<VaultManager> | undefined;
   const vaults = () => vaultsPromise ??= VaultManager.open(options.controlHome ?? resolveSuperIaHome(), options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs"));
+  // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
+  let connectPromise: Promise<ConnectService> | undefined;
+  const connect = () => connectPromise ??= (async () => {
+    const home = options.controlHome ?? resolveSuperIaHome();
+    const identity = await IdentityStore.open(join(home, "connect"), process.env.MOTHER_NODE_ID ?? "mother-core");
+    const registry = await ConnectRegistry.open(home);
+    return new ConnectService(identity, registry);
+  })();
   let actualPort = requestedPort;
 
   const handler = (request: any, response: any) => {
@@ -722,6 +734,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V08B : gestion des coffres montables.
       if (url.pathname.startsWith("/api/vaults")) {
         if (await handleVaultsRoute(await vaults(), request, url, sendJson, response)) return;
+      }
+
+      // V06B : Mother Connect — appairage et supervision des machines (loopback).
+      if (url.pathname.startsWith("/api/connect")) {
+        if (await handleConnectRoute(await connect(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).

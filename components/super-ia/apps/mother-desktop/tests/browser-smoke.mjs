@@ -60,7 +60,7 @@ try {
   const clickNav = (label) => evaluate(`[...document.querySelectorAll('nav.nav button')].find(b=>b.textContent.includes(${JSON.stringify(label)}))?.click(); true`);
 
   await call('Runtime.enable');
-  await until(`document.querySelectorAll('nav.nav button').length === 14`, 20000);
+  await until(`document.querySelectorAll('nav.nav button').length === 15`, 20000);
   console.log('PASS chargement : 14 espaces de navigation rendus');
 
   // Home : santé + inventaire réel des modules.

@@ -17,6 +17,8 @@ export function registerPlannedModules(registry: ModuleRegistry): void {
     { id: "mother-desktop", version: "0.1.0", state: "active", capabilities: [{ id: "ui", description: "Interface web servie localement sur /desktop", permissions: ["ui-read"] }], dependencies: ["mother-core"], permissions: ["ui-read"], health: () => ({ ok: true, detail: "servi sur /desktop" }) },
     // V09 : Mother Watch — veille RSS/Atom locale intégrée au cockpit.
     { id: "mother-watch", version: "0.1.0", state: "active", capabilities: [{ id: "watch", description: "Veille RSS/Atom locale : flux, filtres, OPML, favoris, archives", permissions: ["watch-read", "watch-write"] }], dependencies: ["mother-memory"], permissions: ["watch-read", "watch-write"], health: () => ({ ok: true, detail: "veille locale /api/watch" }) },
+    // V06B : Mother Connect — appairage réel des machines (identités, invitations, heartbeats).
+    { id: "mother-connect", version: "0.1.0", state: "active", capabilities: [{ id: "connect", description: "Appairage machines : invitations temporaires, identités vérifiées, heartbeats, supervision", permissions: ["link-inspect"] }], dependencies: ["mother-link"], permissions: ["link-inspect"], health: () => ({ ok: true, detail: "appairage /api/connect" }) },
   ];
   for (const module of planned) registry.register(module);
 }

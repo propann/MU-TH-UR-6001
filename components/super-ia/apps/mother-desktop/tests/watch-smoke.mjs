@@ -33,7 +33,7 @@ try {
   const clickButton = (label) => evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)}))?.click(); true`);
 
   await call('Page.enable'); await call('Runtime.enable');
-  await until(`document.querySelectorAll('nav.nav button').length === 14`, 20000);
+  await until(`document.querySelectorAll('nav.nav button').length === 15`, 20000);
   await until(`document.body.textContent.includes('EN LIGNE')`);
 
   await clickNav('Watch');

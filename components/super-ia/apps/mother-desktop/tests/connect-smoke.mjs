@@ -1,0 +1,31 @@
+import { writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+const OUT = process.env.MOTHER_CAPTURES_DIR || '/tmp/mother-v2-recette/captures';
+const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const dir = await mkdtemp(join(tmpdir(),'v06b-'));
+const chrome = spawn('/snap/bin/chromium',['--headless','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=0','--user-data-dir='+join(dir,'p'),'--window-size=1600,950','http://127.0.0.1:3220/desktop'],{stdio:['ignore','ignore','pipe']});
+try {
+  const endpoint = await new Promise((res,rej)=>{let log='';const t=setTimeout(()=>rej(new Error(log)),20000);chrome.stderr.on('data',b=>{log+=b;const m=log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);if(m){clearTimeout(t);res('http://127.0.0.1:'+m[1]);}});});
+  const tabs = await (await fetch(endpoint+'/json/list')).json();
+  const ws = new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+  await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+  let id=0; const pend=new Map(); const jsErr=[];
+  ws.onmessage=e=>{const m=JSON.parse(e.data); if(m.id&&pend.has(m.id)){const p=pend.get(m.id);pend.delete(m.id);m.error?p.reject(new Error(JSON.stringify(m.error))):p.resolve(m.result);} if(m.method==='Runtime.exceptionThrown')jsErr.push(m.params.exceptionDetails?.text);};
+  const call=(m,p={})=>new Promise((res,rej)=>{const n=++id;pend.set(n,{resolve:res,reject:rej});ws.send(JSON.stringify({id:n,method:m,params:p}));});
+  const ev=async(x)=>{const r=await call('Runtime.evaluate',{expression:x,returnByValue:true}); if(r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0,200)); return r.result.value;};
+  const until=async(x,t=15000)=>{const e=Date.now()+t; while(Date.now()<e){if(await ev(x))return; await wait(150);} throw new Error('Timeout '+x);};
+  const shot=async(n)=>{const r=await call('Page.captureScreenshot',{format:'png'}); await writeFile(join(OUT,n+'.png'),Buffer.from(r.data,'base64')); console.log('capture:',n);};
+  await call('Page.enable'); await call('Runtime.enable');
+  await until(`document.querySelectorAll('nav.nav button').length === 15`,20000);
+  await until(`document.body.textContent.includes('EN LIGNE')`);
+  await ev(`[...document.querySelectorAll('nav.nav button')].find(b=>b.textContent.trim()==='System')?.click(); true`);
+  await until(`document.body.textContent.includes('Mother Connect')`,10000);
+  await until(`document.body.textContent.includes('recette-node')`,10000);
+  await until(`document.body.textContent.includes('EN LIGNE') && document.body.textContent.includes('0.1.0-recette')`,5000);
+  console.log('PASS system : identité + machine réelle en ligne avec version agent');
+  await shot('v06b-connect');
+  if (jsErr.length) throw new Error('exceptions JS: '+jsErr.join('|'));
+  console.log('V06B CONNECT SMOKE: ALL PASS');
+} finally { chrome.kill('SIGKILL'); await rm(dir,{recursive:true,force:true}); }

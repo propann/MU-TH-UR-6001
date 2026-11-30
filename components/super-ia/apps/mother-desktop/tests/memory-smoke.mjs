@@ -41,7 +41,7 @@ try {
   const clickButton = (label) => evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)})?.click(); true`);
 
   await call('Page.enable');
-  await until(`document.querySelectorAll('nav.nav button').length === 14`, 20000);
+  await until(`document.querySelectorAll('nav.nav button').length === 15`, 20000);
   await until(`document.body.textContent.includes('EN LIGNE')`);
   await clickNav('Memory');
   await until(`document.body.textContent.includes('Explorateur')`, 10000);
