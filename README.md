@@ -5,6 +5,13 @@ L’interface quotidienne est **Obsidian + SuperIA Bridge** : chat Ollama,
 notes et mémoire, voix Piper et suivi Quant Core en lecture seule.
 Les flux RSS sont gérés par le plugin Obsidian rss-dashboard.
 
+> **Mother OS V2 — RC1 (2026-11-30)** : branche `integration/mother-os-v2`, tag `v2.0.0-rc.1`.
+> Nouvelle interface autonome **Mother Desktop** (http://127.0.0.1:3230/desktop en local ThinkPad)
+> avec Mother Memory (coffre SuperIA-Vault monté en lecture seule), Mother Watch (100 flux RSS importés),
+> Mother Connect et l'installateur multiplateforme. Obsidian reste l'interface historique pendant la
+> transition. Voir [MOTHER-V2-STATUS.md](docs/migration/mother-os-v2/MOTHER-V2-STATUS.md) et
+> [CHANGELOG-V2.md](docs/migration/mother-os-v2/CHANGELOG-V2.md).
+
 ## Référence Mother
 
 [Documentation de référence Mother / SuperIA Bridge 1.15.0](docs/mother/README.md) : architecture, GPU, mémoire, outils, exploitation et recette.

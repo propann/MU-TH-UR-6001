@@ -25,3 +25,5 @@ Obsidian + SuperIA Bridge est la finalité utilisateur. Mother Link est uniqueme
 
 ## Finalité Mother OS V2 (30 novembre 2026)
 Environnement numérique personnel de travail, de connaissance, de création et d'ingénierie. Obsidian est remplacé progressivement par Mother Memory (V08) ; le bridge reste disponible pendant la transition et Google Drive n'est la référence des notes que durant cette transition — Mother devient ensuite autonome dans la gestion de ses données. Nouvelles applications : Asset Store (V14), Photo Lab (V15), Darkroom (V16), Creative Lab (V17). Voir docs/migration/mother-os-v2/ROADMAP-MOTHER-V2.md. Originaux numériques jamais en Git. Invariants inchangés : inférence 100 % locale, Quant read-only/dry-run, mTLS Mother Link, auth LAN, Tool Guard.
+
+**RC1 publiée le 30 novembre 2026** : `integration/mother-os-v2` + tag `v2.0.0-rc.1`. 353/353 tests, smokes Chromium OK, coffre SuperIA-Vault monté lecture seule (sha256 vérifiés). Voir docs/migration/mother-os-v2/MOTHER-V2-STATUS.md. Ne pas fusionner main/develop ; ne pas déclarer V2 stable.

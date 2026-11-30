@@ -35,3 +35,5 @@ node components/super-ia/scripts/mother-installer.mjs connect --manifest ...
 4. Appairage via invitation (Desktop → System côté serveur).
 5. `systemctl status mother-core mother-link` ; Desktop sur `http://127.0.0.1:<port>/desktop`.
 6. Retour arrière : `uninstall` conserve `var/` (données historiques intactes).
+
+> **RC1 (2026-11-30)** : livré sur `integration/mother-os-v2` (tag `v2.0.0-rc.1`) — voir [MOTHER-V2-STATUS.md](MOTHER-V2-STATUS.md).

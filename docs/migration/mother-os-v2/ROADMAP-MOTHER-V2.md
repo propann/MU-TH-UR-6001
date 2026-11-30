@@ -20,10 +20,12 @@ Création de nouveaux ateliers suspendue temporairement ; consolidation accès d
 
 | Lot | Mission | État |
 |---|---|---|
-| LOT 1 | V08B Vault Connect — coffres montables lecture seule | ✅ livré (`feat/mother-v2-vault-connect`) |
-| LOT 2 | V06B Mother Connect — machines, appairage, mTLS, supervision | à faire |
-| LOT 3 | V18 Mother Installer — profils, install idempotente, rollback | à faire |
+| LOT 1 | V08B Vault Connect — coffres montables lecture seule | ✅ livré + **coffre réel SuperIA-Vault monté RO** (Live Memory) |
+| LOT 2 | V06B Mother Connect — machines, appairage, mTLS, supervision | ✅ livré (`feat/mother-v2-connect`) |
+| LOT 3 | V18 Mother Installer — profils, install idempotente, rollback | ✅ livré + qualifié (V18B) + staging 3230 validé (V18C) |
 | LOT 4 | Gateway — séparation UI/API/admin/Internet | à faire |
+
+**RC1 (2026-11-30)** : V05, V05B, V06, V07/V07B/V07C, V08, V09, V08B, V06B, V18/V18B/V18C + Live Memory livrés sur `integration/mother-os-v2` (tag `v2.0.0-rc.1`). V14-V17 planifiés. Voir MOTHER-V2-STATUS.md.
 
 ## Contrats communs à définir dès V05
 Étendre `Permission` et le registre de modules : `mother-memory`, `photo-lab`, `darkroom`, `creative-lab`, `asset-store` ; contrats `DocumentStore`, `SearchIndex`, `AssetStore`, `DerivativeJob`, `ProvenanceRecord`, `CreativeRecipe` (voir chaque étude). Règles : originaux jamais en Git, Drive autorité jusqu'à validation, inférence 100 % locale, auth/SSRF/Tool Guard inchangés.

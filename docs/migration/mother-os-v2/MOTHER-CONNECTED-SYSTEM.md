@@ -20,3 +20,5 @@ Mother devient un système personnel complet, installable et interconnecté. La 
 ## Garde-fous permanents
 
 Inférence 100 % locale, Quant read-only/dry-run, aucun shell arbitraire distant, aucun script distant non vérifié, mTLS et permissions préservés, aucun déploiement VPS, aucun coffre personnel monté en écriture sans autorisation opérateur.
+
+> **RC1 (2026-11-30)** : livré sur `integration/mother-os-v2` (tag `v2.0.0-rc.1`) — voir [MOTHER-V2-STATUS.md](MOTHER-V2-STATUS.md).

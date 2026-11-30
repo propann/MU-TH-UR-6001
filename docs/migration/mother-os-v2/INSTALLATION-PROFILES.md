@@ -9,3 +9,5 @@
 | **gateway** | linux-server | gateway + agent | 443 | Passerelle distante (LOT 4) |
 
 Sélection : `mother-installer.mjs plan --profile <profil> --platform <plateforme>`. Un composant non prévu pour la plateforme est ignoré au plan (indiqué « ignoré »).
+
+> **RC1 (2026-11-30)** : livré sur `integration/mother-os-v2` (tag `v2.0.0-rc.1`) — voir [MOTHER-V2-STATUS.md](MOTHER-V2-STATUS.md).
