@@ -1637,7 +1637,9 @@ class SuperIABridge extends Plugin {
       try {
         const http=require(url.protocol==='https:'?'https':'http');
         const lanToken=(this.settings.token||'').trim();
-        request=http.request(url.href,{method:body===undefined?'GET':'POST',headers:{Accept:callbacks.chunk?'text/event-stream':'application/json',...(lanToken?{Authorization:'Bearer '+lanToken}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})}},response=>{
+        // Le Bearer n'est transmis qu'à une destination locale de confiance (loopback, .local/.lan, IP privée LAN).
+        const trustedHost=/^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(url.hostname)||/\.(local|lan|internal)$/i.test(url.hostname)||/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(url.hostname);
+        request=http.request(url.href,{method:body===undefined?'GET':'POST',headers:{Accept:callbacks.chunk?'text/event-stream':'application/json',...(lanToken&&trustedHost?{Authorization:'Bearer '+lanToken}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})}},response=>{
           response.setEncoding('utf8');
           callbacks.headers?.(response);
           response.on('data',chunk=>{

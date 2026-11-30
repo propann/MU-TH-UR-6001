@@ -47,6 +47,19 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
       return;
     }
     request.url = path + url.search;
+    // Révocation des sessions SSE ouvertes : re-vérification périodique du jeton.
+    const isStream = (request.method + ' ' + path) === 'POST /api/chat' && /stream=1|text\/event-stream/.test(String(request.headers.accept ?? '') + url.search);
+    let watcher: ReturnType<typeof setInterval> | undefined;
+    if (isStream && controlHome) {
+      watcher = setInterval(async () => {
+        if (!(await isLanRequestAuthorized(request, controlHome).catch(() => false))) {
+          clearInterval(watcher);
+          if (typeof response.destroy === 'function') response.destroy(); else response.end();
+        }
+      }, 5000);
+      if (typeof watcher.unref === 'function') watcher.unref();
+      response.once('close', () => clearInterval(watcher));
+    }
     handler(request, response);
   };
 }

@@ -42,7 +42,11 @@ export async function saveLanToken(controlHome: string, token: string): Promise<
 
 export async function loadOrCreateLanToken(controlHome: string): Promise<string> {
   const existing = await loadLanToken(controlHome);
-  if (existing) return existing;
+  if (existing) {
+    // Durcissement : resserre les permissions si le fichier existe avec un mode trop ouvert.
+    await chmod(join(controlHome, LAN_TOKEN_FILE), 0o600).catch(() => {});
+    return existing;
+  }
   const token = generateLanToken();
   await saveLanToken(controlHome, token);
   return token;

@@ -81,11 +81,42 @@ function isLoopbackHost(host: string): boolean {
 }
 
 function securityHeaders(response: any): void {
-  response.setHeader("Content-Security-Policy", "default-src 'self' data: https: 'unsafe-inline' 'unsafe-eval'; connect-src 'self' ws: wss:; img-src 'self' data:;");
+  // Durcie (FIX-04) : plus de wildcard https:, plus d'unsafe-eval (Sonic Lab tourne
+  // dans une iframe sandboxée avec sa propre CSP), object/base/form verrouillés.
+  response.setHeader("Content-Security-Policy", "default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' data:; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
   response.setHeader("Referrer-Policy", "no-referrer");
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Cache-Control", "no-store");
-  response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+}
+
+/** Allowlist d'en-têtes Host : loopback, .local ou IP locale de la machine (anti DNS-rebinding). */
+function isAllowedHostHeader(header: string, ...ports: Array<number | undefined>): boolean {
+  let hostname = header;
+  let port: number | undefined;
+  if (header.startsWith("[")) {
+    const end = header.indexOf("]");
+    if (end < 0) return false;
+    hostname = header.slice(1, end);
+    const rest = header.slice(end + 1);
+    if (rest.startsWith(":")) port = Number(rest.slice(1));
+  } else {
+    const colon = header.lastIndexOf(":");
+    if (colon >= 0 && /^\d+$/.test(header.slice(colon + 1))) {
+      hostname = header.slice(0, colon);
+      port = Number(header.slice(colon + 1));
+    }
+  }
+  hostname = hostname.toLowerCase();
+  if (!/^[a-z0-9.-]+$|^[[0-9a-f:]+$/.test(hostname) && hostname !== "") return false;
+  if (port !== undefined && !Number.isInteger(port)) return false;
+  if (port !== undefined && !ports.some((p) => p !== undefined && p === port)) return false;
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname.endsWith(".local")) return true;
+  const local = new Set<string>();
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of (list ?? []) as Array<{ address?: string }>) if (item?.address) local.add(item.address.toLowerCase());
+  }
+  return local.has(hostname);
 }
 
 function send(response: any, status: number, contentType: string, body: string): void {
@@ -193,12 +224,28 @@ export async function webFetch(rawUrl: string, maxChars: number): Promise<string
   console.log(`[web_fetch] ${url.href}`);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEB_TOOL_TIMEOUT_MS);
+  const MAX_REDIRECTS = 5;
   try {
-    const res = await fetch(url, {
+    let current = await assertPublicHttpUrl(rawUrl);
+    let res = await fetch(current, {
       signal: controller.signal,
-      redirect: "follow",
+      redirect: "manual",
       headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
     });
+    // Anti-SSRF : chaque saut de redirection est re-validé (hôte, IP, DNS, ports).
+    for (let hop = 0; hop < MAX_REDIRECTS && [301, 302, 303, 307, 308].includes(res.status); hop++) {
+      const location = res.headers.get("location");
+      await res.arrayBuffer().catch(() => {});
+      if (!location) throw new Error(`HTTP ${res.status} sans Location sur ${current.host}`);
+      current = await assertPublicHttpUrl(new URL(location, current).href);
+      res = await fetch(current, {
+        signal: controller.signal,
+        redirect: "manual",
+        headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
+      });
+    }
+    if ([301, 302, 303, 307, 308].includes(res.status)) throw new Error("Trop de redirections.");
+    const url = current;
     if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url.host}`);
     const type = String(res.headers.get("content-type") || "");
     if (!/^(text\/|application\/(json|xml))/i.test(type)) throw new Error(`Contenu non lisible (${type || "type inconnu"}).`);
@@ -591,7 +638,14 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     void (async () => {
       securityHeaders(response);
       const url = requestUrl(request, host, actualPort);
-      if (request.method === "POST" && request.headers.origin) {
+      // Anti DNS-rebinding : en-tête Host restreint (absent = appel interne/test uniquement).
+      const hostHeader = String(request.headers.host || "").toLowerCase();
+      if (hostHeader && !isAllowedHostHeader(hostHeader, actualPort, options.obsidianPort)) {
+        sendJson(response, 421, { error: "Host non autorisé." });
+        return;
+      }
+      // Requêtes à effet (toute méthode non GET) : l'origine doit correspondre à l'hôte.
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin) {
         let sameOrigin=false;
         try{sameOrigin=new URL(request.headers.origin).host===request.headers.host;}catch{}
         if(!sameOrigin){sendJson(response,403,{error:"Action depuis une autre origine refusée."});return;}
@@ -1213,6 +1267,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       const consoleMatch = /^\/api\/console\/([a-z0-9][a-z0-9._-]{1,63})(?:\/(open|input|stream|close))?$/.exec(url.pathname);
       if (consoleMatch) {
+        // Consoles administratives strictement loopback (défense en profondeur).
+        if (!isLoopbackHost(host)) { sendJson(response, 403, { error: "Consoles réservées à la boucle locale." }); return; }
         const machineId = consoleMatch[1];
         const action = consoleMatch[2];
         const machineStore = await ensureMachineStore(options.controlHome);
