@@ -30,6 +30,9 @@ import { renderMusicalNote } from "./musical-note.js";
 import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "./quant-tools.js";
 import { chatPolicy, selectToolNames, textualToolCall } from "./chat-policy.js";
 import { SONIC_WRITING_PROFILE } from "./sonic-writing-profile.js";
+import { createModuleRegistry } from "../core/modules/registry.js";
+import { registerCoreModules } from "../core/modules/core-modules.js";
+import { handleModulesRoute } from "./routes/modules.js";
 import { MOTHER_IDENTITY, identityQuestion } from "./mother-identity.js";
 import { autoCandidates, BoundedSearch } from "./mother-router.js";
 import { MotherMetrics } from "./mother-metrics.js";
@@ -645,6 +648,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const linkTargets = configuredLinkTargets(process.env.SUPERIA_MOTHER_LINK_TARGETS);
   const chatPool = targets.length || linkTargets.length ? new ChatNodePool(targets,undefined,undefined,undefined,linkTargets) : undefined;
   const consoles = new ConsoleManager();
+  const moduleRegistry = createModuleRegistry();
+  registerCoreModules(moduleRegistry);
   const speech = options.speech ?? new PiperSpeech(options.controlHome ?? resolveSuperIaHome());
   let knowledgePromise: Promise<KnowledgeStore> | undefined;
   const knowledge = () => knowledgePromise ??= KnowledgeStore.open(options.controlHome ?? resolveSuperIaHome(), options.embedding);
@@ -679,6 +684,12 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       if (request.method === "GET" && url.pathname === "/api/obsidian/token" && isLoopbackHost(host)) {
         const token = await loadOrCreateLanToken(options.controlHome ?? resolveSuperIaHome());
         sendJson(response, 200, { token });
+        return;
+      }
+
+      // V05 : inventaire interne des modules/capacités (futur cockpit V07). Sans secret.
+      if (url.pathname === "/api/modules" && request.method === "GET") {
+        await handleModulesRoute(moduleRegistry, sendJson, response);
         return;
       }
 
