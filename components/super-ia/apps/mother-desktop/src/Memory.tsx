@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
 import Reader from './Reader';
+import Writer from './Writer';
 
 interface Vault { id: string; name: string; root: string; mode: string; available: boolean; files: number; scannedAt: string; isDefault: boolean }
 interface DocNode { name: string; path: string; type: 'file' | 'dir'; size: number; mtime: string }
@@ -41,6 +42,7 @@ export default function MemorySpace() {
   const [backlinks, setBacklinks] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [history, setHistory] = useState<string[]>([]);
+  const [autosave, setAutosave] = useState(false);
   const defaultApplied = useRef(false);
 
   const refreshRoot = useCallback(async () => {
@@ -326,8 +328,8 @@ export default function MemorySpace() {
                 <p className="muted">Backlinks : {backlinks.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</p>
               )}
               {mode === 'edit' ? (
-                <textarea className="doc-editor" value={draft} onChange={(e) => setDraft(e.target.value)}
-                  style={{ width: '100%', minHeight: '50vh', marginTop: 8 }} spellCheck={false} />
+                <Writer value={draft} onChange={setDraft} onSave={() => void save()} readonly={readonly}
+                  autosave={autosave} onToggleAutosave={() => setAutosave(!autosave)} />
               ) : (
                 <Reader doc={{ path: current.path, content: draft }} vault={vault} onLink={openLink} />
               )}

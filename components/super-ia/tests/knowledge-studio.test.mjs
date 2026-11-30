@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startWebServer } from "../dist/web/server.js";
 import { parseMarkdown, inlineTokens, tableOfContents, highlightCode } from "../dist/web/markdown.js";
+import { wrapSelection, linePrefix, insertBlock, searchReplace, countOccurrences, wikilink, renderTemplate } from "../dist/web/writer-ops.js";
 import { ReadingState } from "../dist/web/reading-state.js";
 
 // Knowledge Studio — LOT 2 Reader : parseur Markdown sûr (aucun HTML brut),
@@ -92,6 +93,30 @@ test("ReadingState : favoris, historique, annotations persistés hors coffre", a
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("writer-ops : wrap, préfixe de ligne, insertion de bloc, recherche/remplacement, wikilink, modèles", () => {
+  const st = { value: "bonjour le monde", selectionStart: 0, selectionEnd: 7 };
+  const bold = wrapSelection(st, "**");
+  assert.equal(bold.value, "**bonjour** le monde");
+  assert.equal(st.value, "bonjour le monde"); // état d'origine non muté
+  const h2 = linePrefix({ value: "ligne\ndeux", selectionStart: 6, selectionEnd: 6 }, "## ");
+  assert.equal(h2.value, "ligne\n## deux");
+  const code = insertBlock({ value: "abc", selectionStart: 3, selectionEnd: 3 }, "```\nx\n```");
+  assert.equal(code.value, "abc\n\n```\nx\n```");
+  const sr = searchReplace({ value: "aaa bbb aaa", selectionStart: 0, selectionEnd: 0 }, "aaa", "ccc", true);
+  assert.equal(sr.count, 2);
+  assert.equal(sr.result.value, "ccc bbb ccc");
+  assert.equal(countOccurrences("aaa bbb aaa", "aaa"), 2);
+  assert.equal(countOccurrences("abc", ""), 0);
+  const wl = wikilink({ value: "voir Note ici", selectionStart: 5, selectionEnd: 9 });
+  assert.equal(wl.value, "voir [[Note]] ici");
+  const tpl = renderTemplate("Journal du jour");
+  assert.match(tpl, /# Journal — \d{4}-\d{2}-\d{2}/);
+  // Aller-retour : le texte inséré reste du Markdown valide pour le parseur
+  const parsed = parseMarkdown("# T\n\n" + bold.value);
+  assert.ok(parsed.some((b) => b.type === "heading" && b.text === "T"));
+  assert.ok(parsed.some((b) => b.type === "paragraph" && /bonjour/.test(b.text)));
 });
 
 test("API reading : routes loopback, annotations jamais dans le coffre monté", async () => {
