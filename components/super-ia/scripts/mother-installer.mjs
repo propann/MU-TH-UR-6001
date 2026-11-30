@@ -27,7 +27,9 @@ async function loadContext() {
   const platform = flag('platform') ?? (process.platform === 'win32' ? 'windows-amd64' : process.arch === 'arm64' ? 'linux-arm64' : 'debian-amd64');
   const target = flag('target');
   const payloadDir = flag('payload') ?? new URL('../dist/artifacts/payload', import.meta.url).pathname;
-  return { manifest, release, profile, platform, target, payloadDir };
+  let pinnedPublicKey: string | undefined;
+  if (flag('pinned-key')) pinnedPublicKey = (await readFile(flag('pinned-key'), 'utf8')).trim();
+  return { manifest, release, profile, platform, target, payloadDir, pinnedPublicKey };
 }
 
 async function main() {
@@ -57,7 +59,7 @@ async function main() {
     case 'status': {
       const ctx = await loadContext();
       if (!ctx.target) throw new Error('--target requis.');
-      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform);
+      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform, ctx.pinnedPublicKey);
       console.log(JSON.stringify(await inst.status(), null, 2));
       return;
     }
@@ -65,7 +67,7 @@ async function main() {
       const ctx = await loadContext();
       if (!ctx.target) throw new Error('--target requis (aucune installation sans cible explicite).');
       if (!has('yes')) { console.error('Confirmation requise : ajoutez --yes après revue du plan (plan).'); process.exit(3); }
-      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform);
+      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform, ctx.pinnedPublicKey);
       const state = await inst.install();
       console.log(JSON.stringify({ ok: true, version: state.version, target: ctx.target, steps: state.stepsDone.length, completed: state.completed }, null, 2));
       return;
@@ -73,14 +75,14 @@ async function main() {
     case 'rollback': {
       const ctx = await loadContext();
       if (!ctx.target) throw new Error('--target requis.');
-      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform);
+      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform, ctx.pinnedPublicKey);
       console.log(JSON.stringify(await inst.rollback()));
       return;
     }
     case 'backup': {
       const ctx = await loadContext();
       if (!ctx.target) throw new Error('--target requis.');
-      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform);
+      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform, ctx.pinnedPublicKey);
       // backup manuel via install idempotent : on force une sauvegarde en appelant install (déjà installé → log)
       const state = await inst.readState();
       console.log(JSON.stringify({ backups: state?.backups ?? [], note: 'backup créé à chaque install/update' }));
@@ -89,7 +91,7 @@ async function main() {
     case 'uninstall': {
       const ctx = await loadContext();
       if (!ctx.target) throw new Error('--target requis.');
-      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform);
+      const inst = new Installer(ctx.target, ctx.payloadDir, ctx.manifest, ctx.release, ctx.profile, ctx.platform, ctx.pinnedPublicKey);
       console.log(JSON.stringify(await inst.uninstall(has('purge'))));
       return;
     }

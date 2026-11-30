@@ -32,12 +32,27 @@ export interface InstallState {
 
 const sha256File = async (path: string): Promise<string> => createHash("sha256").update(await readFile(path)).digest("hex");
 
-export function verifyRelease(release: ReleaseManifest): void {
+export function verifyRelease(release: ReleaseManifest, pinnedPublicKey?: string): void {
   const { signature, ...rest } = release; // publicKey fait partie du contenu signé
+  // Ancrage indépendant : si une clé publique de publication est épinglée, toute
+  // release signée par une autre clé est refusée (clé inconnue → refus).
+  if (pinnedPublicKey && release.publicKey.trim() !== pinnedPublicKey.trim()) {
+    throw new Error("Clé publique de release inconnue : distribution refusée (ancrage épinglé).");
+  }
   const canonical = JSON.stringify(rest);
   const ok = cryptoVerify(null, Buffer.concat([Buffer.from(canonical, "utf8")]), createPublicKey(release.publicKey), Buffer.concat([Buffer.from(signature, "base64")]));
   if (!ok) throw new Error("Signature de release invalide : artefacts refusés.");
 }
+
+const semverCmp = (a: string, b: string): number => {
+  const pa = a.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  const pb = b.split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+};
 
 export class Installer {
   constructor(
@@ -47,6 +62,7 @@ export class Installer {
     private release: ReleaseManifest | null,
     private profile: Profile,
     private platform: Platform,
+    readonly pinnedPublicKey?: string,
   ) {}
 
   private stateFile(): string { return join(this.target, "state", "install.json"); }
@@ -70,7 +86,7 @@ export class Installer {
       releaseValid: null as boolean | null, warnings: [] as string[],
     };
     if (this.release) {
-      try { verifyRelease(this.release); report.releaseValid = true; }
+      try { verifyRelease(this.release, this.pinnedPublicKey); report.releaseValid = true; }
       catch (e) { report.releaseValid = false; report.warnings.push((e as Error).message); }
     }
     return report;
@@ -126,12 +142,19 @@ export class Installer {
     await mkdir(join(this.target, "state"), { recursive: true });
     let state = await this.readState();
     if (state?.completed) {
-      await this.log({ event: "install", result: "déjà installé (idempotent)", version: state.version });
-      return state;
+      // Protection contre les rétrogradations non autorisées ; version égale = idempotent ; supérieure = update.
+      const cmp = semverCmp(this.manifest.version, state.version);
+      if (cmp < 0) throw new Error(`Rétrogradation refusée : version demandée ${this.manifest.version} < installée ${state.version}.`);
+      if (cmp === 0) {
+        await this.log({ event: "install", result: "déjà installé (idempotent)", version: state.version });
+        return state;
+      }
+      await this.log({ event: "update", from: state.version, to: this.manifest.version });
     }
     // Reprise après interruption : on repart d'un état propre mais on conserve le journal.
     if (state && !state.completed) await this.log({ event: "resume", previousSteps: state.stepsDone.length });
 
+    if (this.release && this.pinnedPublicKey) verifyRelease(this.release, this.pinnedPublicKey); // clé inconnue → refus
     await this.verifyPayload(); // paquet altéré → refus avant toute écriture
     await this.checkPorts();   // conflit de port → refus
 
@@ -161,6 +184,7 @@ export class Installer {
       await writeFile(this.stateFile(), JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
     }
     state!.completed = true;
+    state!.version = this.manifest.version; // mise à jour : la version installée reflète le manifeste appliqué
     await writeFile(this.stateFile(), JSON.stringify(state, null, 2), { encoding: "utf8", mode: 0o600 });
     await this.log({ event: "install", result: "terminée", version: state!.version });
     return state!;

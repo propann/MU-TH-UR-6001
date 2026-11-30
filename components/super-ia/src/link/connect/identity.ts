@@ -58,7 +58,7 @@ export class IdentityStore {
       const keyPem = await readFile(keyPath, "utf8");
       const certPem = await readFile(certPath, "utf8");
       const key = createPrivateKey(keyPem);
-      const publicKeyPem = key.export({ type: "spki", format: "pem" }) as string;
+      const publicKeyPem = createPublicKey(key).export({ type: "spki", format: "pem" }) as string;
       const fingerprint = createHash("sha256").update(certPem).digest("hex");
       return new IdentityStore(id, key, certPem, fingerprint, publicKeyPem);
     } catch {
