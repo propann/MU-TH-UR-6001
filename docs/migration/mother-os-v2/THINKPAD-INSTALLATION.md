@@ -30,9 +30,15 @@
 
 `mother-installer.mjs uninstall --target /opt/mother-thinkpad` (conserve `var/`) ou `rollback` ; suppression du service et du .desktop ; **aucun impact** sur 3210/8765/3220.
 
-## Phase D (après confirmation de l'emplacement du coffre par l'opérateur)
+## Phase D — RÉALISÉE (MOTHER LIVE MEMORY, 2026-11-30)
 
-Montage du coffre historique en **lecture seule** via l'API `/api/vaults/mount` (ou UI Memory), affichage notes/liens/images/PDF/frontmatter/backlinks, liste des incompatibilités restantes. **Aucune modification des originaux.**
+- Coffre validé par l'opérateur : `/home/azoth/GoogleDrive/SuperIA-Vault` (voir `VAULT-AUDIT.md`).
+- Monté en **lecture seule** sur le staging 3230 (`POST /api/vaults/mount`, id `vault-9047cc5cd151`) et défini par défaut (`POST /api/vaults/default`).
+- Index : **685 fichiers** (scan 200) ; liens, backlinks, frontmatter, images (PNG 200), PDF (200), recherche plein texte vérifiés sur données réelles.
+- Veille : **100 flux RSS importés** depuis `.rss-dashboard-data/data.json` (15 catégories), originaux non modifiés.
+- Intégrité : sha256 identiques sur 819 fichiers avant/après — **aucune modification du coffre**.
+- Instance 3230 opérationnelle en staging : `/healthz` OK, `/desktop` 200 (http://127.0.0.1:3230/desktop), identité `thinkpad` persistante.
+- La recette 3220 porte le même montage. Services historiques 3210/8765 inchangés.
 
 ## Phase E
 

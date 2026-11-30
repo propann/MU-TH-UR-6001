@@ -48,7 +48,7 @@ Les mtimes locaux (montage FUSE) correspondent exactement aux mtimes distants (A
 
 **Coffre de référence retenu : `/home/azoth/GoogleDrive/SuperIA-Vault` (remote `gdrive:SuperIA-Vault`)** — seul coffre Obsidian existant, le plus récent (activité aujourd'hui 2026-11-30) et le plus complet (428 notes, veille RSS à jour, tous les marqueurs Mother/Quant/Sonic/TSSR/Veille/Projets).
 
-Le montage en lecture seule dans Mother (recette 3220 puis instance 3230) sera effectué **après validation opérateur de ce chemin**, conformément à l'ordre de mission. Aucun fichier ne sera supprimé, modifié ou fusionné.
+**Validé par l'opérateur le 2026-11-30** (GO — MOTHER LIVE MEMORY). Monté en lecture seule dans la recette 3220 puis dans l'instance installée 3230, défini comme coffre par défaut. Voir `rapports/MOTHER-LIVE-MEMORY.md`.
 
 ## 7. Incertitudes
 
