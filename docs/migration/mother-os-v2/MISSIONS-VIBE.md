@@ -21,6 +21,10 @@ Chaque rapport : objectif, SHA, sources fichier:ligne, commandes réellement ex�
 | V11 | Quant | V04-05 | PLAN puis BUILD | V11-QUANT.md + recette |
 | V12 | Internet | V04-11 qualifiées | PLAN | V12-DEPLOIEMENT.md |
 | V13 | Engineering Studio | V01, V04, V05 | PLAN | V13-ENGINEERING.md |
+| V14 | Mother Memory (notes natives) | V05, V07 | PLAN puis BUILD | ETUDE + prototype + import à blanc |
+| V15 | Mother Photo Lab | V05, V17 | PLAN puis BUILD | recette RAW/EXIF/planches non destructif |
+| V16 | Mother Darkroom | V15 | PLAN puis BUILD | inversion négatifs, Pen, procédés alternatifs |
+| V17 | Asset Store | V05 | PLAN puis BUILD | originaux immuables, provenance, sauvegardes |
 
 ## Ordres de mission
 ### V01 — CI / baseline

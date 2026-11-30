@@ -66,3 +66,6 @@ Menaces : accès anonyme, vol session, CSRF, SSRF, prompt injection documentaire
 
 ## Décisions à approuver
 D1 : interface web principale et Obsidian facultatif ; D2 : emplacement coordinateur/données et confidentialité ; D3 : framework cockpit après spike ; D4 : politique jobs et stockage ; D5 : réseau privé ; D6 : maintien local-only et limites trading (conserver). Aucun changement de production par ce document.
+
+## Extension de vision (2026-11-30) — environnement numérique personnel
+Mother OS V2 vise à devenir un environnement de travail, connaissance et création : Mother Memory (notes natives, Obsidian remplacé progressivement, bridge conservé pour la transition), Photo Lab, Darkroom, Creative Lab, Asset Store. Voir ROADMAP-MOTHER-V2.md (missions V14–V17) et les études ETUDE-PROFONDE-*.md. Contrats communs : AssetStore/DerivativeJob/ProvenanceRecord/DocumentStore/SearchIndex/CreativeRecipe, déclarés dans le registre V05. Invariants inchangés : local-only, Quant read-only, mTLS Mother Link, auth LAN, originaux jamais en Git, Drive autorité des notes jusqu'à validation.
