@@ -1,0 +1,3 @@
+# Piano local C3
+
+Mesure opérateur : SuperDough c3=48, c4=60, fréquence 130.812782 Hz = MIDI 48. Analyse à .1 s : 65 Hz -98.2 dBFS, 130.81 -39.4, 261.63 -27.6, 392.69 -23.2. Harmoniques impaires de C2 très faibles sur trois fenêtres. C3 retenu. Banque native {c3:[azoth:ID]}, nom interne suffixé _c3 pour séparer du sample non accordé. Configuration locale : node scripts/configure-piano.mjs puis --apply, sauvegarde exclusive .before-piano. Fermer Obsidian avant modification du registre. Aucun WAV modifié. Tests de convention MIDI et banque, navigateur signal note/accord avec fixture simulée (pas de mesure de hauteur réelle). La qualification physique du piano reste à faire. Pas de déploiement.

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {summarize} from '../scripts/qualification-metrics.mjs';
+const active={status:'code évalué',peak:.2,rms:.1,events:4,finite:true},quiet=Array.from({length:30},()=>({status:'STOP',peak:0,finite:true}));
+test('qualification : signal, silence, saturation, erreur',()=>{assert.equal(summarize([active],quiet).status,'signal-pass');assert.equal(summarize([{...active,peak:1}],quiet).status,'level-review');assert.equal(summarize([{...active,peak:0}],quiet).status,'signal-review');assert.equal(summarize([active],[]).status,'stop-review');assert.equal(summarize([active],quiet,['erreur']).status,'runtime-review');assert.equal(summarize([active],quiet.map(x=>({...x,peak:.01}))).status,'stop-review');});

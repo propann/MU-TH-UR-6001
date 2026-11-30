@@ -1,0 +1,3 @@
+# Préécoute des fragments
+
+Écouter un fragment original depuis sa carte, sans insertion ni modification de la partition. Le transport est exclusif : arrêter le morceau avant l'audition. La préécoute utilise le moteur Strudel et le master existants, dure au maximum six secondes après évaluation et s'arrête sur STOP, changement de catégorie ou PLAY. Les effets isolés et les samples génériques non qualifiés ne proposent pas cette commande. La préécoute des fichiers Azothwave reste distincte. La recette navigateur vérifie le signal, le code inchangé et le silence après STOP. La validation Obsidian reste nécessaire.
