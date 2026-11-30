@@ -183,7 +183,7 @@ function SettingsSpace() {
       <h1>Settings</h1>
       <div className="panel" style={{ maxWidth: 520 }}>
         <h2>Authentification</h2>
-        <p className="muted">En accès loopback (127.0.0.1:3210), aucun jeton n'est requis. Sur l'entrée LAN (8765), saisis le jeton Bearer : il reste en mémoire vive uniquement, jamais dans localStorage ni dans le bundle.</p>
+        <p className="muted">En accès loopback ({window.location.host}), aucun jeton n'est requis. Sur l'entrée LAN (8765), saisis le jeton Bearer : il reste en mémoire vive uniquement, jamais dans localStorage ni dans le bundle.</p>
         <div className="row">
           <input type="password" placeholder="Bearer token (LAN uniquement)" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} />
           <button onClick={() => { setBearerToken(tokenInput); setSaved(true); setTokenInput(''); }}>Appliquer</button>
@@ -231,7 +231,10 @@ export default function App() {
       <main className="content">
         {error && <p className="error">Erreur réelle : {error}</p>}
         {space === 'home' && <Home health={health} inventory={inventory} onReload={() => void reload()} />}
-        {space === 'chat' && currentState === 'active' && <ChatSpace />}
+        {/* V07C : ChatSpace reste monté (caché) pour conserver la conversation pendant la navigation. */}
+        {moduleState(states, 'chat') === 'active' && (
+          <div style={{ display: space === 'chat' ? 'block' : 'none' }}><ChatSpace /></div>
+        )}
         {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'settings' && <SettingsSpace />}
