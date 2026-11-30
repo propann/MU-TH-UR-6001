@@ -1,10 +1,12 @@
 import type { DocumentStore } from "../document-store.js";
+import type { VaultManager } from "../vault-manager.js";
 
 /**
- * V08 — Mother Memory : API documentaire locale (serveur privé loopback uniquement).
- * Toutes les écritures passent par DocumentStore : racine configurée, anti-traversée,
- * anti-lien symbolique, écriture atomique, versionnement, corbeille, détection de conflit.
- * Aucun contenu n'est transmis à un fournisseur distant.
+ * V08/V08B — Mother Memory + Vault Connect : API documentaire (serveur privé loopback).
+ * - Par défaut, le coffre "memory" (racine V08, read-write).
+ * - Paramètre `vault` (query ou body) pour lire un coffre monté ; lecture seule par défaut,
+ *   écriture refusée (403) sauf coffre explicitement monté read-write.
+ * - Pièces jointes servies en lecture seule avec anti-traversée/symlink et plafond de taille.
  */
 
 async function readBody(request: any, max = 600_000): Promise<string> {
@@ -28,7 +30,7 @@ const sendError = (sendJson: any, response: any, error: unknown) => {
 };
 
 export async function handleDocsRoute(
-  store: DocumentStore,
+  vaults: VaultManager,
   request: any,
   url: URL,
   sendJson: (response: any, status: number, payload: unknown) => void,
@@ -37,64 +39,108 @@ export async function handleDocsRoute(
   const path = url.pathname;
   const method = request.method;
   try {
+    // Résolution du coffre cible : query pour GET, body.vault pour les écritures.
+    const vaultQuery = url.searchParams.get("vault") ?? "memory";
+    const resolveStore = async (body?: any, forWrite = false, explicitId?: string) => {
+      const id = explicitId ?? (forWrite ? String(body?.vault ?? "memory") : vaultQuery);
+      const { store, mode } = await vaults.storeFor(id);
+      if (forWrite && mode !== "read-write") {
+        throw Object.assign(new Error("Coffre monté en lecture seule : écriture refusée."), { status: 403 });
+      }
+      return { store, id };
+    };
+
     if (path === "/api/docs/status" && method === "GET") {
-      sendJson(response, 200, { ...store.status(), schemaVersion: 1 });
+      const { store, id } = await resolveStore();
+      sendJson(response, 200, { ...store.status(), vault: id, schemaVersion: 2 });
       return true;
     }
     if (path === "/api/docs/tree" && method === "GET") {
+      const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
-      sendJson(response, 200, { path: rel, entries: await store.list(rel) });
+      sendJson(response, 200, { path: rel, vault: vaultQuery, entries: await store.list(rel) });
       return true;
     }
     if (path === "/api/docs/file" && method === "GET") {
+      const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
       if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
       sendJson(response, 200, await store.read(rel));
       return true;
     }
+    if (path === "/api/docs/attachment" && method === "GET") {
+      // Lecture seule de toute pièce jointe (image, PDF, etc.) d'un coffre monté.
+      const rel = url.searchParams.get("path") ?? "";
+      if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
+      const { body, mime } = await vaults.attachment(vaultQuery, rel);
+      response.setHeader("Content-Type", mime);
+      response.setHeader("Cache-Control", "no-store");
+      response.end(body);
+      return true;
+    }
+    if (path === "/api/docs/backlinks" && method === "GET") {
+      const rel = url.searchParams.get("path") ?? "";
+      if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
+      sendJson(response, 200, await vaults.backlinks(vaultQuery, rel));
+      return true;
+    }
     if (path === "/api/docs/file" && method === "POST") {
       const body = await json(request);
+      const { store } = await resolveStore(body, true);
       const result = await store.create(String(body.path || ""), String(body.content ?? ""));
       sendJson(response, result.ok ? 201 : 409, result);
       return true;
     }
     if (path === "/api/docs/file" && method === "PUT") {
       const body = await json(request);
+      const { store } = await resolveStore(body, true);
       const result = await store.save(String(body.path || ""), String(body.content ?? ""), body.baseSha256 ? String(body.baseSha256) : undefined);
       sendJson(response, result.conflict ? 409 : 200, result);
       return true;
     }
     if (path === "/api/docs/mkdir" && method === "POST") {
-      sendJson(response, 201, await store.mkdir(String((await json(request)).path || "")));
+      const body = await json(request);
+      const { store } = await resolveStore(body, true);
+      sendJson(response, 201, await store.mkdir(String(body.path || "")));
       return true;
     }
     if (path === "/api/docs/rename" && method === "POST") {
       const body = await json(request);
+      const { store } = await resolveStore(body, true);
       sendJson(response, 200, await store.rename(String(body.from || ""), String(body.to || "")));
       return true;
     }
     if (path === "/api/docs/delete" && method === "POST") {
-      sendJson(response, 200, await store.delete(String((await json(request)).path || "")));
+      const body = await json(request);
+      const { store } = await resolveStore(body, true);
+      sendJson(response, 200, await store.delete(String(body.path || "")));
       return true;
     }
     if (path === "/api/docs/trash" && method === "GET") {
+      const { store } = await resolveStore();
       sendJson(response, 200, { entries: await store.listTrash() });
       return true;
     }
     if (path === "/api/docs/restore" && method === "POST") {
-      sendJson(response, 200, await store.restore(String((await json(request)).path || "")));
+      const body = await json(request);
+      const { store } = await resolveStore(body, true);
+      sendJson(response, 200, await store.restore(String(body.path || "")));
       return true;
     }
     if (path === "/api/docs/search" && method === "POST") {
       const body = await json(request);
-      sendJson(response, 200, { query: String(body.query || ""), matches: await store.search(String(body.query || "")) });
+      const vaultId = String(body.vault ?? vaultQuery);
+      const { store } = await resolveStore(body, false, vaultId);
+      sendJson(response, 200, { query: String(body.query || ""), vault: vaultId, matches: await store.search(String(body.query || "")) });
       return true;
     }
     if (path === "/api/docs/recent" && method === "GET") {
+      const { store } = await resolveStore();
       sendJson(response, 200, { recent: await store.recent() });
       return true;
     }
     if (path === "/api/docs/versions" && method === "GET") {
+      const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
       if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
       sendJson(response, 200, { path: rel, versions: await store.listVersions(rel) });
@@ -102,17 +148,20 @@ export async function handleDocsRoute(
     }
     if (path === "/api/docs/versions/restore" && method === "POST") {
       const body = await json(request);
+      const { store } = await resolveStore(body, true);
       const result = await store.restoreVersion(String(body.path || ""), String(body.version || ""));
       sendJson(response, result.ok ? 200 : 409, result);
       return true;
     }
     if (path === "/api/docs/journal" && method === "GET") {
+      const { store } = await resolveStore();
       sendJson(response, 200, await store.journal(url.searchParams.get("date") ?? undefined));
       return true;
     }
     if (path === "/api/docs/draft" && method === "POST") {
-      // Brouillon IA dans Inbox/ du coffre documentaire — confirmation humaine requise ensuite.
+      // Brouillon IA dans Inbox/ du coffre courant — confirmation humaine requise ensuite.
       const body = await json(request);
+      const { store } = await resolveStore(body, true);
       const title = String(body.title || "Note IA").trim().slice(0, 100);
       const content = String(body.content || "").trim().slice(0, 80_000);
       if (!content) { sendJson(response, 400, { error: "Contenu vide." }); return true; }

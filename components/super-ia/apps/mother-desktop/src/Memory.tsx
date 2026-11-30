@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
 
+interface Vault { id: string; name: string; root: string; mode: string; available: boolean }
 interface DocNode { name: string; path: string; type: 'file' | 'dir'; size: number; mtime: string }
 interface DocContent {
   path: string; content: string; sha256: string; mtime: string;
@@ -10,7 +11,7 @@ interface DocContent {
 interface SaveResult { ok: boolean; path: string; sha256: string; conflict: boolean; currentSha256?: string }
 
 // Rendu Markdown minimal, local, sans bibliothèque externe : titres, gras, code, listes, liens [[...]] cliquables.
-function renderMarkdown(src: string, onLink: (target: string) => void, currentDir: string): React.ReactNode[] {
+function renderMarkdown(src: string, onLink: (target: string) => void, currentDir: string, vault: string): React.ReactNode[] {
   const lines = src.split('\n');
   const out: React.ReactNode[] = [];
   let list: string[] = [];
@@ -18,15 +19,17 @@ function renderMarkdown(src: string, onLink: (target: string) => void, currentDi
   let code: string[] = [];
   const inline = (text: string, keyPrefix: string): React.ReactNode[] => {
     const parts: React.ReactNode[] = [];
-    const re = /(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)/g;
+    const re = /(!\[([^\]]*)\]\(([^)]+)\))|(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)/g;
     let last = 0; let m: RegExpExecArray | null; let i = 0;
     while ((m = re.exec(text))) {
       if (m.index > last) parts.push(text.slice(last, m.index));
-      if (m[2]) {
-        const target = m[2].trim();
+      if (m[2] !== undefined) {
+        parts.push(<img key={`${keyPrefix}-${i++}`} alt={m[2]} src={m[3].startsWith('http') ? '#' : `/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(m[3].startsWith('/') ? m[3].slice(1) : (currentDir ? currentDir + '/' : '') + m[3])}`} style={{ maxWidth: '100%' }} />);
+      } else if (m[5]) {
+        const target = m[5].trim();
         parts.push(<button key={`${keyPrefix}-${i++}`} className="linklike" onClick={() => onLink(target)}>{`[[${target}]]`}</button>);
-      } else if (m[4]) parts.push(<strong key={`${keyPrefix}-${i++}`}>{m[4]}</strong>);
-      else if (m[6]) parts.push(<code key={`${keyPrefix}-${i++}`}>{m[6]}</code>);
+      } else if (m[7]) parts.push(<strong key={`${keyPrefix}-${i++}`}>{m[7]}</strong>);
+      else if (m[9]) parts.push(<code key={`${keyPrefix}-${i++}`}>{m[9]}</code>);
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push(text.slice(last));
@@ -75,34 +78,44 @@ export default function MemorySpace() {
   const [trash, setTrash] = useState<DocNode[]>([]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [vaults, setVaults] = useState<Vault[]>([]);
+  const [vault, setVault] = useState('memory');
+  const [mountPath, setMountPath] = useState('');
+  const [mountName, setMountName] = useState('');
+  const [mountRw, setMountRw] = useState(false);
+  const [showMount, setShowMount] = useState(false);
+  const [backlinks, setBacklinks] = useState<string[]>([]);
 
   const refreshRoot = useCallback(async () => {
     try {
-      const [tree, rec] = await Promise.all([
-        apiGet<{ entries: DocNode[] }>('/api/docs/tree?path='),
-        apiGet<{ recent: string[] }>('/api/docs/recent'),
+      const [tree, rec, v] = await Promise.all([
+        apiGet<{ entries: DocNode[] }>(`/api/docs/tree?vault=${vault}&path=`),
+        apiGet<{ recent: string[] }>(`/api/docs/recent?vault=${vault}`),
+        apiGet<{ vaults: Vault[] }>('/api/vaults'),
       ]);
       setRoot(tree.entries);
       setOpenDirs((d) => ({ ...d, '': tree.entries }));
       setRecent(rec.recent);
+      setVaults(v.vaults);
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-  }, []);
+  }, [vault]);
 
   useEffect(() => { void refreshRoot(); }, [refreshRoot]);
 
   const toggleDir = async (path: string) => {
     if (openDirs[path] !== undefined) { setOpenDirs((d) => ({ ...d, [path]: undefined })); return; }
     try {
-      const tree = await apiGet<{ entries: DocNode[] }>(`/api/docs/tree?path=${encodeURIComponent(path)}`);
+      const tree = await apiGet<{ entries: DocNode[] }>(`/api/docs/tree?vault=${vault}&path=${encodeURIComponent(path)}`);
       setOpenDirs((d) => ({ ...d, [path]: tree.entries }));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
   const openDoc = async (path: string) => {
     try {
-      const doc = await apiGet<DocContent>(`/api/docs/file?path=${encodeURIComponent(path)}`);
+      const doc = await apiGet<DocContent>(`/api/docs/file?vault=${vault}&path=${encodeURIComponent(path)}`);
       setCurrent(doc); setDraft(doc.content); setBaseSha(doc.sha256); setConflict(null); setMode('edit'); setResults(null);
+      apiGet<{ backlinks: string[] }>(`/api/docs/backlinks?vault=${vault}&path=${encodeURIComponent(path)}`).then((b) => setBacklinks(b.backlinks)).catch(() => setBacklinks([]));
       setError('');
       void refreshRoot();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
@@ -111,7 +124,7 @@ export default function MemorySpace() {
   const save = async () => {
     if (!current) return;
     try {
-      const res = await apiPut<SaveResult>('/api/docs/file', { path: current.path, content: draft, baseSha256: baseSha });
+      const res = await apiPut<SaveResult>('/api/docs/file', { vault, path: current.path, content: draft, baseSha256: baseSha });
       setBaseSha(res.sha256); setConflict(null); setStatus(`Enregistré · ${res.sha256.slice(0, 12)}`);
       void refreshRoot();
     } catch (e) {
@@ -126,7 +139,7 @@ export default function MemorySpace() {
     if (!name) return;
     const path = (current ? dirOf(current.path) : '') + (current && dirOf(current.path) ? '/' : '') + name;
     try {
-      await apiPost('/api/docs/file', { path, content: `# ${name.replace(/\.md$/i, '')}\n\n` });
+      await apiPost('/api/docs/file', { vault, path, content: `# ${name.replace(/\.md$/i, '')}\n\n` });
       setStatus(`Note créée : ${path}`);
       await openDoc(path);
     } catch (e) { setError((e as Error).message); }
@@ -135,7 +148,7 @@ export default function MemorySpace() {
   const newFolder = async () => {
     const name = prompt('Nom du dossier :');
     if (!name) return;
-    try { await apiPost('/api/docs/mkdir', { path: name }); setStatus(`Dossier créé : ${name}`); void refreshRoot(); }
+    try { await apiPost('/api/docs/mkdir', { vault, path: name }); setStatus(`Dossier créé : ${name}`); void refreshRoot(); }
     catch (e) { setError((e as Error).message); }
   };
 
@@ -143,33 +156,33 @@ export default function MemorySpace() {
     if (!current) return;
     const name = prompt('Nouveau nom :', current.path);
     if (!name || name === current.path) return;
-    try { await apiPost('/api/docs/rename', { from: current.path, to: name }); setStatus('Renommé.'); await openDoc(name); }
+    try { await apiPost('/api/docs/rename', { vault, from: current.path, to: name }); setStatus('Renommé.'); await openDoc(name); }
     catch (e) { setError((e as Error).message); }
   };
 
   const deleteDoc = async () => {
     if (!current || !confirm(`Envoyer « ${current.path} » à la corbeille ?`)) return;
-    try { await apiPost('/api/docs/delete', { path: current.path }); setCurrent(null); setDraft(''); setStatus('Note dans la corbeille (récupérable).'); void refreshRoot(); }
+    try { await apiPost('/api/docs/delete', { vault, path: current.path }); setCurrent(null); setDraft(''); setStatus('Note dans la corbeille (récupérable).'); void refreshRoot(); }
     catch (e) { setError((e as Error).message); }
   };
 
   const openTrash = async () => {
-    try { const t = await apiGet<{ entries: DocNode[] }>('/api/docs/trash'); setTrash(t.entries); setShowTrash(true); }
+    try { const t = await apiGet<{ entries: DocNode[] }>(`/api/docs/trash?vault=${vault}`); setTrash(t.entries); setShowTrash(true); }
     catch (e) { setError((e as Error).message); }
   };
 
   const restore = async (path: string) => {
-    try { const r = await apiPost<{ ok: boolean; path: string }>('/api/docs/restore', { path }); setStatus(`Restauré : ${r.path}`); setShowTrash(false); void refreshRoot(); }
+    try { const r = await apiPost<{ ok: boolean; path: string }>('/api/docs/restore', { vault, path }); setStatus(`Restauré : ${r.path}`); setShowTrash(false); void refreshRoot(); }
     catch (e) { setError((e as Error).message); }
   };
 
   const search = async () => {
     if (query.trim().length < 2) return;
-    try { const r = await apiPost<{ matches: { path: string; excerpt: string; score: number }[] }>('/api/docs/search', { query }); setResults(r.matches); }
+    try { const r = await apiPost<{ matches: { path: string; excerpt: string; score: number }[] }>('/api/docs/search', { vault, query }); setResults(r.matches); }
     catch (e) { setError((e as Error).message); }
   };
 
-  const openJournal = async () => { await openDoc((await apiGet<DocContent>('/api/docs/journal')).path); };
+  const openJournal = async () => { await openDoc((await apiGet<DocContent>(`/api/docs/journal?vault=${vault}`)).path); };
 
   const openLink = (target: string) => {
     const base = current ? dirOf(current.path) : '';
@@ -192,9 +205,40 @@ export default function MemorySpace() {
       </div>
     ));
 
+  const mountVault = async () => {
+    try {
+      await apiPost('/api/vaults/mount', { path: mountPath.trim(), name: mountName.trim() || undefined, mode: mountRw ? 'read-write' : 'read-only' });
+      setStatus(`Coffre monté (${mountRw ? 'lecture-écriture' : 'lecture seule'}) : ${mountPath.trim()}`);
+      setMountPath(''); setMountName(''); setShowMount(false);
+      void refreshRoot();
+    } catch (e) { setError((e as Error).message); }
+  };
+
+  const readonly = vaults.find((v) => v.id === vault)?.mode !== 'read-write';
+
   return (
     <div>
       <h1>Memory</h1>
+      <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <strong>Coffre :</strong>
+        <select value={vault} onChange={(e) => { setVault(e.target.value); setCurrent(null); setResults(null); }}>
+          {vaults.map((v) => <option key={v.id} value={v.id}>{v.name} {v.mode === 'read-only' ? '(lecture seule)' : ''}</option>)}
+        </select>
+        <button onClick={() => setShowMount(!showMount)}>+ Monter un coffre</button>
+        {vault !== 'memory' && <button onClick={async () => { await apiPost('/api/vaults/unmount', { id: vault }); setVault('memory'); }}>Démonter</button>}
+        {readonly && <span className="badge planned">lecture seule</span>}
+      </div>
+      {showMount && (
+        <div className="panel" style={{ marginBottom: 10 }}>
+          <strong>Monter un coffre existant (originaux jamais modifiés, lecture seule par défaut)</strong>
+          <div className="row" style={{ marginTop: 6 }}>
+            <input placeholder="Chemin absolu du coffre…" value={mountPath} onChange={(e) => setMountPath(e.target.value)} style={{ minWidth: 280 }} />
+            <input placeholder="Nom (optionnel)" value={mountName} onChange={(e) => setMountName(e.target.value)} />
+            <label className="muted"><input type="checkbox" checked={mountRw} onChange={(e) => setMountRw(e.target.checked)} /> lecture-écriture</label>
+            <button className="primary" onClick={() => void mountVault()}>Monter</button>
+          </div>
+        </div>
+      )}
       <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
         <button onClick={() => void newNote()}>+ Note</button>
         <button onClick={() => void newFolder()}>+ Dossier</button>
@@ -265,16 +309,19 @@ export default function MemorySpace() {
               {current.links.length > 0 && (
                 <p className="muted">Liens : {current.links.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</p>
               )}
+              {backlinks.length > 0 && (
+                <p className="muted">Backlinks : {backlinks.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</p>
+              )}
               {mode === 'edit' ? (
                 <textarea className="doc-editor" value={draft} onChange={(e) => setDraft(e.target.value)}
                   style={{ width: '100%', minHeight: '50vh', marginTop: 8 }} spellCheck={false} />
               ) : (
-                <div style={{ marginTop: 8 }}>{renderMarkdown(draft, openLink, dirOf(current.path))}</div>
+                <div style={{ marginTop: 8 }}>{renderMarkdown(draft, openLink, dirOf(current.path), vault)}</div>
               )}
               <div className="row" style={{ marginTop: 8 }}>
-                <button className="primary" onClick={() => void save()} disabled={draft === current.content}>Enregistrer</button>
-                <button onClick={() => void renameDoc()}>Renommer</button>
-                <button onClick={() => void deleteDoc()}>Corbeille</button>
+                <button className="primary" onClick={() => void save()} disabled={draft === current.content || readonly}>Enregistrer</button>
+                <button onClick={() => void renameDoc()} disabled={readonly}>Renommer</button>
+                <button onClick={() => void deleteDoc()} disabled={readonly}>Corbeille</button>
                 <span className="muted">SHA256 {current.sha256.slice(0, 12)}… · écriture atomique + versionnée</span>
               </div>
             </>

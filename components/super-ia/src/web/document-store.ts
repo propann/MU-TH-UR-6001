@@ -84,6 +84,14 @@ export class DocumentStore {
     return new DocumentStore(real);
   }
 
+  /** V08B : ouverture en lecture seule d'un coffre monté — AUCUN répertoire créé, originaux intacts. */
+  static async openReadOnly(root: string): Promise<DocumentStore> {
+    const real = await realpath(root);
+    const info = await lstat(real);
+    if (!info.isDirectory() || info.isSymbolicLink()) throw Object.assign(new Error("Coffre invalide."), { status: 400 });
+    return new DocumentStore(real);
+  }
+
   /** Résout un chemin relatif en restant strictement dans la racine ; refuse symlinks et traversées. */
   async safeResolve(rel: string): Promise<string> {
     const cleaned = normalize(String(rel || "")).replace(/^([/\\])+/, "");

@@ -27,6 +27,8 @@ import { handleDocsRoute } from "./routes/docs.js";
 import { WatchStore } from "./watch/store.js";
 import { WatchEngine } from "./watch/engine.js";
 import { handleWatchRoute } from "./routes/watch.js";
+import { VaultManager } from "./vault-manager.js";
+import { handleVaultsRoute } from "./routes/vaults.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
@@ -671,6 +673,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   let watchPromise: Promise<{ store: WatchStore; engine: WatchEngine }> | undefined;
   const watch = () => watchPromise ??= WatchStore.open(join(options.controlHome ?? resolveSuperIaHome(), "watch.sqlite"))
     .then((store) => ({ store, engine: new WatchEngine(store, (url, max) => webFetch(url, max, options.webTransport)) }));
+  // V08B : gestionnaire de coffres montables (memory read-write + coffres externes lecture seule par défaut).
+  let vaultsPromise: Promise<VaultManager> | undefined;
+  const vaults = () => vaultsPromise ??= VaultManager.open(options.controlHome ?? resolveSuperIaHome(), options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs"));
   let actualPort = requestedPort;
 
   const handler = (request: any, response: any) => {
@@ -709,10 +714,14 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
-      // V08 : Mother Memory — API documentaire (loopback uniquement, hors entrée LAN Obsidian).
+      // V08/V08B : Mother Memory + coffres montés — API documentaire (loopback uniquement).
       if (url.pathname.startsWith("/api/docs/")) {
-        await handleDocsRoute(await docsStore(), request, url, sendJson, response);
-        return;
+        if (await handleDocsRoute(await vaults(), request, url, sendJson, response)) return;
+      }
+
+      // V08B : gestion des coffres montables.
+      if (url.pathname.startsWith("/api/vaults")) {
+        if (await handleVaultsRoute(await vaults(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).
