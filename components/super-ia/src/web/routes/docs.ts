@@ -94,6 +94,18 @@ export async function handleDocsRoute(
       sendJson(response, 200, { recent: await store.recent() });
       return true;
     }
+    if (path === "/api/docs/versions" && method === "GET") {
+      const rel = url.searchParams.get("path") ?? "";
+      if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
+      sendJson(response, 200, { path: rel, versions: await store.listVersions(rel) });
+      return true;
+    }
+    if (path === "/api/docs/versions/restore" && method === "POST") {
+      const body = await json(request);
+      const result = await store.restoreVersion(String(body.path || ""), String(body.version || ""));
+      sendJson(response, result.ok ? 200 : 409, result);
+      return true;
+    }
     if (path === "/api/docs/journal" && method === "GET") {
       sendJson(response, 200, await store.journal(url.searchParams.get("date") ?? undefined));
       return true;

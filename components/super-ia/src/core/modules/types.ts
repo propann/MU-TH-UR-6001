@@ -22,6 +22,9 @@ export type Permission =
   | "modules-inventory"
   // V07 — Mother Desktop : interface web servie localement
   | "ui-read"
+  // V09 — Mother Watch : veille RSS/Atom locale
+  | "watch-read"
+  | "watch-write"
   // V05B — Creative Foundation : permissions distinctes lecture / import / transformation / export
   | "asset-read"
   | "asset-import"

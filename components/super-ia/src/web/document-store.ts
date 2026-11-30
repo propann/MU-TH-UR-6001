@@ -243,6 +243,35 @@ export class DocumentStore {
     return { ok: true, path: original.split(sep).join("/") };
   }
 
+  /** Liste les versions archivées d'une note (.versions/<path>/). */
+  async listVersions(rel: string): Promise<{ version: string; size: number; mtime: string }[]> {
+    await this.safeResolve(rel);
+    const dir = join(this.root, ".versions", rel);
+    let entries;
+    try { entries = await readdir(dir); } catch { return []; }
+    const out = [];
+    for (const name of entries.sort().reverse()) {
+      if (!name.endsWith(".md")) continue;
+      const info = await lstat(join(dir, name));
+      out.push({ version: name.replace(/\.md$/, ""), size: info.size, mtime: info.mtime.toISOString() });
+    }
+    return out;
+  }
+
+  /** Restaure une ancienne version comme nouvelle sauvegarde versionnée (jamais d'écrasement silencieux). */
+  async restoreVersion(rel: string, version: string): Promise<SaveResult> {
+    await this.safeResolve(rel);
+    if (!/^[0-9T-]+Z?$/.test(version) && !/^\d{4}-\d{2}-\d{2}T/.test(version)) throw Object.assign(new Error("Version invalide."), { status: 400 });
+    const versionPath = join(this.root, ".versions", rel, `${version}.md`);
+    const realVersion = await realpath(versionPath).catch(() => null);
+    const versionsRoot = await realpath(join(this.root, ".versions"));
+    if (!realVersion || !realVersion.startsWith(versionsRoot + sep)) throw Object.assign(new Error("Version introuvable."), { status: 404 });
+    const content = await readFile(realVersion, "utf8");
+    let baseSha256: string | undefined;
+    try { baseSha256 = sha256Of(await readFile(await this.safeResolve(rel), "utf8")); } catch { /* nouveau */ }
+    return this.save(rel, content, baseSha256);
+  }
+
   async touchRecent(rel: string): Promise<void> {
     const metaPath = join(this.root, ".meta", "recent.json");
     let list: string[] = [];

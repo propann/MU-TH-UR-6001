@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
+import WatchSpace from './Watch';
 
 type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
@@ -9,7 +10,7 @@ const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'chat', label: 'Chat Mother', module: 'chat' },
   { id: 'memory', label: 'Memory', module: 'mother-memory' },
   { id: 'projects', label: 'Projects' },
-  { id: 'watch', label: 'Watch', module: 'planned' },
+  { id: 'watch', label: 'Watch', module: 'mother-watch' },
   { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
   { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
   { id: 'engineering', label: 'Engineering' },
@@ -239,6 +240,8 @@ export default function App() {
         {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
         {space === 'memory' && currentState === 'active' && <MemorySpace />}
         {space === 'memory' && currentState !== 'active' && <Planned label="Memory" state={currentState} />}
+        {space === 'watch' && currentState === 'active' && <WatchSpace />}
+        {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'settings' && <SettingsSpace />}
         {!['home', 'chat', 'link', 'settings'].includes(space) && <Planned label={current.label} state={currentState} />}

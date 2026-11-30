@@ -24,6 +24,9 @@ import { createObsidianEntry } from "./obsidian-entry.js";
 import { loadOrCreateLanToken } from "./lan-auth.js";
 import { DocumentStore } from "./document-store.js";
 import { handleDocsRoute } from "./routes/docs.js";
+import { WatchStore } from "./watch/store.js";
+import { WatchEngine } from "./watch/engine.js";
+import { handleWatchRoute } from "./routes/watch.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
@@ -76,6 +79,7 @@ export interface WebServerOptions {
   docsRoot?: string;
   embedding?: Embedding | null;
   speech?: SpeechEngine;
+  webTransport?: WebFetchTransport;
 }
 
 export interface RunningWebServer {
@@ -663,6 +667,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // V08 : coffre documentaire Mother Memory — racine explicite, isolée du coffre Obsidian historique.
   let docsPromise: Promise<DocumentStore> | undefined;
   const docsStore = () => docsPromise ??= DocumentStore.open(options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs"));
+  // V09 : Mother Watch — base SQLite dans le home de contrôle, moteur avec transport sécurisé injecté.
+  let watchPromise: Promise<{ store: WatchStore; engine: WatchEngine }> | undefined;
+  const watch = () => watchPromise ??= WatchStore.open(join(options.controlHome ?? resolveSuperIaHome(), "watch.sqlite"))
+    .then((store) => ({ store, engine: new WatchEngine(store, (url, max) => webFetch(url, max, options.webTransport)) }));
   let actualPort = requestedPort;
 
   const handler = (request: any, response: any) => {
@@ -704,6 +712,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V08 : Mother Memory — API documentaire (loopback uniquement, hors entrée LAN Obsidian).
       if (url.pathname.startsWith("/api/docs/")) {
         await handleDocsRoute(await docsStore(), request, url, sendJson, response);
+        return;
+      }
+
+      // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).
+      if (url.pathname.startsWith("/api/watch/") && await handleWatchRoute((await watch()).engine, (await watch()).store, await docsStore(), request, url, sendJson, response)) {
         return;
       }
 
@@ -1519,15 +1532,34 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     }
   }
 
+  // V09 : actualisation planifiée de la veille (mesure toutes les 15 min, déclenchement selon refreshMinutes).
+  let lastWatchRefresh = 0;
+  const watchTimer = setInterval(() => {
+    void (async () => {
+      try {
+        const { store, engine } = await watch();
+        const minutes = Number(store.settings().refreshMinutes) || 120;
+        const now = Date.now();
+        if (now - lastWatchRefresh >= minutes * 60_000) {
+          lastWatchRefresh = now;
+          await engine.refreshAll();
+        }
+      } catch { /* la veille ne doit jamais empêcher le serveur de tourner */ }
+    })();
+  }, 15 * 60_000);
+  if (typeof watchTimer.unref === "function") watchTimer.unref();
+
   return {
     host,
     port: actualPort,
     obsidianPort: options.obsidianPort,
       close: async () => {
+      clearInterval(watchTimer);
       consoles.closeAll();
       if (obsidian) await new Promise<void>((resolve, reject) => obsidian.close((error: unknown) => error ? reject(error) : resolve()));
       await new Promise<void>((resolve, reject) => server.close((error: unknown) => error ? reject(error) : resolve()));
       if (knowledgePromise) (await knowledgePromise).close();
+      if (watchPromise) (await watchPromise).store.close();
     },
   };
 }
