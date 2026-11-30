@@ -1043,6 +1043,14 @@ class SuperIASettingTab extends PluginSettingTab {
           feedback.setText('Adresse enregistrée. Résultat de la vérification dans le panneau.');
         } catch (error) { feedback.setText(error.message); }
       }));
+    let token = this.plugin.settings.token || '';
+    new Setting(this.containerEl).setName('Token d’accès (port LAN 8765)').setDesc('Jeton Bearer exigé par le serveur sur l’entrée LAN. Sur le poste serveur : GET http://127.0.0.1:3210/api/obsidian/token ou « superia web token show ». Requis pour l’accès depuis un autre poste ; laisser vide en usage 100 % local.')
+      .addText(t => t.setValue(token).onChange(value => { token = value; }))
+      .addButton(b => b.setButtonText('Enregistrer le token').onClick(async () => {
+        this.plugin.settings.token = token.trim().slice(0, 80);
+        await this.plugin.savePreferences();
+        feedback.setText('Token enregistré.');
+      }));
   }
 }
 
@@ -1583,7 +1591,7 @@ class SuperIABridge extends Plugin {
     const data = await this.loadData();
     try { this.settings = { endpoint: normalizeEndpoint(data?.endpoint || DEFAULT_ENDPOINT) }; }
     catch { this.settings = { endpoint: DEFAULT_ENDPOINT }; }
-    Object.assign(this.settings, { voiceEnabled: data?.voiceEnabled!==false, autoVoice: data?.autoVoice===true, serverVoice: typeof data?.serverVoice==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(data.serverVoice)?data.serverVoice:'', voiceVolume: Number.isFinite(data?.voiceVolume)?Math.max(0,Math.min(100,data.voiceVolume)):80, voiceTone: data?.voiceTone==='natural'?'natural':'terminal', voiceEngine: data?.voiceEngine === 'device' ? 'device' : 'piper', voiceRate: [0.8,0.9,1,1.15].includes(data?.voiceRate) ? data.voiceRate : 0.9, thinking: data?.thinking===true, useNotes: data?.useNotes !== false, useMemory: data?.useMemory !== false, model: typeof data?.model === 'string' ? data.model.slice(0,180) : '', lastConversationId: typeof data?.lastConversationId==='string' && /^[a-f0-9-]{36}$/.test(data.lastConversationId) ? data.lastConversationId : '' });
+    Object.assign(this.settings, { voiceEnabled: data?.voiceEnabled!==false, autoVoice: data?.autoVoice===true, serverVoice: typeof data?.serverVoice==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(data.serverVoice)?data.serverVoice:'', voiceVolume: Number.isFinite(data?.voiceVolume)?Math.max(0,Math.min(100,data.voiceVolume)):80, voiceTone: data?.voiceTone==='natural'?'natural':'terminal', voiceEngine: data?.voiceEngine === 'device' ? 'device' : 'piper', voiceRate: [0.8,0.9,1,1.15].includes(data?.voiceRate) ? data.voiceRate : 0.9, thinking: data?.thinking===true, useNotes: data?.useNotes !== false, useMemory: data?.useMemory !== false, model: typeof data?.model === 'string' ? data.model.slice(0,180) : '', lastConversationId: typeof data?.lastConversationId==='string' && /^[a-f0-9-]{36}$/.test(data.lastConversationId) ? data.lastConversationId : '', token: typeof data?.token==='string' ? data.token.slice(0,80) : '' });
     this.connection=new BackendConnection(this);
     this.networkOnline=()=>{if(![...this.views].some(view=>view.busy))void this.connection.ensure(true);};
     if(typeof window!=='undefined')window.addEventListener?.('online',this.networkOnline);
@@ -1628,7 +1636,8 @@ class SuperIABridge extends Plugin {
       let request;
       try {
         const http=require(url.protocol==='https:'?'https':'http');
-        request=http.request(url.href,{method:body===undefined?'GET':'POST',headers:{Accept:callbacks.chunk?'text/event-stream':'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})}},response=>{
+        const lanToken=(this.settings.token||'').trim();
+        request=http.request(url.href,{method:body===undefined?'GET':'POST',headers:{Accept:callbacks.chunk?'text/event-stream':'application/json',...(lanToken?{Authorization:'Bearer '+lanToken}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})}},response=>{
           response.setEncoding('utf8');
           callbacks.headers?.(response);
           response.on('data',chunk=>{

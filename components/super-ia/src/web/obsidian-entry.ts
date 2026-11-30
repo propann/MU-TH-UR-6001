@@ -1,4 +1,8 @@
-/** Surface LAN limitée au panneau Obsidian, sans ancien cockpit ni collecteur RSS. */
+/** Surface LAN limitée au panneau Obsidian, sans ancien cockpit ni collecteur RSS.
+ *  FIX-03 : toute route /ia/* (hors racines publiques de santé) exige un Bearer valide
+ *  (module lan-auth). Liste blanche des routes conservée, refus par défaut. */
+import { isLanRequestAuthorized } from "./lan-auth.js";
+
 const routes = new Set([
   'GET /api/chat/models', 'POST /api/chat',
   'GET /api/ai/nodes', 'GET /api/ai/metrics',
@@ -11,8 +15,10 @@ const routes = new Set([
   'GET /api/trading/status', 'GET /api/trading/logs', 'GET /api/trading/view',
 ]);
 
-export function createObsidianEntry(handler: (request: any, response: any) => void) {
-  return (request: any, response: any): void => {
+const PUBLIC_ROOTS = new Set(['/healthz', '/', '/ia', '/ia/']);
+
+export function createObsidianEntry(handler: (request: any, response: any) => void, controlHome?: string) {
+  return async (request: any, response: any): Promise<void> => {
     let url: URL;
     try {
       if(typeof request.url !== 'string' || !request.url.startsWith('/') || request.url.startsWith('//'))throw new Error();
@@ -21,9 +27,18 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    if (request.method === 'GET' && ['/healthz', '/', '/ia', '/ia/'].includes(url.pathname)) {
+    if (request.method === 'GET' && PUBLIC_ROOTS.has(url.pathname)) {
       response.end(JSON.stringify({ok: true, mode: 'obsidian', interface: 'Obsidian', rss: 'obsidian-plugin'}));
       return;
+    }
+    // Refus par défaut : aucune route /ia/* n'est servie sans Bearer valide (même les SSE).
+    if (url.pathname === '/ia' || url.pathname.startsWith('/ia/')) {
+      if (!controlHome || !(await isLanRequestAuthorized(request, controlHome))) {
+        response.statusCode = 401;
+        response.setHeader('WWW-Authenticate', 'Bearer realm="superia-lan"');
+        response.end(JSON.stringify({error: 'Jeton Bearer requis sur l’entrée LAN (politique locale authentifiée).'}));
+        return;
+      }
     }
     const path = url.pathname.startsWith('/ia/') ? url.pathname.slice(3) : '';
     if (!routes.has(request.method + ' ' + path)) {

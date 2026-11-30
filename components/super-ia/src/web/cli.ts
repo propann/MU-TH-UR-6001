@@ -1,5 +1,7 @@
 import { startWebServer } from "./server.js";
 import { syncRepositoryToGlobalControl } from "../control/repository-sync.js";
+import { loadLanToken, loadOrCreateLanToken, revokeLanToken, rotateLanToken } from "./lan-auth.js";
+import { resolveSuperIaHome } from "../control/home.js";
 
 function flagValue(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
@@ -32,6 +34,25 @@ function portOption(args: string[]): number {
 export async function handleWebCommand(command: string, args: string[], asJson: boolean): Promise<boolean> {
   if (command !== "web") return false;
   const [action = "serve"] = positionals(args);
+
+  // Gestion du jeton Bearer de l'entrée LAN (hors serveur) : show | rotate | revoke.
+  if (action === "token") {
+    const sub = positionals(args)[1] ?? "show";
+    const home = resolveSuperIaHome();
+    if (sub === "show") {
+      const token = await loadOrCreateLanToken(home);
+      console.log(asJson ? JSON.stringify({ token }) : token);
+    } else if (sub === "rotate") {
+      const token = await rotateLanToken(home);
+      console.log(asJson ? JSON.stringify({ token, rotated: true }) : token);
+    } else if (sub === "revoke") {
+      await revokeLanToken(home);
+      console.log(asJson ? JSON.stringify({ revoked: true }) : "Jeton LAN révoqué : l’entrée 8765 refusera toute requête jusqu’à régénération.");
+    } else {
+      throw new Error("Usage : superia web token [show|rotate|revoke]");
+    }
+    return true;
+  }
 
   if (action !== "serve") {
     throw new Error("Usage : superia web [serve] [--port 3210] [--host 127.0.0.1] [--obsidian-port 8765]");

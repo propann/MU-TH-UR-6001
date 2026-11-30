@@ -20,6 +20,7 @@ import { KnowledgeStore, sourcePaths, type Embedding } from "./knowledge-store.j
 import { resolveSuperIaHome } from "../control/home.js";
 import { PiperSpeech, type SpeechEngine } from "./speech.js";
 import { createObsidianEntry } from "./obsidian-entry.js";
+import { loadOrCreateLanToken } from "./lan-auth.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
@@ -599,6 +600,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (request.method === "GET" && url.pathname === "/healthz") {
         sendJson(response, 200, { ok: true, localOnly: true });
+        return;
+      }
+
+      // Appairage du client Obsidian : jeton LAN distribué en boucle locale uniquement.
+      if (request.method === "GET" && url.pathname === "/api/obsidian/token" && isLoopbackHost(host)) {
+        const token = await loadOrCreateLanToken(options.controlHome ?? resolveSuperIaHome());
+        sendJson(response, 200, { token });
         return;
       }
 
@@ -1362,7 +1370,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
   if (options.obsidianPort !== undefined) {
     try {
-      obsidian = createServer(createObsidianEntry(handler));
+      // Jeton LAN créé au premier démarrage (0600, hors Git) ; relu à chaque requête.
+      await loadOrCreateLanToken(options.controlHome ?? resolveSuperIaHome());
+      obsidian = createServer(createObsidianEntry(handler, options.controlHome ?? resolveSuperIaHome()));
       await new Promise<void>((resolve, reject) => {
         const onError = (error: unknown) => reject(error);
         obsidian.once("error", onError);
