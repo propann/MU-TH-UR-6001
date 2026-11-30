@@ -1,13 +1,13 @@
 import {importScoreFragment} from '../src/compat.js';
 // Recette navigateur du bundle réel, dans une iframe opaque comme Obsidian.
 import {readFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {catalog,appendTrack} from '../src/library.js';
-const dir=await mkdtemp(join(tmpdir(),'sonic-browser-'));
+const dir=await mkdtemp(join(homedir(),'sonic-browser-test-'));
 const bundle=await readFile('dist/sonic-engine.html','utf8');
 const fixture=Buffer.alloc(44+24000*2);fixture.write('RIFF');fixture.writeUInt32LE(fixture.length-8,4);fixture.write('WAVEfmt ',8);fixture.writeUInt32LE(16,16);fixture.writeUInt16LE(1,20);fixture.writeUInt16LE(1,22);fixture.writeUInt32LE(24000,24);fixture.writeUInt32LE(48000,28);fixture.writeUInt16LE(2,32);fixture.writeUInt16LE(16,34);fixture.write('data',36);fixture.writeUInt32LE(fixture.length-44,40);for(let i=0;i<24000;i++)fixture.writeInt16LE(Math.round(10000*Math.sin(i*2*Math.PI*220/24000)*Math.exp(-i/12000)),44+i*2);
 const wav=process.env.AZOTH_TEST_WAV?await readFile(process.env.AZOTH_TEST_WAV):fixture;
