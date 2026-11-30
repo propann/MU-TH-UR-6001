@@ -1,0 +1,127 @@
+/**
+ * Knowledge Studio — parseur Markdown pur (sans dépendance, sans DOM).
+ * Produit une liste de blocs sûrs à rendre côté client (aucun HTML brut :
+ * tout le texte est rendu comme nœuds texte, jamais via innerHTML).
+ * Utilisé par Mother Reader (aperçu) et testé unitairement.
+ */
+
+export type MdBlock =
+  | { type: "heading"; level: number; text: string; anchor: string }
+  | { type: "paragraph"; text: string }
+  | { type: "list"; ordered: boolean; items: string[] }
+  | { type: "code"; lang: string; code: string }
+  | { type: "table"; head: string[]; rows: string[][] }
+  | { type: "quote"; text: string }
+  | { type: "hr" };
+
+export interface MdToken { kind: "text" | "bold" | "code" | "link" | "wikilink" | "image"; text: string; target?: string; alt?: string }
+
+/** Slug d'ancre pour les titres ( sommaire cliquable ). */
+export function anchorOf(text: string, used: Set<string>): string {
+  const base = text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "section";
+  let slug = base; let i = 2;
+  while (used.has(slug)) { slug = `${base}-${i++}`; }
+  used.add(slug);
+  return slug;
+}
+
+/** Découpe le inline Markdown en tokens sûrs (texte = nœud texte React). */
+export function inlineTokens(text: string): MdToken[] {
+  const out: MdToken[] = [];
+  const re = /(!\[([^\]]*)\]\(([^)]+)\))|(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\*([^*]+)\*)|(\[([^\]]+)\]\(([^)]+)\))/g;
+  let last = 0; let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push({ kind: "text", text: text.slice(last, m.index) });
+    if (m[2] !== undefined) out.push({ kind: "image", alt: m[2], target: m[3], text: m[1] });
+    else if (m[5] !== undefined) out.push({ kind: "wikilink", target: m[5].split("|")[0].trim(), text: m[5] });
+    else if (m[7] !== undefined) out.push({ kind: "bold", text: m[7] });
+    else if (m[9] !== undefined) out.push({ kind: "code", text: m[9] });
+    else if (m[11] !== undefined) out.push({ kind: "text", text: m[0], } as MdToken); // italique : rendu tel quel
+    else if (m[13] !== undefined) out.push({ kind: "link", text: m[13], target: m[14] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
+  return out;
+}
+
+/** Parse le document en blocs structurés. */
+export function parseMarkdown(src: string): MdBlock[] {
+  const lines = src.replace(/\r\n/g, "\n").split("\n");
+  const blocks: MdBlock[] = [];
+  const used = new Set<string>();
+  let i = 0;
+  let para: string[] = [];
+  const flushPara = () => { if (para.length) { blocks.push({ type: "paragraph", text: para.join("\n") }); para = []; } };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      flushPara();
+      const lang = line.slice(3).trim();
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++; }
+      i++; // fence fermant
+      blocks.push({ type: "code", lang, code: code.join("\n") });
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if (h) {
+      flushPara();
+      const text = h[2].trim();
+      blocks.push({ type: "heading", level: h[1].length, text, anchor: anchorOf(text, used) });
+      i++; continue;
+    }
+    if (/^\s*(\|.*\|)\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flushPara();
+      const splitRow = (r: string) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+      const head = splitRow(line);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { rows.push(splitRow(lines[i])); i++; }
+      blocks.push({ type: "table", head, rows });
+      continue;
+    }
+    const li = line.match(/^\s*([-*+]|\d+\.)\s+(.*)$/);
+    if (li) {
+      flushPara();
+      const ordered = /^\d+\./.test(li[1]);
+      const items: string[] = [li[2]];
+      i++;
+      while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) { items.push(lines[i].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/)![1]); i++; }
+      blocks.push({ type: "list", ordered, items });
+      continue;
+    }
+    if (/^\s*---+\s*$/.test(line)) { flushPara(); blocks.push({ type: "hr" }); i++; continue; }
+    if (/^\s*>\s?/.test(line)) {
+      flushPara();
+      const q: string[] = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
+      blocks.push({ type: "quote", text: q.join("\n") });
+      continue;
+    }
+    if (line.trim() === "") { flushPara(); i++; continue; }
+    para.push(line); i++;
+  }
+  flushPara();
+  return blocks;
+}
+
+/** Sommaire (titres avec ancres). */
+export function tableOfContents(src: string): { level: number; text: string; anchor: string }[] {
+  return parseMarkdown(src).filter((b) => b.type === "heading").map((b) => ({ level: (b as { level: number }).level, text: (b as { text: string }).text, anchor: (b as { anchor: string }).anchor }));
+}
+
+/** Coloration syntaxique légère : retourne des tokens texte/code (rendu en nœuds texte). */
+export function highlightCode(code: string, lang: string): { text: string; isKeyword: boolean }[] {
+  const kw = /\b(const|let|var|function|return|if|else|for|while|import|export|from|new|class|extends|async|await|try|catch|throw|switch|case|break|def|print|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|int|string|void|public|private|static|interface|type|struct|fn|func|package|use|mod|pub|match|loop|in|not|and|or)\b/i;
+  const out: { text: string; isKeyword: boolean }[] = [];
+  const re = new RegExp(`("[^"\\n]*"|'[^'\\n]*'|\`[^\`]*\`|//[^\\n]*|#(?!\\[)[^\\n]*|\\b\\d+\\b|${kw.source})`, "g");
+  let last = 0; let m: RegExpExecArray | null;
+  while ((m = re.exec(code))) {
+    if (m.index > last) out.push({ text: code.slice(last, m.index), isKeyword: false });
+    out.push({ text: m[0], isKeyword: kw.test(m[0]) && !/^[\d"'`#]/.test(m[0]) });
+    last = m.index + m[0].length;
+  }
+  if (last < code.length) out.push({ text: code.slice(last), isKeyword: false });
+  return out;
+}

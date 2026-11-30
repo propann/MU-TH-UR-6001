@@ -1,6 +1,7 @@
 // V08 — Mother Memory : espace documentaire du cockpit (coffre local, Markdown).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
+import Reader from './Reader';
 
 interface Vault { id: string; name: string; root: string; mode: string; available: boolean; files: number; scannedAt: string; isDefault: boolean }
 interface DocNode { name: string; path: string; type: 'file' | 'dir'; size: number; mtime: string }
@@ -9,54 +10,6 @@ interface DocContent {
   frontmatter: Record<string, string>; tags: string[]; links: string[];
 }
 interface SaveResult { ok: boolean; path: string; sha256: string; conflict: boolean; currentSha256?: string }
-
-// Rendu Markdown minimal, local, sans bibliothèque externe : titres, gras, code, listes, liens [[...]] cliquables.
-function renderMarkdown(src: string, onLink: (target: string) => void, currentDir: string, vault: string): React.ReactNode[] {
-  const lines = src.split('\n');
-  const out: React.ReactNode[] = [];
-  let list: string[] = [];
-  let inCode = false;
-  let code: string[] = [];
-  const inline = (text: string, keyPrefix: string): React.ReactNode[] => {
-    const parts: React.ReactNode[] = [];
-    const re = /(!\[([^\]]*)\]\(([^)]+)\))|(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)/g;
-    let last = 0; let m: RegExpExecArray | null; let i = 0;
-    while ((m = re.exec(text))) {
-      if (m.index > last) parts.push(text.slice(last, m.index));
-      if (m[2] !== undefined) {
-        parts.push(<img key={`${keyPrefix}-${i++}`} alt={m[2]} src={m[3].startsWith('http') ? '#' : `/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(m[3].startsWith('/') ? m[3].slice(1) : (currentDir ? currentDir + '/' : '') + m[3])}`} style={{ maxWidth: '100%' }} />);
-      } else if (m[5]) {
-        const target = m[5].trim();
-        parts.push(<button key={`${keyPrefix}-${i++}`} className="linklike" onClick={() => onLink(target)}>{`[[${target}]]`}</button>);
-      } else if (m[7]) parts.push(<strong key={`${keyPrefix}-${i++}`}>{m[7]}</strong>);
-      else if (m[9]) parts.push(<code key={`${keyPrefix}-${i++}`}>{m[9]}</code>);
-      last = m.index + m[0].length;
-    }
-    if (last < text.length) parts.push(text.slice(last));
-    return parts;
-  };
-  const flushList = (key: string) => {
-    if (list.length) { out.push(<ul key={key}>{list.map((l, i) => <li key={i}>{inline(l, `${key}-${i}`)}</li>)}</ul>); list = []; }
-  };
-  lines.forEach((line, i) => {
-    const key = `l${i}`;
-    if (line.startsWith('```')) {
-      if (inCode) { out.push(<pre key={key}><code>{code.join('\n')}</code></pre>); inCode = false; code = []; } else { inCode = true; code = []; }
-      return;
-    }
-    if (inCode) { code.push(line); return; }
-    const h = line.match(/^(#{1,4})\s+(.*)$/);
-    if (h) { flushList(key); const level = h[1].length; out.push(<>{level === 1 ? <h1 key={key}>{inline(h[2], key)}</h1> : level === 2 ? <h2 key={key}>{inline(h[2], key)}</h2> : <h3 key={key}>{inline(h[2], key)}</h3>}</>); return; }
-    if (/^---\s*$/.test(line)) { flushList(key); out.push(<hr key={key} />); return; }
-    const li = line.match(/^\s*[-*]\s+(.*)$/);
-    if (li) { list.push(li[1]); return; }
-    flushList(key);
-    if (line.trim()) out.push(<p key={key}>{inline(line, key)}</p>);
-  });
-  flushList('end');
-  if (inCode) out.push(<pre key="endcode"><code>{code.join('\n')}</code></pre>);
-  return out;
-}
 
 function dirOf(path: string): string {
   const i = path.lastIndexOf('/');
@@ -86,18 +39,24 @@ export default function MemorySpace() {
   const [mountRw, setMountRw] = useState(false);
   const [showMount, setShowMount] = useState(false);
   const [backlinks, setBacklinks] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
   const defaultApplied = useRef(false);
 
   const refreshRoot = useCallback(async () => {
     try {
-      const [tree, rec, v] = await Promise.all([
+      const [tree, rec, v, fav, hist] = await Promise.all([
         apiGet<{ entries: DocNode[] }>(`/api/docs/tree?vault=${vault}&path=`),
         apiGet<{ recent: string[] }>(`/api/docs/recent?vault=${vault}`),
         apiGet<{ vaults: Vault[]; defaultVault: string | null }>('/api/vaults'),
+        apiGet<{ favorites: string[] }>(`/api/reading/favorites?vault=${vault}`).catch(() => ({ favorites: [] as string[] })),
+        apiGet<{ history: string[] }>(`/api/reading/history?vault=${vault}`).catch(() => ({ history: [] as string[] })),
       ]);
       setRoot(tree.entries);
       setOpenDirs((d) => ({ ...d, '': tree.entries }));
       setRecent(rec.recent);
+      setFavorites(fav.favorites);
+      setHistory(hist.history);
       setVaults(v.vaults);
       setDefaultVault(v.defaultVault);
       // Le coffre par défaut (ex. SuperIA-Vault sur Google Drive) s'ouvre directement — une seule fois au chargement.
@@ -295,6 +254,24 @@ export default function MemorySpace() {
         <div className="panel" style={{ maxHeight: '70vh', overflow: 'auto' }}>
           <strong>Explorateur</strong>
           {renderTree(openDirs[''], 0)}
+          {favorites.length > 0 && (
+            <>
+              <hr />
+              <strong>Favoris</strong>
+              {favorites.slice(0, 10).map((r) => (
+                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>★ {r}</button></div>
+              ))}
+            </>
+          )}
+          {history.length > 0 && (
+            <>
+              <hr />
+              <strong>Historique</strong>
+              {history.slice(0, 10).map((r) => (
+                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>🕘 {r}</button></div>
+              ))}
+            </>
+          )}
           {recent.length > 0 && (
             <>
               <hr />
@@ -352,7 +329,7 @@ export default function MemorySpace() {
                 <textarea className="doc-editor" value={draft} onChange={(e) => setDraft(e.target.value)}
                   style={{ width: '100%', minHeight: '50vh', marginTop: 8 }} spellCheck={false} />
               ) : (
-                <div style={{ marginTop: 8 }}>{renderMarkdown(draft, openLink, dirOf(current.path), vault)}</div>
+                <Reader doc={{ path: current.path, content: draft }} vault={vault} onLink={openLink} />
               )}
               <div className="row" style={{ marginTop: 8 }}>
                 <button className="primary" onClick={() => void save()} disabled={draft === current.content || readonly}>Enregistrer</button>

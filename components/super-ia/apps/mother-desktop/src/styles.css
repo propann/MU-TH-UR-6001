@@ -119,3 +119,8 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* V07C : les panneaux longs (tableaux, JSON) défilent indépendamment. */
 .panel { overflow-x: auto; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Knowledge Studio — Mother Reader */
+.reader-fullscreen { position: fixed; inset: 0; z-index: 50; background: var(--bg, #0b0f0c); padding: 16px; overflow: auto; }
+blockquote { border-left: 3px solid var(--accent, #4caf7d); margin: 8px 0; padding: 4px 12px; opacity: 0.9; }
+pre { background: rgba(255,255,255,0.05); padding: 10px; overflow-x: auto; border-radius: 4px; }
+mark { background: rgba(255, 220, 80, 0.35); color: inherit; }

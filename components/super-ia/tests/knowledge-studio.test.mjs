@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startWebServer } from "../dist/web/server.js";
+import { parseMarkdown, inlineTokens, tableOfContents, highlightCode } from "../dist/web/markdown.js";
+import { ReadingState } from "../dist/web/reading-state.js";
+
+// Knowledge Studio — LOT 2 Reader : parseur Markdown sûr (aucun HTML brut),
+// état de lecture stocké hors coffre (favoris, historique, annotations).
+
+const MD = `---
+tags: [test]
+---
+# Titre principal
+
+## Sous-titre
+
+Paragraphe avec **gras**, \`code\`, [[Note cible]] et [lien](https://exemple.fr).
+
+- item un
+- item deux
+
+\`\`\`js
+const x = 1; // commentaire
+\`\`\`
+
+| Col A | Col B |
+|-------|-------|
+| 1     | 2     |
+
+> citation
+
+---
+`;
+
+test("parseur Markdown : titres/ancres, listes, code, tableau, citation, hr", () => {
+  const blocks = parseMarkdown(MD);
+  const headings = blocks.filter((b) => b.type === "heading");
+  assert.equal(headings.length, 2);
+  assert.equal(headings[0].anchor, "titre-principal");
+  assert.equal(headings[1].anchor, "sous-titre");
+  assert.ok(blocks.some((b) => b.type === "list" && b.items.length === 2 && !b.ordered));
+  const code = blocks.find((b) => b.type === "code");
+  assert.equal(code.lang, "js");
+  assert.match(code.code, /const x = 1/);
+  const table = blocks.find((b) => b.type === "table");
+  assert.deepEqual(table.head, ["Col A", "Col B"]);
+  assert.deepEqual(table.rows[0], ["1", "2"]);
+  assert.ok(blocks.some((b) => b.type === "quote" && /citation/.test(b.text)));
+  assert.ok(blocks.some((b) => b.type === "hr"));
+});
+
+test("inline : wikilinks, gras, code, liens — jamais de HTML brut", () => {
+  const toks = inlineTokens("voir [[A|B]] et **gras** et \`<b>\`");
+  assert.ok(toks.some((t) => t.kind === "wikilink" && t.target === "A" && t.text === "A|B"));
+  assert.ok(toks.some((t) => t.kind === "bold" && t.text === "gras"));
+  const code = toks.find((t) => t.kind === "code");
+  assert.equal(code.text, "<b>"); // rendu comme texte, jamais interprété
+  const toc = tableOfContents(MD);
+  assert.deepEqual(toc.map((t) => t.text), ["Titre principal", "Sous-titre"]);
+  const hl = highlightCode('const a = "x"; // c', "js");
+  assert.ok(hl.some((t) => t.isKeyword && t.text === "const"));
+  assert.ok(hl.some((t) => t.text === '"x"' && !t.isKeyword));
+});
+
+test("ReadingState : favoris, historique, annotations persistés hors coffre", async () => {
+  const home = await mkdtemp(join(tmpdir(), "reading-"));
+  try {
+    const s = await ReadingState.open(home);
+    assert.deepEqual(s.listFavorites("v1"), []);
+    assert.equal((await s.toggleFavorite("v1", "A.md")).favorite, true);
+    assert.equal((await s.toggleFavorite("v1", "A.md")).favorite, false);
+    await s.toggleFavorite("v1", "A.md");
+    await s.touchHistory("v1", "A.md");
+    await s.touchHistory("v1", "B.md");
+    await s.touchHistory("v1", "A.md"); // remonte en tête, sans doublon
+    assert.deepEqual(s.listHistory("v1"), ["A.md", "B.md"]);
+    const ann = await s.addAnnotation("v1", "A.md", "extrait", "ma note");
+    assert.equal(s.listAnnotations("v1", "A.md").length, 1);
+    assert.equal(s.listAnnotations("v1", "B.md").length, 0);
+    assert.equal(await s.deleteAnnotation(ann.id), true);
+    assert.equal(await s.deleteAnnotation("inconnu"), false);
+    // Persistance + rechargement
+    const s2 = await ReadingState.open(home);
+    assert.deepEqual(s2.listFavorites("v1"), ["A.md"]);
+    // Le fichier d'état vit dans le home de contrôle, jamais dans un coffre
+    const raw = await readFile(join(home, "reading", "state.json"), "utf8");
+    assert.match(raw, /favorites/);
+    await assert.rejects(() => s.addAnnotation("v1", "A.md", "", ""), /vide/);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("API reading : routes loopback, annotations jamais dans le coffre monté", async () => {
+  const home = await mkdtemp(join(tmpdir(), "ks-home-"));
+  const vault = await mkdtemp(join(tmpdir(), "ks-vault-"));
+  await mkdir(join(vault, "Docs"), { recursive: true });
+  await writeFile(join(vault, "Docs", "Note.md"), "# Note\n\nTexte avec [[Autre]].\n");
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b ?? {}) });
+    const vid = (await (await post("/api/vaults/mount", { path: vault, name: "KS" })).json()).vault.id;
+
+    // Favori + historique via API
+    assert.equal((await (await post("/api/reading/favorites", { vault: vid, path: "Docs/Note.md" })).json()).favorite, true);
+    const fav = await (await fetch(`${base}/api/reading/favorites?vault=${vid}`)).json();
+    assert.deepEqual(fav.favorites, ["Docs/Note.md"]);
+    await post("/api/reading/history", { vault: vid, path: "Docs/Note.md" });
+    const hist = await (await fetch(`${base}/api/reading/history?vault=${vid}`)).json();
+    assert.deepEqual(hist.history, ["Docs/Note.md"]);
+
+    // Annotation via API
+    const created = await (await post("/api/reading/annotations", { vault: vid, path: "Docs/Note.md", quote: "Texte avec", note: "à relire" })).json();
+    assert.ok(created.annotation.id);
+    const list = await (await fetch(`${base}/api/reading/annotations?vault=${vid}&path=${encodeURIComponent("Docs/Note.md")}`)).json();
+    assert.equal(list.annotations.length, 1);
+    // Le coffre monté n'a strictement rien reçu
+    const entries = await (await fetch(`${base}/api/docs/tree?vault=${vid}&path=`)).json();
+    assert.ok(!entries.entries.some((e) => e.name === "reading" || e.name.startsWith(".reading")));
+    assert.equal((await post("/api/reading/annotations/delete", { id: created.annotation.id })).status, 200);
+    // Écriture toujours refusée dans le coffre monté
+    assert.equal((await post("/api/docs/file", { vault: vid, path: "x.md", content: "x" })).status, 403);
+  } finally {
+    await server.close();
+    await rm(home, { recursive: true, force: true });
+    await rm(vault, { recursive: true, force: true });
+  }
+});

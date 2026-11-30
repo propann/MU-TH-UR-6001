@@ -1,0 +1,159 @@
+// Knowledge Studio — Mother Reader : rendu Markdown complet, sommaire, plein écran,
+// zoom, recherche dans le document, favoris, historique, annotations (stockées hors coffre).
+// Aucun HTML brut : tout passe par des nœuds texte React (pas de scripts issus des documents).
+import { useEffect, useMemo, useState } from 'react';
+import { parseMarkdown, inlineTokens, highlightCode, tableOfContents } from '../../../dist/web/markdown.js';
+import { apiGet, apiPost } from './api';
+
+interface Annotation { id: string; quote: string; note: string; createdAt: string }
+
+function Marked({ text, query }: { text: string; query: string }) {
+  if (!query.trim()) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+  return <>{parts.map((p, i) => (i % 2 === 1 ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>))}</>;
+}
+
+function Inline({ text, onLink, currentDir, vault, query }: { text: string; onLink: (t: string) => void; currentDir: string; vault: string; query: string }) {
+  return <>{inlineTokens(text).map((t, i) => {
+    if (t.kind === 'bold') return <strong key={i}><Marked text={t.text} query={query} /></strong>;
+    if (t.kind === 'code') return <code key={i}>{t.text}</code>;
+    if (t.kind === 'wikilink') return <button key={i} className="linklike" onClick={() => onLink(t.target!)}>{`[[${t.text}]]`}</button>;
+    if (t.kind === 'link' && t.target && !/^https?:/i.test(t.target)) return <button key={i} className="linklike" onClick={() => onLink(t.target!)}>{t.text}</button>;
+    if (t.kind === 'link' && t.target) return <a key={i} href={t.target} target="_blank" rel="noreferrer">{t.text}</a>;
+    if (t.kind === 'image' && t.target) {
+      const rel = t.target.startsWith('/') ? t.target.slice(1) : (currentDir ? currentDir + '/' : '') + t.target;
+      return <img key={i} alt={t.alt || ''} src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(rel)}`} style={{ maxWidth: '100%' }} />;
+    }
+    return <span key={i}><Marked text={t.text} query={query} /></span>;
+  })}</>;
+}
+
+function Block({ block, onLink, currentDir, vault, zoom, query }: { block: any; onLink: (t: string) => void; currentDir: string; vault: string; zoom: number; query: string }) {
+  const mark = (text: string) => {
+    if (!query.trim()) return text;
+    const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    return <>{parts.map((p, i) => i % 2 === 1 ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>)}</>;
+  };
+  switch (block.type) {
+    case 'heading': {
+      const Tag = (`h${Math.min(block.level, 6)}`) as any;
+      return <Tag id={block.anchor} style={{ fontSize: `${zoom}em` }}>{mark(block.text)}</Tag>;
+    }
+    case 'paragraph': return <p>{block.text.split('\n').map((l: string, i: number) => <span key={i}>{i > 0 && <br />}<Inline text={l} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></span>)}</p>;
+    case 'list': return block.ordered
+      ? <ol>{block.items.map((it: string, i: number) => <li key={i}><Inline text={it} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></li>)}</ol>
+      : <ul>{block.items.map((it: string, i: number) => <li key={i}><Inline text={it} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></li>)}</ul>;
+    case 'code': return (
+      <pre style={{ fontSize: `${zoom * 0.85}em` }}><div className="muted" style={{ fontSize: '0.75em' }}>{block.lang || 'code'}</div>
+        <code>{highlightCode(block.code, block.lang).map((t: any, i: number) => <span key={i} style={t.isKeyword ? { color: '#7ee787' } : undefined}>{t.text}</span>)}</code>
+      </pre>
+    );
+    case 'table': return (
+      <div style={{ overflowX: 'auto' }}>
+        <table><thead><tr>{block.head.map((c: string, i: number) => <th key={i}>{mark(c)}</th>)}</tr></thead>
+          <tbody>{block.rows.map((r: string[], ri: number) => <tr key={ri}>{r.map((c: string, ci: number) => <td key={ci}>{mark(c)}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    );
+    case 'quote': return <blockquote>{mark(block.text)}</blockquote>;
+    case 'hr': return <hr />;
+    default: return null;
+  }
+}
+
+export default function Reader({ doc, vault, onLink }: { doc: { path: string; content: string }; vault: string; onLink: (t: string) => void }) {
+  const [zoom, setZoom] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [tocOpen, setTocOpen] = useState(true);
+  const [favorite, setFavorite] = useState(false);
+  const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const [note, setNote] = useState('');
+  const [selQuote, setSelQuote] = useState('');
+  const currentDir = doc.path.includes('/') ? doc.path.slice(0, doc.path.lastIndexOf('/')) : '';
+
+  const blocks = useMemo(() => parseMarkdown(doc.content), [doc.content]);
+  const toc = useMemo(() => tableOfContents(doc.content), [doc.content]);
+  const isPdf = doc.path.toLowerCase().endsWith('.pdf');
+  const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(doc.path);
+
+  useEffect(() => {
+    setFavorite(false); setAnnotations([]); setNote(''); setSelQuote(''); setQuery('');
+    apiGet<{ favorites: string[] }>(`/api/reading/favorites?vault=${vault}`).then((r) => setFavorite(r.favorites.includes(doc.path))).catch(() => {});
+    apiGet<{ annotations: Annotation[] }>(`/api/reading/annotations?vault=${vault}&path=${encodeURIComponent(doc.path)}`).then((r) => setAnnotations(r.annotations)).catch(() => {});
+    apiPost('/api/reading/history', { vault, path: doc.path }).catch(() => {});
+  }, [doc.path, vault]);
+
+  const addAnnotation = async () => {
+    if (!selQuote && !note.trim()) return;
+    const r = await apiPost<{ annotation: Annotation }>('/api/reading/annotations', { vault, path: doc.path, quote: selQuote, note });
+    setAnnotations((a) => [r.annotation, ...a]); setNote(''); setSelQuote('');
+  };
+
+  const body = isPdf ? (
+    <embed src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} type="application/pdf" style={{ width: '100%', height: '75vh' }} />
+  ) : isImage ? (
+    <img alt={doc.path} src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} style={{ maxWidth: '100%', fontSize: `${zoom}em` }} />
+  ) : (
+    <div style={{ fontSize: `${zoom}em`, lineHeight: 1.6 }}>
+      {blocks.map((b, i) => <Block key={i} block={b} onLink={onLink} currentDir={currentDir} vault={vault} zoom={zoom} query={query} />)}
+    </div>
+  );
+
+  return (
+    <div className={fullscreen ? 'reader-fullscreen' : ''}>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+        <strong>Reader</strong>
+        <span className="muted">{doc.path}</span>
+        {!isPdf && !isImage && <button onClick={() => setTocOpen(!tocOpen)}>{tocOpen ? 'Masquer sommaire' : 'Sommaire'}</button>}
+        <button onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}>A−</button>
+        <button onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))}>A+</button>
+        <button onClick={() => setFullscreen(!fullscreen)}>{fullscreen ? 'Quitter plein écran' : 'Plein écran'}</button>
+        <button onClick={async () => setFavorite((await apiPost<{ favorite: boolean }>('/api/reading/favorites', { vault, path: doc.path })).favorite)}>
+          {favorite ? '★ Favori' : '☆ Favori'}
+        </button>
+        {!isPdf && !isImage && (
+          <>
+            <input placeholder="Rechercher dans le document…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
+          </>
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+        {tocOpen && !isPdf && !isImage && toc.length > 0 && (
+          <div className="panel" style={{ minWidth: 200, maxWidth: 260, maxHeight: '70vh', overflow: 'auto' }}>
+            <strong>Sommaire</strong>
+            {toc.map((t) => (
+              <div key={t.anchor} style={{ marginLeft: (t.level - 1) * 12 }}>
+                <a href={`#${t.anchor}`} className="linklike" style={{ fontSize: '0.9em' }}>{t.text}</a>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="panel" style={{ flex: 1, minWidth: 0, maxHeight: fullscreen ? '92vh' : '70vh', overflow: 'auto' }}>
+          {body}
+          {!isPdf && !isImage && (
+            <div className="panel" style={{ marginTop: 16 }}>
+              <strong>Annotations</strong> <span className="muted">(stockées dans Mother, jamais dans le document)</span>
+              <div className="row" style={{ margin: '6px 0', flexWrap: 'wrap' }}>
+                <button onClick={() => { const s = window.getSelection()?.toString().slice(0, 500) ?? ''; setSelQuote(s); }}>Utiliser la sélection</button>
+                <input placeholder="Citation sélectionnée…" value={selQuote} onChange={(e) => setSelQuote(e.target.value.slice(0, 500))} style={{ minWidth: 220 }} />
+                <input placeholder="Note…" value={note} onChange={(e) => setNote(e.target.value.slice(0, 4000))} style={{ minWidth: 220 }} />
+                <button className="primary" onClick={() => void addAnnotation()}>Annoter</button>
+              </div>
+              {annotations.map((a) => (
+                <div key={a.id} className="panel" style={{ marginBottom: 6 }}>
+                  {a.quote && <blockquote style={{ margin: '0 0 6px' }}>{a.quote}</blockquote>}
+                  {a.note && <p style={{ margin: 0 }}>{a.note}</p>}
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <span className="muted">{new Date(a.createdAt).toLocaleString('fr-FR')}</span>
+                    <button onClick={async () => { await apiPost('/api/reading/annotations/delete', { id: a.id }); setAnnotations((x) => x.filter((y) => y.id !== a.id)); }}>Supprimer</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

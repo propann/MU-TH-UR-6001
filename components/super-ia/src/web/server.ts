@@ -29,6 +29,8 @@ import { WatchEngine } from "./watch/engine.js";
 import { handleWatchRoute } from "./routes/watch.js";
 import { VaultManager } from "./vault-manager.js";
 import { handleVaultsRoute } from "./routes/vaults.js";
+import { handleReadingRoute } from "./routes/reading.js";
+import { ReadingState } from "./reading-state.js";
 import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
@@ -680,6 +682,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // V08B : gestionnaire de coffres montables (memory read-write + coffres externes lecture seule par défaut).
   let vaultsPromise: Promise<VaultManager> | undefined;
   const vaults = () => vaultsPromise ??= VaultManager.open(options.controlHome ?? resolveSuperIaHome(), options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs"));
+  // Knowledge Studio : favoris/historique/annotations par coffre, stockés hors coffre.
+  let readingPromise: Promise<ReadingState> | undefined;
+  const reading = () => readingPromise ??= ReadingState.open(options.controlHome ?? resolveSuperIaHome());
   // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
   let connectPromise: Promise<ConnectService> | undefined;
   const connect = () => connectPromise ??= (async () => {
@@ -734,6 +739,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V08B : gestion des coffres montables.
       if (url.pathname.startsWith("/api/vaults")) {
         if (await handleVaultsRoute(await vaults(), request, url, sendJson, response)) return;
+      }
+
+      // Knowledge Studio : état de lecture (favoris, historique, annotations) — home de contrôle, jamais le coffre.
+      if (url.pathname.startsWith("/api/reading/")) {
+        if (await handleReadingRoute(await reading(), request, url, sendJson, response)) return;
       }
 
       // V06B : Mother Connect — appairage et supervision des machines (loopback).
