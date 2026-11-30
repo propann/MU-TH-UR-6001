@@ -59,7 +59,6 @@ export function normalizeChatTemperature(value: unknown): number {
 export interface WebServerOptions {
   host?: string;
   port?: number;
-  allowRemote?: boolean;
   obsidianPort?: number;
   controlHome?: string;
   readiness?: (root: string) => Promise<ReadinessReport>;
@@ -562,8 +561,7 @@ function positiveInteger(value: string | null, fallback: number, maximum: number
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
   const host = options.host ?? DEFAULT_HOST;
   const requestedPort = options.port ?? DEFAULT_PORT;
-  const allowRemote = options.allowRemote || process.env.SUPERIA_ALLOW_REMOTE === "1" || process.env.ALLOW_REMOTE === "1";
-  if (!isLoopbackHost(host) && !(allowRemote && (host === "0.0.0.0" || host === "::" || host === "localhost"))) {
+  if (!isLoopbackHost(host)) {
     throw new Error("Le serveur web Super IA refuse toute écoute hors boucle locale.");
   }
   if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65_535) {

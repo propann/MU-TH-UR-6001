@@ -11,7 +11,7 @@ function positionals(args: string[]): string[] {
   for (let index = 0; index < args.length; index += 1) {
     const value = args[index];
     if (value.startsWith("--")) {
-      if (!["--json", "--allow-remote"].includes(value)) index += 1;
+      if (!["--json"].includes(value)) index += 1;
       continue;
     }
     result.push(value);
@@ -34,11 +34,11 @@ export async function handleWebCommand(command: string, args: string[], asJson: 
   const [action = "serve"] = positionals(args);
 
   if (action !== "serve") {
-    throw new Error("Usage : superia web [serve] [--port 3210] [--host 0.0.0.0] [--allow-remote] [--obsidian-port 8765]");
+    throw new Error("Usage : superia web [serve] [--port 3210] [--host 127.0.0.1] [--obsidian-port 8765]");
   }
 
-  const allowRemote = args.includes("--allow-remote") || process.env.SUPERIA_ALLOW_REMOTE === "1" || process.env.ALLOW_REMOTE === "1";
-  const host = flagValue(args, "--host") ?? (allowRemote ? "0.0.0.0" : (process.env.HOST ?? "127.0.0.1"));
+  // Écoute strictement locale : toute adresse hors boucle locale est refusée par startWebServer.
+  const host = flagValue(args, "--host") ?? process.env.HOST ?? "127.0.0.1";
 
   // Pre-sync current project into control plane if accessible
   await syncRepositoryToGlobalControl(process.cwd()).catch(() => {});
@@ -46,11 +46,10 @@ export async function handleWebCommand(command: string, args: string[], asJson: 
   const running = await startWebServer({
     port: portOption(args),
     host,
-    allowRemote,
     obsidianPort: flagValue(args, "--obsidian-port") === undefined ? undefined : Number(flagValue(args, "--obsidian-port")),
   });
   const url = `http://${running.host.includes(":") ? `[${running.host}]` : running.host}:${running.port}`;
-  if (asJson) console.log(JSON.stringify({ url, host: running.host, port: running.port, obsidianPort: running.obsidianPort, localOnly: !allowRemote }, null, 2));
+  if (asJson) console.log(JSON.stringify({ url, host: running.host, port: running.port, obsidianPort: running.obsidianPort, localOnly: true }, null, 2));
   else {
     console.log("SUPER IA — WEB LOCAL\n");
     console.log(`Adresse  ${url}`);
