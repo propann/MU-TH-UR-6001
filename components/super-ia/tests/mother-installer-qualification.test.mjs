@@ -99,8 +99,8 @@ test("V18B : contenu des distributions produites (composants annoncés présents
   const compute = join(dist, "mother-os_2.0.0-local_amd64_compute", "opt", "mother", "compute");
   for (const f of [
     join(ws, "bin", "mother-link"), join(ws, "bin", "mother-installer.mjs"), join(ws, "bin", "mother-first-run.mjs"),
-    join(ws, "lib", "core", "server.ts"), join(ws, "lib", "core", "web", "server.js"),
-    join(ws, "lib", "desktop", "index.html"), join(ws, "etc", "mother-core.service"),
+    join(ws, "lib", "server.ts"), join(ws, "lib", "dist", "web", "server.js"), join(ws, "lib", "dist", "index.js"),
+    join(ws, "lib", "apps", "mother-desktop", "dist", "index.html"), join(ws, "etc", "mother-core.service"),
     join(ws, "share", "applications", "mother-desktop.desktop"), join(ws, "etc", "mother-os.manifest.json"),
     join(compute, "bin", "mother-link"), join(compute, "etc", "mother-link.service"),
   ]) {

@@ -54,21 +54,21 @@ for (const { arch, goos, goarch, linkBin } of ARCHES) {
     // Mother Core (dist compilé) + CLI + manifeste + premier run — profils avec Core
     if (['workstation', 'compute', 'server', 'gateway'].includes(profile)) {
       // copie filtrée : jamais les artefacts de build eux-mêmes dans le paquet
-      await cp(join(superia, 'dist'), join(root, 'lib', 'core'), {
+      await cp(join(superia, 'dist'), join(root, 'lib', 'dist'), {
         recursive: true,
         filter: (src) => !src.includes(`${join('dist', 'artifacts')}`) && !src.includes(`${join('dist', 'distributions')}`),
       });
       await cp(join(superia, 'package.json'), join(root, 'lib', 'core-package.json'));
-      await cp(join(superia, 'server.ts'), join(root, 'lib', 'core', 'server.ts'));
+      await cp(join(superia, 'server.ts'), join(root, 'lib', 'server.ts'));
       await cp(join(superia, 'scripts', 'mother-installer.mjs'), join(root, 'bin', 'mother-installer.mjs'));
       await cp(join(superia, 'scripts', 'mother-first-run.mjs'), join(root, 'bin', 'mother-first-run.mjs')); run('chmod', ['0755', join(root, 'bin', 'mother-first-run.mjs'), join(root, 'bin', 'mother-installer.mjs')]);
       await cp(join(superia, 'install', 'mother-os.manifest.json'), join(root, 'etc', 'mother-os.manifest.json'));
       // service Core
-      await writeFile(join(root, 'etc', 'mother-core.service'), `[Unit]\nDescription=Mother Core (Super IA local)\nAfter=network-online.target\n[Service]\nType=simple\nExecStart=/usr/bin/node /opt/mother/${profile}/lib/core/server.ts\nRestart=on-failure\nNoNewPrivileges=true\nPrivateTmp=true\nUMask=0077\n[Install]\nWantedBy=multi-user.target\n`);
+      await writeFile(join(root, 'etc', 'mother-core.service'), `[Unit]\nDescription=Mother Core (Super IA local)\nAfter=network-online.target\n[Service]\nType=simple\nExecStart=/usr/bin/node /opt/mother/${profile}/lib/dist/index.js web serve --host 127.0.0.1\nRestart=on-failure\nNoNewPrivileges=true\nPrivateTmp=true\nUMask=0077\n[Install]\nWantedBy=multi-user.target\n`);
     }
     // Mother Desktop (workstation)
     if (profile === 'workstation') {
-      await cp(desktopDist, join(root, 'lib', 'desktop'), { recursive: true });
+      await cp(desktopDist, join(root, 'lib', 'apps', 'mother-desktop', 'dist'), { recursive: true });
       await writeFile(join(root, 'share', 'applications', 'mother-desktop.desktop'), `[Desktop Entry]\nName=Mother Desktop\nComment=Cockpit local Mother OS V2\nExec=/usr/bin/node /opt/mother/workstation/lib/core/server.js\nTerminal=true\nType=Application\nCategories=Utility;\n`);
     }
     // doc
