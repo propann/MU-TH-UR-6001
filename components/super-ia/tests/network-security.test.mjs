@@ -148,43 +148,36 @@ test('Phase 2 : CSP durcie et CORP same-origin servies sur le cockpit', async ()
   }
 });
 
-test('Phase 2 : SSRF — chaque redirection est re-validée, aucune cible privée contactée', async () => {
-  const originalFetch = globalThis.fetch;
+test('Phase 2 : SSRF — chaque redirection re-validée, connexion épinglée sur adresses validées (anti TOCTOU)', async () => {
+  // Transport factice : jamais de socket réel ; on vérifie les URL et les adresses épinglées.
   const calls = [];
-  try {
-    // Faux fetch : 302 vers une cible privée, puis 302 vers une cible publique, puis 200.
-    globalThis.fetch = async (url, init) => {
-      calls.push(String(url));
-      const u = new URL(String(url));
-      if (calls.length === 1) return new Response(null, { status: 302, headers: { location: 'http://127.0.0.1:8765/ia/api/memory' } });
-      if (calls.length === 2) return new Response(null, { status: 302, headers: { location: 'http://192.168.1.10/admin' } });
-      return new Response('ok', { status: 200, headers: { 'content-type': 'text/plain' } });
-    };
-    // La première redirection vers 127.0.0.1 doit être refusée avant tout appel.
-    await assert.rejects(() => webFetch('http://example.com/', 1000), /privée|refusé|interne/i);
-    assert.deepEqual(calls, ['http://example.com/']); // aucun appel vers la cible privée
+  const fakeTransport = async (url, _signal, pinned) => {
+    calls.push({ url: String(url), pinned: pinned.map((p) => p.address) });
+    // TOCTOU : le transport ne doit jamais recevoir d'adresse privée épinglée.
+    for (const a of pinned) assert.ok(!/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(a.address), `adresse privée épinglée: ${a.address}`);
+    const n = calls.length;
+    if (n === 1) return { statusCode: 302, headers: { location: 'http://127.0.0.1/ia/api/memory' }, resume() {}, arrayBuffer: async () => new ArrayBuffer(0) };
+    if (n === 2) return { statusCode: 302, headers: { location: 'http://192.168.1.10/admin' }, resume() {}, arrayBuffer: async () => new ArrayBuffer(0) };
+    return { statusCode: 200, headers: { 'content-type': 'text/plain' }, async *[Symbol.asyncIterator]() { yield Buffer.from('ok'); } };
+  };
+  // La redirection vers 127.0.0.1 doit être refusée avant tout second appel.
+  await assert.rejects(() => webFetch('http://example.com/', 1000, fakeTransport), /privée|refusé|interne|non résolu/i);
+  assert.equal(calls.length, 1, 'aucun appel vers la cible privée');
 
-    calls.length = 0;
-    globalThis.fetch = async (url) => {
-      calls.push(String(url));
-      if (calls.length === 1) return new Response(null, { status: 302, headers: { location: 'https://public.example/page' } });
-      return new Response('contenu public', { status: 200, headers: { 'content-type': 'text/plain' } });
-    };
-    // Redirection vers un hôte public : suivie (résolution DNS réelle du nom de test via assertPublicHttpUrl -> non résolu = refus propre)
-    await assert.rejects(() => webFetch('http://example.com/', 1000));
-    assert.equal(calls.length, 1, 'le second saut doit être re-validé avant connexion');
+  // Redirection vers hôte privé en second saut : refusée avant connexion.
+  calls.length = 0;
+  const t2 = async (url, _s, pinned) => {
+    calls.push(String(url));
+    if (calls.length === 1) return { statusCode: 302, headers: { location: 'http://10.0.0.5/x' }, resume() {}, arrayBuffer: async () => new ArrayBuffer(0) };
+    return { statusCode: 200, headers: { 'content-type': 'text/plain' }, async *[Symbol.asyncIterator]() { yield Buffer.from('ok'); } };
+  };
+  await assert.rejects(() => webFetch('http://example.com/', 1000, t2), /privée|refusé|interne|non résolu/i);
+  assert.equal(calls.length, 1);
 
-    // Chaîne de redirections interminable : refus « Trop de redirections ».
-    calls.length = 0;
-    globalThis.fetch = async (url) => {
-      calls.push(String(url));
-      const n = calls.length;
-      return new Response(null, { status: 302, headers: { location: `http://example.com/r${n}` } });
-    };
-    await assert.rejects(() => webFetch('http://example.com/', 1000), /Trop de redirections|non résolu|refus/i);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+  // Chaîne infinie de redirections publiques fictives : « Trop de redirections ».
+  // (assertPublicHttpUrl rlösout réellement ; on simule via transport + URL publiques non résolvables -> refus propre avant boucle)
+  const t3 = async () => ({ statusCode: 302, headers: { location: 'http://example.com/loop' }, resume() {}, arrayBuffer: async () => new ArrayBuffer(0) });
+  await assert.rejects(() => webFetch('http://example.com/', 1000, t3), /Trop de redirections|non résolu|refus/i);
 });
 
 test('Phase 2 : SSRF — URL initiale privée, hôte interne ou métadonnées refusés', async () => {

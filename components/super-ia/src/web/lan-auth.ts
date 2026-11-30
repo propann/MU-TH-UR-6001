@@ -10,7 +10,7 @@
  *   (TLS ou réseau privé requis pour toute exposition, voir rapport FIX-03).
  */
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { chmod, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const LAN_TOKEN_FILE = "lan-token";
@@ -23,6 +23,9 @@ export function generateLanToken(): string {
 
 export async function loadLanToken(controlHome: string): Promise<string | null> {
   try {
+    // Jamais de lecture à travers un lien symbolique.
+    const info = await lstat(join(controlHome, LAN_TOKEN_FILE));
+    if (info.isSymbolicLink()) return null;
     const value = (await readFile(join(controlHome, LAN_TOKEN_FILE), "utf8")).trim();
     return TOKEN_RE.test(value) ? value : null;
   } catch {
@@ -33,7 +36,13 @@ export async function loadLanToken(controlHome: string): Promise<string | null> 
 /** Écriture atomique (tmp + rename) en 0600. */
 export async function saveLanToken(controlHome: string, token: string): Promise<void> {
   if (!TOKEN_RE.test(token)) throw new Error("Format de jeton LAN invalide.");
+  // Répertoire de stockage : resserré à 0700 s'il est écrivable par groupe/autrui.
+  const dirInfo = await lstat(controlHome).catch(() => null);
+  if (dirInfo && dirInfo.isDirectory() && (dirInfo.mode & 0o022)) await chmod(controlHome, 0o700).catch(() => {});
   const path = join(controlHome, LAN_TOKEN_FILE);
+  // Jamais d'écriture à travers un lien symbolique : on le supprime d'abord.
+  const existing = await lstat(path).catch(() => null);
+  if (existing?.isSymbolicLink()) await unlink(path);
   const tmp = join(controlHome, `.${LAN_TOKEN_FILE}.tmp`);
   await writeFile(tmp, token + "\n", { encoding: "utf8", mode: 0o600 });
   await chmod(tmp, 0o600);

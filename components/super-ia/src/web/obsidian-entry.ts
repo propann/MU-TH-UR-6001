@@ -31,6 +31,14 @@ export function createObsidianEntry(handler: (request: any, response: any) => vo
       response.end(JSON.stringify({ok: true, mode: 'obsidian', interface: 'Obsidian', rss: 'obsidian-plugin'}));
       return;
     }
+    // Origine approuvée : si SUPERIA_LAN_ORIGIN est définie, toute requête avec un
+    // en-tête Origin différent est refusée (le Bearer n'est valable que pour cette origine).
+    const allowedOrigin = (process.env.SUPERIA_LAN_ORIGIN || '').trim();
+    if (allowedOrigin && request.headers.origin && String(request.headers.origin).trim() !== allowedOrigin) {
+      response.statusCode = 403;
+      response.end(JSON.stringify({error: 'Origine non approuvée pour l’entrée LAN.'}));
+      return;
+    }
     // Refus par défaut : aucune route /ia/* n'est servie sans Bearer valide (même les SSE).
     if (url.pathname === '/ia' || url.pathname.startsWith('/ia/')) {
       if (!controlHome || !(await isLanRequestAuthorized(request, controlHome))) {

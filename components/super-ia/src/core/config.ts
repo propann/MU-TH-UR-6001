@@ -29,9 +29,18 @@ export async function initializeProject(directory: string): Promise<{ path: stri
 
 export async function loadProjectConfig(directory: string): Promise<SuperIaConfig> {
   const path = join(directory, ".superia", "config.json");
+  let raw: string;
   try {
-    return JSON.parse(await readFile(path, "utf8")) as SuperIaConfig;
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    // Fichier absent : configuration par défaut, c'est normal.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return defaultConfig;
+    throw error;
+  }
+  try {
+    return JSON.parse(raw) as SuperIaConfig;
   } catch {
-    return defaultConfig;
+    // Fichier corrompu : on lève au lieu d'appliquer silencieusement des défauts.
+    throw new Error(`Configuration illisible (${path}) : JSON invalide.`);
   }
 }

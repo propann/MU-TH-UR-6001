@@ -1,4 +1,5 @@
-import { createServer } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { lstat, mkdir, readdir, readFile, realpath, statfs, writeFile } from "node:fs/promises";
 import { lookup } from "node:dns/promises";
 import os from "node:os";
@@ -219,57 +220,73 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-export async function webFetch(rawUrl: string, maxChars: number): Promise<string> {
-  const url = await assertPublicHttpUrl(rawUrl);
-  console.log(`[web_fetch] ${url.href}`);
+/** Transport web injectable (tests) : reçoit l'URL validée, le signal et les adresses DNS épinglées. */
+export type WebFetchTransport = (url: URL, signal: AbortSignal, pinned: { address: string; family: number }[]) => Promise<any>;
+
+/** Résout le DNS et refuse toute adresse privée/réservée (anti-SSRF). */
+async function resolvePublicAddresses(target: URL): Promise<{ address: string; family: number }[]> {
+  const host = target.hostname.replace(/^\[|\]$/g, "");
+  const resolved = await lookup(host, { all: true });
+  if (!resolved?.length) throw new Error("Nom d'hôte non résolu.");
+  if (resolved.some((r) => isPrivateIp(r.address))) throw new Error("Le nom résout vers une adresse privée : refusé (anti-SSRF).");
+  return resolved;
+}
+
+/**
+ * Requête HTTP(S) dont la connexion est épinglée sur les adresses préalablement
+ * résolues et validées (anti TOCTOU DNS). La validation TLS reste celle de Node :
+ * certificat vérifié pour l'hôte demandé (rejectUnauthorized par défaut).
+ */
+async function pinnedWebRequest(target: URL, signal: AbortSignal, pinned: { address: string; family: number }[]): Promise<IncomingMessage> {
+  const mod = target.protocol === "https:" ? httpsRequest : httpRequest;
+  return await new Promise((resolvePromise, rejectPromise) => {
+    const req = mod(target, {
+      method: "GET",
+      signal,
+      lookup: ((_hostname: string, _options: unknown, callback: (err: Error | null, addresses?: unknown) => void) => callback(null, pinned)) as never,
+      headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
+    }, resolvePromise);
+    req.once("error", rejectPromise);
+    req.end();
+  });
+}
+
+export async function webFetch(rawUrl: string, maxChars: number, transport: WebFetchTransport = pinnedWebRequest): Promise<string> {
+  console.log(`[web_fetch] ${rawUrl}`);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEB_TOOL_TIMEOUT_MS);
   const MAX_REDIRECTS = 5;
   try {
     let current = await assertPublicHttpUrl(rawUrl);
-    let res = await fetch(current, {
-      signal: controller.signal,
-      redirect: "manual",
-      headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
-    });
-    // Anti-SSRF : chaque saut de redirection est re-validé (hôte, IP, DNS, ports).
-    for (let hop = 0; hop < MAX_REDIRECTS && [301, 302, 303, 307, 308].includes(res.status); hop++) {
-      const location = res.headers.get("location");
-      await res.arrayBuffer().catch(() => {});
-      if (!location) throw new Error(`HTTP ${res.status} sans Location sur ${current.host}`);
-      current = await assertPublicHttpUrl(new URL(location, current).href);
-      res = await fetch(current, {
-        signal: controller.signal,
-        redirect: "manual",
-        headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
-      });
+    // Chaque saut : URL re-validée, DNS re-résolu + validé, connexion épinglée sur ces adresses.
+    let res = await transport(current, controller.signal, await resolvePublicAddresses(current));
+    for (let hop = 0; hop < MAX_REDIRECTS && [301, 302, 303, 307, 308].includes(res.statusCode ?? res.status ?? 0); hop++) {
+      const location = res.headers?.location ?? res.headers?.get?.("location");
+      res.resume?.();
+      await res.arrayBuffer?.().catch(() => {});
+      if (!location) throw new Error(`HTTP ${res.statusCode ?? res.status} sans Location sur ${current.host}`);
+      current = await assertPublicHttpUrl(new URL(String(location), current).href);
+      res = await transport(current, controller.signal, await resolvePublicAddresses(current));
     }
-    if ([301, 302, 303, 307, 308].includes(res.status)) throw new Error("Trop de redirections.");
-    const url = current;
-    if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url.host}`);
-    const type = String(res.headers.get("content-type") || "");
+    const status = res.statusCode ?? res.status ?? 0;
+    if ([301, 302, 303, 307, 308].includes(status)) throw new Error("Trop de redirections.");
+    if (status !== 200) throw new Error(`HTTP ${status} sur ${current.host}`);
+    const type = String(res.headers?.["content-type"] ?? (res.headers?.get?.("content-type") || ""));
     if (!/^(text\/|application\/(json|xml))/i.test(type)) throw new Error(`Contenu non lisible (${type || "type inconnu"}).`);
     // Lecture en flux plafonnée : une grosse page est tronquée, pas refusée.
-    const reader = res.body?.getReader();
     let raw = "";
     let truncated = false;
-    if (reader) {
-      const decoder = new TextDecoder();
-      let received = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        raw += decoder.decode(value, { stream: true });
-        received += value.length;
-        if (received >= WEB_FETCH_MAX_BYTES) {
-          truncated = true;
-          await reader.cancel().catch(() => {});
-          break;
-        }
+    const decoder = new TextDecoder();
+    let received = 0;
+    if (typeof res?.[Symbol.asyncIterator] === "function") {
+      for await (const chunk of res) {
+        raw += decoder.decode(chunk, { stream: true });
+        received += chunk.length;
+        if (received >= WEB_FETCH_MAX_BYTES) { truncated = true; res.destroy?.(); break; }
       }
       raw += decoder.decode();
     } else {
-      raw = new TextDecoder().decode(await res.arrayBuffer());
+      raw = decoder.decode(await res.arrayBuffer());
       truncated = raw.length >= WEB_FETCH_MAX_BYTES;
     }
     let text = /text\/html/i.test(type) ? stripHtml(raw) : raw;
