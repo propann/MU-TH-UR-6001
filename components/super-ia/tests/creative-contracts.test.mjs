@@ -43,13 +43,17 @@ test('modules planned déclarés dans /api/modules sans fonctionnalités annonc�
     server = await startWebServer({ port: 0, controlHome: home, embedding: null });
     const res = await transport.request(`http://127.0.0.1:${server.port}/api/modules`);
     const body = await res.json();
-    for (const id of ['asset-store', 'mother-memory', 'photo-lab', 'darkroom', 'creative-lab']) {
+    for (const id of ['asset-store', 'photo-lab', 'darkroom', 'creative-lab']) {
       const m = body.modules.find((x) => x.id === id);
       assert.ok(m, id);
       assert.equal(m.state, 'planned');
       assert.deepEqual(m.capabilities, []); // rien d'annoncé de fictif
       assert.match(m.health.detail, /planned/);
     }
+    // V08 : mother-memory est désormais actif (coffre documentaire local réel).
+    const memory = body.modules.find((x) => x.id === 'mother-memory');
+    assert.ok(memory);
+    assert.equal(memory.state, 'active');
     // Les modules actifs existants restent présents.
     assert.ok(body.modules.some((x) => x.id === 'chat' && x.state === 'active'));
   } finally {

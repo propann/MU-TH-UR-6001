@@ -1,0 +1,306 @@
+/**
+ * V08 — Mother Memory : coffre documentaire local de Mother OS V2.
+ *
+ * Principes (Phase D) :
+ * - racine documentaire explicitement configurée (jamais le système de fichiers global) ;
+ * - aucune traversée de chemin, aucun lien symbolique suivi ;
+ * - écritures atomiques (tmp + rename), aucune écrasement silencieux :
+ *   chaque sauvegarde conserve une version dans .versions/ et peut détecter
+ *   un conflit via le hash de base fourni par le client ;
+ * - corbeille récupérable (.trash/) ;
+ * - aucun contenu n'est envoyé vers un fournisseur IA distant (recherche locale).
+ */
+import { createHash } from "node:crypto";
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join, normalize, relative, resolve, sep } from "node:path";
+
+export interface DocNode {
+  name: string;
+  path: string; // relatif à la racine, séparateurs '/'
+  type: "file" | "dir";
+  size: number;
+  mtime: string;
+}
+
+export interface DocContent {
+  path: string;
+  content: string;
+  sha256: string;
+  mtime: string;
+  frontmatter: Record<string, string>;
+  tags: string[];
+  links: string[];
+}
+
+export interface SaveResult {
+  ok: boolean;
+  path: string;
+  sha256: string;
+  conflict: boolean;
+  currentSha256?: string;
+  version?: string;
+}
+
+const RESERVED = new Set([".versions", ".trash", ".meta"]);
+
+export function sha256Of(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+export function parseFrontmatter(content: string): { frontmatter: Record<string, string>; body: string } {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  const frontmatter: Record<string, string> = {};
+  if (!match) return { frontmatter, body: content };
+  for (const line of match[1].split(/\r?\n/)) {
+    const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (kv) frontmatter[kv[1].toLowerCase()] = kv[2].trim().replace(/^["']|["']$/g, "");
+  }
+  return { frontmatter, body: content.slice(match[0].length) };
+}
+
+export function extractLinks(content: string): string[] {
+  const links = new Set<string>();
+  for (const m of content.matchAll(/\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g)) links.add(m[1].trim());
+  return [...links].sort();
+}
+
+export function extractTags(content: string, frontmatter: Record<string, string>): string[] {
+  const tags = new Set<string>();
+  const fm = frontmatter["tags"];
+  if (fm) for (const t of fm.split(/[,\s]+/)) if (t) tags.add(t.replace(/^#/, ""));
+  for (const m of content.matchAll(/(?:^|\s)#([A-Za-z0-9_-À-ÿ]{2,30})/g)) tags.add(m[1]);
+  return [...tags].sort();
+}
+
+export class DocumentStore {
+  private constructor(readonly root: string) {}
+
+  static async open(root: string): Promise<DocumentStore> {
+    const real = await realpath(root).catch(async () => {
+      await mkdir(root, { recursive: true });
+      return realpath(root);
+    });
+    for (const sub of [".versions", ".trash", ".meta", "Inbox", "Journal"]) await mkdir(join(real, sub), { recursive: true });
+    return new DocumentStore(real);
+  }
+
+  /** Résout un chemin relatif en restant strictement dans la racine ; refuse symlinks et traversées. */
+  async safeResolve(rel: string): Promise<string> {
+    const cleaned = normalize(String(rel || "")).replace(/^([/\\])+/, "");
+    if (!cleaned || cleaned.includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
+    const parts = cleaned.split(/[/\\]/);
+    if (parts.some((p) => RESERVED.has(p) || p === "")) throw Object.assign(new Error("Chemin réservé refusé."), { status: 403 });
+    const target = resolve(this.root, cleaned);
+    if (target !== this.root && !target.startsWith(this.root + sep)) throw Object.assign(new Error("Chemin hors de la racine."), { status: 403 });
+    // Refuse tout composant étant un lien symbolique.
+    let current = this.root;
+    for (const part of parts) {
+      current = join(current, part);
+      try {
+        const info = await lstat(current);
+        if (info.isSymbolicLink()) throw Object.assign(new Error("Lien symbolique refusé."), { status: 403 });
+      } catch (e) {
+        if ((e as any)?.status === 403) throw e;
+        // n'existe pas encore : acceptable pour une création
+      }
+    }
+    return target;
+  }
+
+  /** Résolution interne : autorise les répertoires réservés (.trash/.versions), jamais les écritures utilisateur. */
+  private async safeResolveInternal(rel: string): Promise<string> {
+    const cleaned = normalize(String(rel || "")).replace(/^([/\\])+/, "");
+    if (!cleaned || cleaned.includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
+    const target = resolve(this.root, cleaned);
+    if (target !== this.root && !target.startsWith(this.root + sep)) throw Object.assign(new Error("Chemin hors de la racine."), { status: 403 });
+    let current = this.root;
+    for (const part of cleaned.split(/[/\\]/)) {
+      current = join(current, part);
+      try {
+        const info = await lstat(current);
+        if (info.isSymbolicLink()) throw Object.assign(new Error("Lien symbolique refusé."), { status: 403 });
+      } catch (e) {
+        if ((e as any)?.status === 403) throw e;
+      }
+    }
+    return target;
+  }
+
+  async list(rel = ""): Promise<DocNode[]> {
+    const dir = await this.safeResolve(rel);
+    const entries = await readdir(dir, { withFileTypes: true });
+    const nodes: DocNode[] = [];
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const full = join(dir, entry.name);
+      const info = await lstat(full);
+      if (info.isSymbolicLink()) continue;
+      nodes.push({
+        name: entry.name,
+        path: relative(this.root, full).split(sep).join("/"),
+        type: info.isDirectory() ? "dir" : "file",
+        size: info.size,
+        mtime: info.mtime.toISOString(),
+      });
+    }
+    return nodes.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "fr") : a.type === "dir" ? -1 : 1));
+  }
+
+  async read(rel: string): Promise<DocContent> {
+    const target = await this.safeResolve(rel);
+    const info = await lstat(target).catch(() => null);
+    if (!info) throw Object.assign(new Error("Document introuvable."), { status: 404 });
+    if (!info.isFile()) throw Object.assign(new Error("Pas un fichier."), { status: 400 });
+    if (info.size > 2_000_000) throw Object.assign(new Error("Fichier trop volumineux."), { status: 413 });
+    const content = await readFile(target, "utf8");
+    const { frontmatter } = parseFrontmatter(content);
+    return {
+      path: rel.split(/[/\\]/).join("/"),
+      content,
+      sha256: sha256Of(content),
+      mtime: info.mtime.toISOString(),
+      frontmatter,
+      tags: extractTags(content, frontmatter),
+      links: extractLinks(content),
+    };
+  }
+
+  /** Écriture atomique + versionnement ; signale un conflit si baseSha256 ne correspond plus. */
+  async save(rel: string, content: string, baseSha256?: string): Promise<SaveResult> {
+    if (content.length > 500_000) throw Object.assign(new Error("Contenu trop long."), { status: 413 });
+    const target = await this.safeResolve(rel);
+    if (!rel.toLowerCase().endsWith(".md")) throw Object.assign(new Error("Seules les notes Markdown (.md) sont acceptées."), { status: 400 });
+    await mkdir(dirname(target), { recursive: true });
+    let currentSha256: string | undefined;
+    try {
+      const existing = await readFile(target, "utf8");
+      currentSha256 = sha256Of(existing);
+    } catch { /* nouveau fichier */ }
+    if (baseSha256 && currentSha256 && baseSha256 !== currentSha256) {
+      return { ok: false, path: rel, sha256: currentSha256, conflict: true, currentSha256 };
+    }
+    // Version récupérable de l'ancien contenu.
+    if (currentSha256) {
+      const version = new Date().toISOString().replace(/[:.]/g, "-");
+      const versionPath = join(this.root, ".versions", rel, `${version}.md`);
+      await mkdir(dirname(versionPath), { recursive: true });
+      await writeFile(versionPath, await readFile(target, "utf8"), { encoding: "utf8", mode: 0o600 });
+    }
+    const tmp = join(this.root, ".meta", `tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    await writeFile(tmp, content, { encoding: "utf8", mode: 0o600 });
+    await rename(tmp, target);
+    await this.touchRecent(rel);
+    return { ok: true, path: rel, sha256: sha256Of(content), conflict: false };
+  }
+
+  async create(rel: string, content = ""): Promise<SaveResult> {
+    const target = await this.safeResolve(rel);
+    try { await lstat(target); throw Object.assign(new Error("Existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status !== 409) { /* ok */ } else throw e; }
+    return this.save(rel, content);
+  }
+
+  async mkdir(rel: string): Promise<{ ok: boolean; path: string }> {
+    const target = await this.safeResolve(rel);
+    await mkdir(target, { recursive: true });
+    return { ok: true, path: rel };
+  }
+
+  async rename(from: string, to: string): Promise<{ ok: boolean; from: string; to: string }> {
+    const src = await this.safeResolve(from);
+    const dst = await this.safeResolve(to);
+    try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status === 409) throw e; }
+    await mkdir(dirname(dst), { recursive: true });
+    await rename(src, dst);
+    return { ok: true, from, to };
+  }
+
+  async delete(rel: string): Promise<{ ok: boolean; trash: string }> {
+    const src = await this.safeResolve(rel);
+    const trashRel = join(".trash", `${Date.now()}-${basename(rel)}`);
+    const dst = await this.safeResolveInternal(trashRel);
+    await mkdir(dirname(dst), { recursive: true });
+    await rename(src, dst);
+    return { ok: true, trash: trashRel.split(sep).join("/") };
+  }
+
+  async listTrash(): Promise<DocNode[]> {
+    try {
+      const dir = await this.safeResolveInternal(".trash");
+      const entries = await readdir(dir, { withFileTypes: true });
+      return entries
+        .filter((e) => !e.name.startsWith("."))
+        .map((e) => ({ name: e.name, path: `.trash/${e.name}`, type: e.isDirectory() ? "dir" : "file", size: 0, mtime: "" }));
+    } catch { return []; }
+  }
+
+  async restore(trashRel: string): Promise<{ ok: boolean; path: string }> {
+    if (!trashRel.startsWith(".trash/")) throw Object.assign(new Error("Chemin de corbeille invalide."), { status: 403 });
+    const name = basename(trashRel);
+    const original = name.replace(/^\d+-/, "");
+    const src = await this.safeResolveInternal(trashRel);
+    const dst = await this.safeResolve(original);
+    await rename(src, dst);
+    return { ok: true, path: original.split(sep).join("/") };
+  }
+
+  async touchRecent(rel: string): Promise<void> {
+    const metaPath = join(this.root, ".meta", "recent.json");
+    let list: string[] = [];
+    try { list = JSON.parse(await readFile(metaPath, "utf8")); } catch { /* première fois */ }
+    list = [rel, ...list.filter((p) => p !== rel)].slice(0, 50);
+    await writeFile(metaPath, JSON.stringify(list), { encoding: "utf8" });
+  }
+
+  async recent(): Promise<string[]> {
+    try { return JSON.parse(await readFile(join(this.root, ".meta", "recent.json"), "utf8")); } catch { return []; }
+  }
+
+  async journal(date?: string): Promise<DocContent> {
+    const day = (date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Object.assign(new Error("Date invalide."), { status: 400 });
+    const rel = `Journal/${day}.md`;
+    try {
+      return await this.read(rel);
+    } catch {
+      const content = `---\ncreated: ${new Date().toISOString()}\ntype: journal\ntags: journal\n---\n\n# Journal — ${day}\n\n`;
+      await this.save(rel, content);
+      return this.read(rel);
+    }
+  }
+
+  /** Recherche textuelle locale déterministe (aucun index externe, aucune inférence distante). */
+  async search(query: string, limit = 12): Promise<Array<{ path: string; excerpt: string; score: number }>> {
+    const terms = [...new Set(String(query || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].filter((t) => t.length >= 2).slice(0, 20);
+    if (!terms.length) return [];
+    const hits: Array<{ path: string; excerpt: string; score: number }> = [];
+    const walk = async (dir: string, rel: string, depth: number): Promise<void> => {
+      if (depth > 20 || hits.length >= limit * 4) return;
+      let entries;
+      try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (entry.name.startsWith(".")) continue;
+        const full = join(dir, entry.name);
+        const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) { await walk(full, childRel, depth + 1); continue; }
+        if (!entry.name.toLowerCase().endsWith(".md")) continue;
+        const info = await lstat(full).catch(() => null);
+        if (!info || !info.isFile() || info.isSymbolicLink() || info.size > 2_000_000) continue;
+        const content = await readFile(full, "utf8");
+        const lower = content.toLowerCase();
+        let score = 0;
+        for (const term of terms) score += lower.split(term).length - 1;
+        if (score > 0) {
+          const at = lower.indexOf(terms[0]);
+          const start = Math.max(0, at - 80);
+          hits.push({ path: childRel, excerpt: content.slice(start, start + 240).replace(/\s+/g, " ").trim(), score });
+        }
+      }
+    };
+    await walk(this.root, "", 0);
+    return hits.sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  status(): { root: string; available: boolean } {
+    return { root: this.root, available: true };
+  }
+}

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
+import MemorySpace from './Memory';
 
 type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'chat', label: 'Chat Mother', module: 'chat' },
-  { id: 'memory', label: 'Memory', module: 'memory' },
+  { id: 'memory', label: 'Memory', module: 'mother-memory' },
   { id: 'projects', label: 'Projects' },
   { id: 'watch', label: 'Watch', module: 'planned' },
   { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
@@ -236,6 +237,8 @@ export default function App() {
           <div style={{ display: space === 'chat' ? 'block' : 'none' }}><ChatSpace /></div>
         )}
         {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
+        {space === 'memory' && currentState === 'active' && <MemorySpace />}
+        {space === 'memory' && currentState !== 'active' && <Planned label="Memory" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'settings' && <SettingsSpace />}
         {!['home', 'chat', 'link', 'settings'].includes(space) && <Planned label={current.label} state={currentState} />}

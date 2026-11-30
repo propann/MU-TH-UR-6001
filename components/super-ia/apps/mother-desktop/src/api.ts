@@ -16,6 +16,26 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: headers({ 'Content-Type': 'application/json' }),
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    const err = new Error(data?.error || `HTTP ${res.status} sur ${path}`) as Error & { status?: number; data?: unknown };
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export function apiPost<T>(path: string, body?: unknown): Promise<T> { return apiSend<T>('POST', path, body); }
+export function apiPut<T>(path: string, body?: unknown): Promise<T> { return apiSend<T>('PUT', path, body); }
+
 export interface ModuleInventory {
   schemaVersion: number;
   generatedAt: string;
