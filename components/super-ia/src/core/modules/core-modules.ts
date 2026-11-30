@@ -70,7 +70,10 @@ export function registerCoreModules(registry: ModuleRegistry): void {
       id: "mother-link",
       version: "0.20.0",
       state: "active",
-      capabilities: [{ id: "link-inspect", description: "Inventaire/inférence distante via mTLS (LAN)", permissions: ["link-inspect"] }],
+      capabilities: [
+        { id: "link-inspect", description: "Inventaire/inférence distante via mTLS (LAN)", permissions: ["link-inspect"] },
+        { id: "job-queue", description: "File de tâches locale persistante bornée + worker simulé (V06)", permissions: ["link-inspect"] },
+      ],
       dependencies: [],
       permissions: ["link-inspect"],
     },
