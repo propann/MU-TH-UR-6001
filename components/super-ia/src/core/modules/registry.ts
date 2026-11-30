@@ -11,7 +11,7 @@ const VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 function assertDescriptor(module: ModuleDescriptor): void {
   if (!ID_RE.test(module.id)) throw new Error(`Identifiant de module invalide : ${module.id}`);
   if (!VERSION_RE.test(module.version)) throw new Error(`Version de module invalide : ${module.version}`);
-  if (!["active", "degraded", "disabled"].includes(module.state)) throw new Error(`État de module invalide : ${module.state}`);
+  if (!["active", "degraded", "disabled", "planned"].includes(module.state)) throw new Error(`État de module invalide : ${module.state}`);
   if (!Array.isArray(module.capabilities) || !Array.isArray(module.dependencies) || !Array.isArray(module.permissions)) {
     throw new Error("Capacités, dépendances et permissions doivent être des tableaux.");
   }

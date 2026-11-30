@@ -1,0 +1,17 @@
+import type { ModuleDescriptor, ModuleRegistry } from "./types.js";
+
+/**
+ * Modules prévus (V08, V14–V17) déclarés avec l'état "planned" :
+ * visibles dans l'inventaire /api/modules, sans annoncer de fonctionnalités
+ * inexistantes (pas de capacités actives, santé = planned).
+ */
+export function registerPlannedModules(registry: ModuleRegistry): void {
+  const planned: ModuleDescriptor[] = [
+    { id: "asset-store", version: "0.0.0", state: "planned", capabilities: [], dependencies: [], permissions: ["asset-read", "asset-import", "asset-transform", "asset-export"], health: () => ({ ok: true, detail: "planned (V14)" }) },
+    { id: "mother-memory", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store"], permissions: ["vault-read", "vault-draft", "memory-write"], health: () => ({ ok: true, detail: "planned (V08)" }) },
+    { id: "photo-lab", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store"], permissions: ["photo-read", "photo-write", "asset-transform"], health: () => ({ ok: true, detail: "planned (V15)" }) },
+    { id: "darkroom", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["photo-lab"], permissions: ["darkroom-read", "darkroom-write"], health: () => ({ ok: true, detail: "planned (V16)" }) },
+    { id: "creative-lab", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store", "photo-lab"], permissions: ["creative-read", "creative-write"], health: () => ({ ok: true, detail: "planned (V17)" }) },
+  ];
+  for (const module of planned) registry.register(module);
+}

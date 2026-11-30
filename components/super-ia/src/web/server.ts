@@ -32,6 +32,7 @@ import { chatPolicy, selectToolNames, textualToolCall } from "./chat-policy.js";
 import { SONIC_WRITING_PROFILE } from "./sonic-writing-profile.js";
 import { createModuleRegistry } from "../core/modules/registry.js";
 import { registerCoreModules } from "../core/modules/core-modules.js";
+import { registerPlannedModules } from "../core/modules/planned-modules.js";
 import { handleModulesRoute } from "./routes/modules.js";
 import { MOTHER_IDENTITY, identityQuestion } from "./mother-identity.js";
 import { autoCandidates, BoundedSearch } from "./mother-router.js";
@@ -650,6 +651,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const consoles = new ConsoleManager();
   const moduleRegistry = createModuleRegistry();
   registerCoreModules(moduleRegistry);
+  registerPlannedModules(moduleRegistry); // V05B : modules prévus, état "planned"
   const speech = options.speech ?? new PiperSpeech(options.controlHome ?? resolveSuperIaHome());
   let knowledgePromise: Promise<KnowledgeStore> | undefined;
   const knowledge = () => knowledgePromise ??= KnowledgeStore.open(options.controlHome ?? resolveSuperIaHome(), options.embedding);

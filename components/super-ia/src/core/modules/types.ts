@@ -5,12 +5,13 @@
  * ne transite par ces contrats (utilisés par l'endpoint d'inventaire /api/modules).
  */
 
-export type ModuleState = "active" | "degraded" | "disabled";
+export type ModuleState = "active" | "degraded" | "disabled" | "planned";
 
 export type Permission =
   | "chat"
   | "memory-read"
   | "memory-propose"
+  | "memory-write"
   | "vault-read"
   | "vault-draft"
   | "speech"
@@ -18,7 +19,18 @@ export type Permission =
   | "quant-read"
   | "link-inspect"
   | "diagnostics"
-  | "modules-inventory";
+  | "modules-inventory"
+  // V05B — Creative Foundation : permissions distinctes lecture / import / transformation / export
+  | "asset-read"
+  | "asset-import"
+  | "asset-transform"
+  | "asset-export"
+  | "photo-read"
+  | "photo-write"
+  | "darkroom-read"
+  | "darkroom-write"
+  | "creative-read"
+  | "creative-write";
 
 export interface Capability {
   id: string;
