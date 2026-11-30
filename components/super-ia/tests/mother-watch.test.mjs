@@ -69,6 +69,32 @@ test("moteur : déduplication, plafond quotidien, budget par catégorie, filtres
   });
 });
 
+test("import RSS Dashboard (lecture seule) : abonnements + catégories, doublons ignorés, JSON invalide refusé", async () => {
+  await withStore(async (store) => {
+    const engine = new WatchEngine(store, async () => RSS([]));
+    const dataJson = JSON.stringify({
+      feeds: [
+        { title: "CERT-FR Alertes", url: "https://www.cert.ssi.gouv.fr/alerte/feed/", folder: "🛡️ SÉCURITÉ", keywordRules: { rules: [] } },
+        { title: "Next INpact", url: "https://www.nextinpact.com/rss/news.xml", folder: "🤖 IA" },
+        { title: "Flux invalide", url: "pas-une-url", folder: "divers" },
+      ],
+    });
+    const r1 = await engine.importRssDashboard(dataJson);
+    assert.equal(r1.added, 2);
+    assert.equal(r1.skipped, 1);
+    assert.ok(r1.categories.includes("🛡️ SÉCURITÉ"));
+    const feeds = store.listFeeds();
+    assert.equal(feeds.length, 2);
+    assert.equal(feeds.find((f) => f.url.includes("cert.ssi.gouv.fr")).category, "🛡️ SÉCURITÉ");
+    // Re-import : aucun doublon.
+    const r2 = await engine.importRssDashboard(dataJson);
+    assert.equal(r2.added, 0);
+    assert.equal(r2.skipped, 3); // 2 doublons + 1 URL invalide
+    assert.equal(store.listFeeds().length, 2);
+    await assert.rejects(() => engine.importRssDashboard("pas du json"), /data\.json illisible/);
+  });
+});
+
 test("moteur : erreur réseau enregistrée sans crash, OPML import/export", async () => {
   await withStore(async (store) => {
     const engine = new WatchEngine(store, async () => { throw new Error("connexion refusée"); });

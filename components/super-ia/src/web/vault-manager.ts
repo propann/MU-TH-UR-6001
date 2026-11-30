@@ -8,6 +8,7 @@
  * - Anti-traversée et anti-lien symbolique délégués à DocumentStore.
  */
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, readdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { DocumentStore, extractLinks, parseFrontmatter } from "./document-store.js";
@@ -20,6 +21,13 @@ export interface VaultMount {
   root: string;
   mode: VaultMode;
   addedAt: string;
+}
+
+export interface VaultStatus extends VaultMount {
+  available: boolean;      // montage réellement accessible (ex. rclone FUSE vivant)
+  files: number;           // nb de fichiers dans le cache d'index local (hors coffre)
+  scannedAt: string;       // date de dernière indexation réussie
+  isDefault: boolean;      // coffre documentaire affiché par défaut dans Mother Desktop
 }
 
 interface VaultIndex {
@@ -37,21 +45,26 @@ const MIME: Record<string, string> = {
 
 export class VaultManager {
   private mounts = new Map<string, VaultMount>();
+  private defaultVault: string | null = null;
   private constructor(private controlHome: string, private memoryRoot: string, private file: string) {}
 
   static async open(controlHome: string, memoryRoot: string): Promise<VaultManager> {
     const file = join(controlHome, "vaults.json");
+    await mkdir(controlHome, { recursive: true });
     await mkdir(memoryRoot, { recursive: true });
     const manager = new VaultManager(controlHome, await realpath(memoryRoot), file);
     // Le coffre Memory (V08) est toujours présent, read-write, id stable.
     manager.mounts.set("memory", { id: "memory", name: "Mother Memory", root: manager.memoryRoot, mode: "read-write", addedAt: new Date().toISOString() });
     try {
-      const saved = JSON.parse(await readFile(file, "utf8")) as VaultMount[];
-      for (const mount of saved) {
+      const saved = JSON.parse(await readFile(file, "utf8"));
+      // Format courant : { vaults: [...], defaultVault } — migration depuis l'ancien tableau.
+      const list: VaultMount[] = Array.isArray(saved) ? saved : (saved.vaults ?? []);
+      if (!Array.isArray(saved) && typeof saved.defaultVault === "string") manager.defaultVault = saved.defaultVault;
+      for (const mount of list) {
         if (mount.id === "memory" || !mount.root || !mount.id) continue;
         const real = await realpath(mount.root).catch(() => null);
-        if (!real) continue; // racine disparue : conservée mais indisponible
-        manager.mounts.set(mount.id, { ...mount, root: real, mode: mount.mode === "read-write" ? "read-write" : "read-only" });
+        // Racine disparue (ex. montage FUSE non monté) : conservée mais marquée indisponible au listing.
+        manager.mounts.set(mount.id, { ...mount, root: real ?? mount.root, mode: mount.mode === "read-write" ? "read-write" : "read-only" });
       }
     } catch { /* première fois */ }
     return manager;
@@ -59,11 +72,38 @@ export class VaultManager {
 
   private async persist(): Promise<void> {
     const list = [...this.mounts.values()].filter((m) => m.id !== "memory");
-    await writeFile(this.file, JSON.stringify(list, null, 2), { encoding: "utf8", mode: 0o600 });
+    await writeFile(this.file, JSON.stringify({ vaults: list, defaultVault: this.defaultVault }, null, 2), { encoding: "utf8", mode: 0o600 });
   }
 
-  list(): (VaultMount & { available: boolean; files: number })[] {
-    return [...this.mounts.values()].map((m) => ({ ...m, available: true, files: 0 }));
+  /** Disponibilité réelle d'une racine (vivante même si le montage FUSE est mort). */
+  private isAvailable(root: string): boolean {
+    try { return statSync(root).isDirectory(); } catch { return false; }
+  }
+
+  /** Lecture du cache d'index local (hors coffre) : jamais un parcours du coffre ici. */
+  private indexStats(id: string): { files: number; scannedAt: string } {
+    try {
+      const index = JSON.parse(readFileSync(this.indexFile(id), "utf8"));
+      return { files: Object.keys(index.files ?? {}).length, scannedAt: String(index.scannedAt ?? "") };
+    } catch { return { files: 0, scannedAt: "" }; }
+  }
+
+  async list(): Promise<{ vaults: VaultStatus[]; defaultVault: string | null }> {
+    const vaults = [...this.mounts.values()].map((m) => {
+      const stats = this.indexStats(m.id);
+      return { ...m, available: this.isAvailable(m.root), files: stats.files, scannedAt: stats.scannedAt, isDefault: this.defaultVault === m.id };
+    });
+    return { vaults, defaultVault: this.defaultVault };
+  }
+
+  /** Définit le coffre documentaire par défaut (affichage Mother Desktop). */
+  async setDefault(id: string): Promise<VaultStatus> {
+    const mount = this.get(id);
+    if (!mount) throw Object.assign(new Error("Coffre inconnu."), { status: 404 });
+    this.defaultVault = mount.id;
+    await this.persist();
+    const [status] = (await this.list()).vaults.filter((v) => v.id === mount.id);
+    return status;
   }
 
   get(id: string): VaultMount | undefined {
@@ -88,6 +128,7 @@ export class VaultManager {
   async unmount(id: string): Promise<void> {
     if (id === "memory") throw Object.assign(new Error("Le coffre Memory ne peut pas être démonté."), { status: 403 });
     if (!this.mounts.delete(id)) throw Object.assign(new Error("Coffre inconnu."), { status: 404 });
+    if (this.defaultVault === id) this.defaultVault = null; // pas de défaut fantôme
     await this.persist();
   }
 
@@ -117,13 +158,21 @@ export class VaultManager {
   async scan(id: string): Promise<{ added: string[]; modified: string[]; removed: string[]; files: number; scannedAt: string }> {
     const mount = this.get(id);
     if (!mount) throw Object.assign(new Error("Coffre inconnu."), { status: 404 });
+    // Panne réseau / montage FUSE indisponible : on refuse le balayage et on
+    // PRÉSERVE l'index local existant — jamais de vidage massif de l'index.
+    if (!this.isAvailable(mount.root)) {
+      throw Object.assign(new Error("Coffre indisponible (montage inaccessible) : index local conservé."), { status: 503 });
+    }
+    let rootEntries;
+    try { rootEntries = await readdir(mount.root, { withFileTypes: true }); }
+    catch { throw Object.assign(new Error("Coffre illisible (montage indisponible) : index local conservé."), { status: 503 }); }
     const previous = await this.readIndex(id);
     const files: VaultIndex["files"] = {};
     const links: VaultIndex["links"] = {};
     const walk = async (dir: string, rel: string, depth: number): Promise<void> => {
       if (depth > 30) return;
-      let entries;
-      try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+      let entries = rel === "" ? rootEntries : undefined;
+      if (!entries) { try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; } }
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
         if (entry.name.startsWith(".")) continue;
         const full = join(dir, entry.name);
@@ -158,6 +207,16 @@ export class VaultManager {
     await mkdir(join(this.controlHome, "vault-index"), { recursive: true });
     await writeFile(this.indexFile(id), JSON.stringify(index), { encoding: "utf8", mode: 0o600 });
     return { added, modified, removed, files: Object.keys(files).length, scannedAt: index.scannedAt };
+  }
+
+  /** Documents récents d'un coffre monté, calculés depuis l'index local (mtime), sans toucher au coffre. */
+  async recent(id: string, limit = 10): Promise<string[]> {
+    const index = await this.readIndex(id);
+    return Object.entries(index.files)
+      .filter(([p]) => p.toLowerCase().endsWith(".md"))
+      .sort((a, b) => (b[1].mtime ?? "").localeCompare(a[1].mtime ?? ""))
+      .slice(0, Math.min(limit, 50))
+      .map(([p]) => p);
   }
 
   async backlinks(id: string, path: string): Promise<{ links: string[]; backlinks: string[] }> {

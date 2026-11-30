@@ -135,6 +135,11 @@ export async function handleDocsRoute(
       return true;
     }
     if (path === "/api/docs/recent" && method === "GET") {
+      // Coffre monté : récents calculés depuis l'index local (le coffre read-only n'a pas de .meta).
+      if (vaultQuery !== "memory") {
+        sendJson(response, 200, { recent: await vaults.recent(vaultQuery, 10), vault: vaultQuery });
+        return true;
+      }
       const { store } = await resolveStore();
       sendJson(response, 200, { recent: await store.recent() });
       return true;

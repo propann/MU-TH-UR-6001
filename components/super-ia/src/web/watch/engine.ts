@@ -177,6 +177,33 @@ export class WatchEngine {
     return { added, skipped };
   }
 
+  /**
+   * Import lecture seule d'un export RSS Dashboard (plugin Obsidian) :
+   * data.json → abonnements (url, titre, dossier → catégorie).
+   * Les états d'articles (lus/favoris) suivent à la prochaine actualisation des flux.
+   * Aucun champ n'est écrit dans le coffre d'origine.
+   */
+  async importRssDashboard(dataJson: string): Promise<{ added: number; skipped: number; categories: string[] }> {
+    let parsed: any;
+    try { parsed = JSON.parse(dataJson); } catch { throw Object.assign(new Error("data.json illisible."), { status: 400 }); }
+    const feeds = Array.isArray(parsed?.feeds) ? parsed.feeds : [];
+    let added = 0, skipped = 0;
+    const categories = new Set<string>();
+    for (const f of feeds) {
+      const url = String(f?.url || "").trim();
+      if (!/^https?:\/\/.+/.test(url)) { skipped++; continue; }
+      const title = String(f?.title || url).slice(0, 200);
+      const category = String(f?.folder || "divers").slice(0, 60);
+      categories.add(category);
+      try {
+        if (this.store.listFeeds().some((x) => x.url === url)) { skipped++; continue; }
+        this.store.addFeed(url.slice(0, 500), title, category, 0);
+        added++;
+      } catch { skipped++; }
+    }
+    return { added, skipped, categories: [...categories] };
+  }
+
   exportOpml(): string {
     return exportOpml(this.store.listFeeds().map((f) => ({ url: f.url, title: f.title || f.url, category: f.category })));
   }

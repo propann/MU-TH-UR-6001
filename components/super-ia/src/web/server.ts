@@ -742,7 +742,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).
-      if (url.pathname.startsWith("/api/watch/") && await handleWatchRoute((await watch()).engine, (await watch()).store, await docsStore(), request, url, sendJson, response)) {
+      if (url.pathname.startsWith("/api/watch/") && await handleWatchRoute((await watch()).engine, (await watch()).store, await docsStore(), await vaults(), request, url, sendJson, response)) {
         return;
       }
 

@@ -1,8 +1,8 @@
 // V08 — Mother Memory : espace documentaire du cockpit (coffre local, Markdown).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
 
-interface Vault { id: string; name: string; root: string; mode: string; available: boolean }
+interface Vault { id: string; name: string; root: string; mode: string; available: boolean; files: number; scannedAt: string; isDefault: boolean }
 interface DocNode { name: string; path: string; type: 'file' | 'dir'; size: number; mtime: string }
 interface DocContent {
   path: string; content: string; sha256: string; mtime: string;
@@ -79,24 +79,32 @@ export default function MemorySpace() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [vaults, setVaults] = useState<Vault[]>([]);
+  const [defaultVault, setDefaultVault] = useState<string | null>(null);
   const [vault, setVault] = useState('memory');
   const [mountPath, setMountPath] = useState('');
   const [mountName, setMountName] = useState('');
   const [mountRw, setMountRw] = useState(false);
   const [showMount, setShowMount] = useState(false);
   const [backlinks, setBacklinks] = useState<string[]>([]);
+  const defaultApplied = useRef(false);
 
   const refreshRoot = useCallback(async () => {
     try {
       const [tree, rec, v] = await Promise.all([
         apiGet<{ entries: DocNode[] }>(`/api/docs/tree?vault=${vault}&path=`),
         apiGet<{ recent: string[] }>(`/api/docs/recent?vault=${vault}`),
-        apiGet<{ vaults: Vault[] }>('/api/vaults'),
+        apiGet<{ vaults: Vault[]; defaultVault: string | null }>('/api/vaults'),
       ]);
       setRoot(tree.entries);
       setOpenDirs((d) => ({ ...d, '': tree.entries }));
       setRecent(rec.recent);
       setVaults(v.vaults);
+      setDefaultVault(v.defaultVault);
+      // Le coffre par défaut (ex. SuperIA-Vault sur Google Drive) s'ouvre directement — une seule fois au chargement.
+      if (!defaultApplied.current && v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) {
+        defaultApplied.current = true;
+        setVault(v.defaultVault);
+      }
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [vault]);
@@ -215,6 +223,24 @@ export default function MemorySpace() {
   };
 
   const readonly = vaults.find((v) => v.id === vault)?.mode !== 'read-write';
+  const activeVault = vaults.find((v) => v.id === vault);
+
+  const rescan = async () => {
+    if (!vault) return;
+    try {
+      const r = await apiPost<{ added: string[]; modified: string[]; removed: string[]; files: number; scannedAt: string }>(`/api/vaults/${vault}/scan`, {});
+      setStatus(`Index mis à jour : ${r.files} fichiers (+${r.added.length} / ~${r.modified.length} / -${r.removed.length}) · ${new Date(r.scannedAt).toLocaleString('fr-FR')}`);
+      void refreshRoot();
+    } catch (e) { setError((e as Error).message); }
+  };
+
+  const setAsDefault = async (id: string) => {
+    try {
+      await apiPost('/api/vaults/default', { id });
+      setVault(id);
+      void refreshRoot();
+    } catch (e) { setError((e as Error).message); }
+  };
 
   return (
     <div>
@@ -226,7 +252,17 @@ export default function MemorySpace() {
         </select>
         <button onClick={() => setShowMount(!showMount)}>+ Monter un coffre</button>
         {vault !== 'memory' && <button onClick={async () => { await apiPost('/api/vaults/unmount', { id: vault }); setVault('memory'); }}>Démonter</button>}
+        {vault !== 'memory' && <button onClick={() => void setAsDefault(vault)}>{defaultVault === vault ? 'Coffre par défaut ✓' : 'Définir par défaut'}</button>}
         {readonly && <span className="badge planned">lecture seule</span>}
+        {activeVault && (
+          <span className={`badge ${activeVault.available ? 'active' : 'planned'}`}>
+            {activeVault.available ? 'montage disponible' : 'montage indisponible — index local conservé'}
+          </span>
+        )}
+        {activeVault && activeVault.files > 0 && (
+          <span className="muted">index : {activeVault.files} fichiers{activeVault.scannedAt ? ` · dernière indexation ${new Date(activeVault.scannedAt).toLocaleString('fr-FR')}` : ''}</span>
+        )}
+        <button onClick={() => void rescan()}>Réindexer</button>
       </div>
       {showMount && (
         <div className="panel" style={{ marginBottom: 10 }}>

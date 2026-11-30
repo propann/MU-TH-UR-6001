@@ -27,7 +27,13 @@ export async function handleVaultsRoute(
   const method = request.method;
   try {
     if (path === "/api/vaults" && method === "GET") {
-      sendJson(response, 200, { vaults: vaults.list() });
+      // Disponibilité réelle (montage FUSE), taille du cache d'index local et date de dernière indexation.
+      sendJson(response, 200, await vaults.list());
+      return true;
+    }
+    if (path === "/api/vaults/default" && method === "POST") {
+      const body = JSON.parse(await readBody(request) || "{}");
+      sendJson(response, 200, { vault: await vaults.setDefault(String(body.id || "")) });
       return true;
     }
     if (path === "/api/vaults/mount" && method === "POST") {

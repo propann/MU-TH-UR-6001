@@ -1,6 +1,9 @@
 import type { WatchEngine } from "../watch/engine.js";
 import type { WatchStore, ItemState } from "../watch/store.js";
 import type { DocumentStore } from "../document-store.js";
+import type { VaultManager } from "../vault-manager.js";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 /**
  * V09 — Mother Watch : API de veille (serveur privé loopback uniquement).
@@ -26,6 +29,7 @@ export async function handleWatchRoute(
   engine: WatchEngine,
   store: WatchStore,
   docs: DocumentStore,
+  vaults: VaultManager,
   request: any,
   url: URL,
   sendJson: (response: any, status: number, payload: unknown) => void,
@@ -80,6 +84,23 @@ export async function handleWatchRoute(
     if (path === "/api/watch/opml/import" && method === "POST") {
       const xml = await readBody(request, 2_000_000);
       sendJson(response, 200, await engine.importOpml(xml));
+      return true;
+    }
+    if (path === "/api/watch/import/vault-rss" && method === "POST") {
+      // Import LECTURE SEULE de la veille RSS Dashboard d'un coffre monté
+      // (.rss-dashboard-data/data.json, ou OPML racine en repli). Le coffre n'est jamais modifié.
+      const body = await json(request);
+      const mount = vaults.get(String(body.vault || ""));
+      if (!mount) { sendJson(response, 404, { error: "Coffre inconnu." }); return true; }
+      const dataPath = join(mount.root, ".rss-dashboard-data", "data.json");
+      const dataRaw = await readFile(dataPath, "utf8").catch(() => null);
+      if (dataRaw) {
+        sendJson(response, 200, { source: ".rss-dashboard-data/data.json", ...(await engine.importRssDashboard(dataRaw)) });
+        return true;
+      }
+      const opmlRaw = await readFile(join(mount.root, "📥 Veille RSS — import.opml"), "utf8").catch(() => null);
+      if (!opmlRaw) { sendJson(response, 404, { error: "Aucune donnée RSS Dashboard trouvée dans ce coffre." }); return true; }
+      sendJson(response, 200, { source: "📥 Veille RSS — import.opml", ...(await engine.importOpml(opmlRaw)) });
       return true;
     }
     if (path === "/api/watch/opml/export" && method === "GET") {
