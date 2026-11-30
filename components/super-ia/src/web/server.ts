@@ -1348,6 +1348,24 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      // V07 : Mother Desktop (app Vite/React buildée, servie localement, sans CDN).
+      if (request.method === "GET" && (url.pathname === "/desktop" || url.pathname.startsWith("/desktop/"))) {
+        const desktopRoot = resolve(import.meta.dirname, "../../apps/mother-desktop/dist");
+        const rel = url.pathname === "/desktop" ? "index.html" : url.pathname.slice("/desktop/".length);
+        const target = resolve(desktopRoot, rel);
+        if (!target.startsWith(desktopRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du cockpit." }); return; }
+        try {
+          const body = await readFile(target);
+          const ext = target.slice(target.lastIndexOf("."));
+          const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : "application/octet-stream";
+          response.setHeader("Cache-Control", "no-store");
+          send(response, 200, mime, body.toString());
+        } catch {
+          sendJson(response, 404, { error: "Ressource cockpit introuvable (build absente ?)." });
+        }
+        return;
+      }
+
       if (request.method === "GET" && url.pathname === "/matrix") {
         send(response, 200, "text/html; charset=utf-8", renderDashboardPage());
         return;

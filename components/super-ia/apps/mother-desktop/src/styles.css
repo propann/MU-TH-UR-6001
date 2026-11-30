@@ -1,0 +1,96 @@
+/* Design system Mother — inspiré Nostromo / terminaux industriels.
+   Fond sombre, vert phosphore désaturé, typo technique, composants compacts. */
+:root {
+  color-scheme: dark;
+  --bg: #030604;
+  --panel: #07100a;
+  --panel2: #0a1710;
+  --line: #143521;
+  --line2: #1d4a2e;
+  --text: #c9f5d6;
+  --muted: #5c7d67;
+  --green: #3dff7f;
+  --green-dim: #2aa85a;
+  --amber: #ffb53d;
+  --red: #ff3b2f;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--mono);
+}
+#root { min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
+.side {
+  border-right: 1px solid var(--line);
+  background: #030604ee;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+.brand { color: var(--green); font-size: 24px; letter-spacing: .08em; text-shadow: 0 0 10px #3dff7f55; }
+.brand span { color: var(--red); }
+.nav { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.nav button {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  padding: 7px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-radius: 3px;
+}
+.nav button:hover { color: var(--text); border-color: var(--line); }
+.nav button.active { color: var(--green); border-color: var(--line2); background: var(--panel); }
+.nav button .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
+.nav button .dot.on { background: var(--green); box-shadow: 0 0 6px #3dff7f88; }
+.nav button .dot.planned { background: var(--amber); }
+.content { padding: 22px 28px; min-width: 0; }
+h1 { color: var(--green); font-size: 22px; margin: 0 0 4px; letter-spacing: .06em; text-transform: uppercase; }
+h2 { color: var(--green); font-size: 15px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+.muted { color: var(--muted); }
+.panel { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 14px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { border-bottom: 1px solid var(--line); text-align: left; padding: 6px 8px; vertical-align: top; }
+th { color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: .08em; }
+.badge { display: inline-block; padding: 1px 7px; border: 1px solid var(--line2); border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.badge.active, .badge.ok { color: var(--green); border-color: var(--green-dim); }
+.badge.planned { color: var(--amber); border-color: var(--amber); }
+.badge.degraded, .badge.err { color: var(--red); border-color: var(--red); }
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
+  width: 100%; padding: 9px; border: 1px solid var(--line2); border-radius: 3px;
+  background: #050b07; color: var(--text);
+}
+button {
+  border: 1px solid var(--line2); border-radius: 3px; background: var(--panel);
+  color: var(--green); padding: 8px 13px; cursor: pointer; text-transform: uppercase;
+  font-size: 11px; letter-spacing: .05em;
+}
+button:hover { background: var(--line); }
+button.primary { background: var(--green); border-color: var(--green); color: #001a08; font-weight: 700; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.messages { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; max-height: 55vh; overflow: auto; }
+.msg { max-width: 860px; padding: 12px 14px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--panel2); border: 1px solid var(--line2); }
+.msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--green); }
+.msg .meta { display: block; color: var(--amber); font-size: 10px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .08em; }
+.error { color: var(--red); font-size: 12px; margin-top: 8px; }
+.row { display: flex; gap: 10px; align-items: end; }
+.row > textarea { flex: 1; min-height: 56px; }
+.kbd { border: 1px solid var(--line2); border-radius: 3px; padding: 0 5px; font-size: 11px; color: var(--muted); }
+.planned-note { border: 1px dashed var(--amber); color: var(--amber); padding: 12px; border-radius: 4px; font-size: 12px; }
+@media (max-width: 800px) { #root { grid-template-columns: 1fr; } .side { position: static; height: auto; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

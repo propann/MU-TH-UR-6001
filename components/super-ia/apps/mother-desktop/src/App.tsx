@@ -1,0 +1,242 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
+
+type Space = 'home' | 'chat' | 'memory' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+
+const SPACES: { id: Space; label: string; module?: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'chat', label: 'Chat Mother', module: 'chat' },
+  { id: 'memory', label: 'Memory', module: 'memory' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'watch', label: 'Watch', module: 'planned' },
+  { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
+  { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
+  { id: 'engineering', label: 'Engineering' },
+  { id: 'link', label: 'Mother Link', module: 'mother-link' },
+  { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
+  { id: 'darkroom', label: 'Darkroom', module: 'darkroom' },
+  { id: 'creative', label: 'Creative Lab', module: 'creative-lab' },
+  { id: 'assets', label: 'Asset Store', module: 'asset-store' },
+  { id: 'settings', label: 'Settings' },
+];
+
+function moduleState(inventory: ModuleInventory | null, moduleId: string | undefined): string {
+  if (!moduleId) return 'active';
+  if (moduleId === 'planned') return 'planned';
+  const m = inventory?.modules.find((x) => x.id === moduleId);
+  return m?.state ?? 'unknown';
+}
+
+function Planned({ label, state }: { label: string; state: string }) {
+  return (
+    <div>
+      <h1>{label}</h1>
+      <p className="planned-note">Module en état « {state} » — aucune fonctionnalité simulée. Disponible dans une mission ultérieure (voir ROADMAP-MOTHER-V2.md).</p>
+    </div>
+  );
+}
+
+function Home({ health, inventory, onReload }: { health: Health | null; inventory: ModuleInventory | null; onReload: () => void }) {
+  return (
+    <div>
+      <h1>Home</h1>
+      <p className="muted">MU-TH-UR 6001 · cockpit autonome Mother OS V2 · inférence 100 % locale</p>
+      <div className="grid">
+        <div className="panel">
+          <h2>Santé du serveur</h2>
+          {health ? (
+            <p><span className={`badge ${health.ok ? 'ok' : 'err'}`}>{health.ok ? 'EN LIGNE' : 'HORS LIGNE'}</span> <span className="badge active">localOnly</span></p>
+          ) : <p className="error">/healthz indisponible</p>}
+          <button onClick={onReload}>↻ Actualiser</button>
+        </div>
+        <div className="panel">
+          <h2>Modules ({inventory?.modules.length ?? '…'})</h2>
+          <table>
+            <thead><tr><th>Module</th><th>Version</th><th>État</th><th>Santé</th></tr></thead>
+            <tbody>
+              {inventory?.modules.map((m) => (
+                <tr key={m.id}>
+                  <td>{m.id}</td><td className="muted">{m.version}</td>
+                  <td><span className={`badge ${m.state}`}>{m.state}</span></td>
+                  <td className={m.health.ok ? '' : 'error'}>{m.health.ok ? 'ok' : m.health.detail ?? 'ko'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChatSpace() {
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModel] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [log, setLog] = useState<{ role: string; text: string; meta?: string }[]>([]);
+  const [abort, setAbort] = useState<AbortController | null>(null);
+
+  const loadModels = useCallback(async () => {
+    try {
+      const data = await apiGet<ModelsResponse>('/api/chat/models');
+      const names = data.models.map((m) => m.name);
+      setModels(names);
+      setModel((cur) => cur || names[0] || '');
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => { void loadModels(); }, [loadModels]);
+
+  const send = useCallback(async () => {
+    if (!prompt.trim() || busy) return;
+    const question = prompt.trim();
+    setPrompt(''); setError(''); setBusy(true);
+    const controller = new AbortController();
+    setAbort(controller);
+    setLog((l) => [...l, { role: 'user', text: question }, { role: 'assistant', text: '', meta: 'en cours…' }]);
+    try {
+      await chatStream(
+        { model, messages: [{ role: 'user', content: question }] },
+        (ev) => {
+          setLog((l) => {
+            const copy = [...l];
+            const last = copy[copy.length - 1];
+            if (ev.type === 'delta' && typeof ev.text === 'string') last.text += ev.text;
+            else if (ev.type === 'done') last.meta = `terminé · ${ev.model ?? model}`;
+            else if (ev.type === 'error') last.meta = 'erreur';
+            else if (ev.type === 'status' && typeof ev.message === 'string') last.meta = ev.message;
+            return copy;
+          });
+        },
+        controller.signal,
+      );
+    } catch (e) {
+      if (controller.signal.aborted) setLog((l) => [...l.slice(0, -1), { role: 'assistant', text: '(interrompu)', meta: 'annulé' }]);
+      else setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false); setAbort(null);
+    }
+  }, [prompt, busy, model]);
+
+  return (
+    <div>
+      <h1>Chat Mother</h1>
+      <div className="row" style={{ marginBottom: 12 }}>
+        <select value={model} onChange={(e) => setModel(e.target.value)} style={{ maxWidth: 320 }}>
+          {models.length === 0 && <option value="">Aucun modèle disponible</option>}
+          {models.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <button onClick={() => void loadModels()}>↻ Modèles</button>
+        {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
+      </div>
+      <div className="messages">
+        {log.length === 0 && <p className="muted">Conversation locale. Les réponses proviennent exclusivement d'un modèle local.</p>}
+        {log.map((m, i) => (
+          <div key={i} className={`msg ${m.role}`}>
+            {m.meta && <span className="meta">{m.meta}</span>}
+            {m.text}
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <textarea
+          value={prompt}
+          placeholder="Écris ton message… (Entrée pour envoyer, Maj+Entrée pour un saut de ligne)"
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+        <button className="primary" disabled={busy || !prompt.trim()} onClick={() => void send()}>Envoyer</button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+function LinkSpace() {
+  const [nodes, setNodes] = useState<NodesResponse | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    apiGet<NodesResponse>('/api/ai/nodes').then(setNodes).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+  return (
+    <div>
+      <h1>Mother Link</h1>
+      {error && <p className="error">{error}</p>}
+      <div className="panel">
+        <h2>Inventaire des nœuds</h2>
+        <pre className="muted" style={{ overflow: 'auto' }}>{nodes ? JSON.stringify(nodes, null, 2) : 'Chargement…'}</pre>
+      </div>
+    </div>
+  );
+}
+
+function SettingsSpace() {
+  const [tokenInput, setTokenInput] = useState('');
+  const [saved, setSaved] = useState(false);
+  return (
+    <div>
+      <h1>Settings</h1>
+      <div className="panel" style={{ maxWidth: 520 }}>
+        <h2>Authentification</h2>
+        <p className="muted">En accès loopback (127.0.0.1:3210), aucun jeton n'est requis. Sur l'entrée LAN (8765), saisis le jeton Bearer : il reste en mémoire vive uniquement, jamais dans localStorage ni dans le bundle.</p>
+        <div className="row">
+          <input type="password" placeholder="Bearer token (LAN uniquement)" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} />
+          <button onClick={() => { setBearerToken(tokenInput); setSaved(true); setTokenInput(''); }}>Appliquer</button>
+        </div>
+        {saved && <p className="muted">Jeton appliqué pour cette session (mémoire uniquement).</p>}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [space, setSpace] = useState<Space>('home');
+  const [health, setHealth] = useState<Health | null>(null);
+  const [inventory, setInventory] = useState<ModuleInventory | null>(null);
+  const [error, setError] = useState('');
+
+  const reload = useCallback(async () => {
+    try {
+      const [h, inv] = await Promise.all([apiGet<Health>('/healthz'), apiGet<ModuleInventory>('/api/modules')]);
+      setHealth(h); setInventory(inv); setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
+
+  const states = useMemo(() => inventory, [inventory]);
+  const current = SPACES.find((s) => s.id === space)!;
+  const currentState = moduleState(states, current.module);
+
+  return (
+    <>
+      <aside className="side">
+        <div className="brand">MOTHER <span>//</span> OS</div>
+        <nav className="nav">
+          {SPACES.map((s) => (
+            <button key={s.id} className={s.id === space ? 'active' : ''} onClick={() => setSpace(s.id)}>
+              <span className={`dot ${moduleState(states, s.module) === 'planned' ? 'planned' : 'on'}`} />
+              {s.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main className="content">
+        {error && <p className="error">Erreur réelle : {error}</p>}
+        {space === 'home' && <Home health={health} inventory={inventory} onReload={() => void reload()} />}
+        {space === 'chat' && currentState === 'active' && <ChatSpace />}
+        {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
+        {space === 'link' && currentState === 'active' && <LinkSpace />}
+        {space === 'settings' && <SettingsSpace />}
+        {!['home', 'chat', 'link', 'settings'].includes(space) && <Planned label={current.label} state={currentState} />}
+      </main>
+    </>
+  );
+}

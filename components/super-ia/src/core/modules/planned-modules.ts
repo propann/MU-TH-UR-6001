@@ -12,6 +12,8 @@ export function registerPlannedModules(registry: ModuleRegistry): void {
     { id: "photo-lab", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store"], permissions: ["photo-read", "photo-write", "asset-transform"], health: () => ({ ok: true, detail: "planned (V15)" }) },
     { id: "darkroom", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["photo-lab"], permissions: ["darkroom-read", "darkroom-write"], health: () => ({ ok: true, detail: "planned (V16)" }) },
     { id: "creative-lab", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store", "photo-lab"], permissions: ["creative-read", "creative-write"], health: () => ({ ok: true, detail: "planned (V17)" }) },
+    // V07 : le cockpit web existe désormais (servi sur /desktop), déclaré actif.
+    { id: "mother-desktop", version: "0.1.0", state: "active", capabilities: [{ id: "ui", description: "Interface web servie localement sur /desktop", permissions: ["ui-read"] }], dependencies: ["mother-core"], permissions: ["ui-read"], health: () => ({ ok: true, detail: "servi sur /desktop" }) },
   ];
   for (const module of planned) registry.register(module);
 }

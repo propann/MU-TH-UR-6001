@@ -20,6 +20,8 @@ export type Permission =
   | "link-inspect"
   | "diagnostics"
   | "modules-inventory"
+  // V07 — Mother Desktop : interface web servie localement
+  | "ui-read"
   // V05B — Creative Foundation : permissions distinctes lecture / import / transformation / export
   | "asset-read"
   | "asset-import"
