@@ -14,6 +14,17 @@ Vision : environnement numérique personnel de travail, de connaissance et de cr
 ## Ordre recommandé
 V14 (Asset Store) en contrats d'abord, puis V15 (Photo Lab), V16 (Darkroom), V17 (Creative Lab). Memory = V08 (pas de duplication). Obsidian remplacé progressivement par Mother Memory (bridge conservé pendant la transition) ; Google Drive = référence des notes uniquement pendant la transition, puis Mother autonome. Cockpit V07 = hôte UI (endpoint `/api/modules`).
 
+## Orientation « système connecté » (2026-11-30)
+
+Création de nouveaux ateliers suspendue temporairement ; consolidation accès données / installation / connexion machines (voir `MOTHER-CONNECTED-SYSTEM.md`) :
+
+| Lot | Mission | État |
+|---|---|---|
+| LOT 1 | V08B Vault Connect — coffres montables lecture seule | ✅ livré (`feat/mother-v2-vault-connect`) |
+| LOT 2 | V06B Mother Connect — machines, appairage, mTLS, supervision | à faire |
+| LOT 3 | V18 Mother Installer — profils, install idempotente, rollback | à faire |
+| LOT 4 | Gateway — séparation UI/API/admin/Internet | à faire |
+
 ## Contrats communs à définir dès V05
 Étendre `Permission` et le registre de modules : `mother-memory`, `photo-lab`, `darkroom`, `creative-lab`, `asset-store` ; contrats `DocumentStore`, `SearchIndex`, `AssetStore`, `DerivativeJob`, `ProvenanceRecord`, `CreativeRecipe` (voir chaque étude). Règles : originaux jamais en Git, Drive autorité jusqu'à validation, inférence 100 % locale, auth/SSRF/Tool Guard inchangés.
 
