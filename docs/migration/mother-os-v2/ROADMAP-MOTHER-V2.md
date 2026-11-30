@@ -6,14 +6,13 @@ Vision : environnement numérique personnel de travail, de connaissance et de cr
 
 | ID | Mission | Dépendances | Mode | Livrable |
 |---|---|---|---|---|
-| V14 | Mother Memory (app notes native) | V05 contrats, V07 cockpit | PLAN puis BUILD | ETUDE + prototype + import à blanc fixture |
-| V15 | Mother Photo Lab | V05, V17 (Asset Store) contrats | PLAN puis BUILD | recette import RAW/EXIF/planches, non destructif |
+| V14 | Asset Store | V05 contrats | PLAN puis BUILD | originaux immuables, hash, versions, dérivés, provenance, sauvegardes chiffrées |
+| V15 | Mother Photo Lab | V05, V14 | PLAN puis BUILD | recette import RAW/EXIF/planches, non destructif |
 | V16 | Mother Darkroom | V15 | PLAN puis BUILD | inversion négatifs, Pen demi-format, planches, procédés alternatifs (dérivés) |
-| V17 | Asset Store | V05 | PLAN puis BUILD | originaux immuables, hash, versions, dérivés, provenance, sauvegardes chiffrées |
-| (V18) | Creative Lab | V14–V17 | PLAN | recettes créatives reproductibles (photo×Strudel×visuels) |
+| V17 | Creative Lab | V14-V16, Sonic (V10) | PLAN puis BUILD | recettes créatives reproductibles (photo×Strudel×visuels) |
 
 ## Ordre recommandé
-V17 (Asset Store) en contrats d'abord, puis V14 (Memory), V15 (Photo Lab), V16 (Darkroom), V18 (Creative Lab). V07 cockpit sert d'hôte UI à toutes ces apps (endpoint `/api/modules` déjà en place).
+V14 (Asset Store) en contrats d'abord, puis V15 (Photo Lab), V16 (Darkroom), V17 (Creative Lab). Memory = V08 (pas de duplication). Obsidian remplacé progressivement par Mother Memory (bridge conservé pendant la transition) ; Google Drive = référence des notes uniquement pendant la transition, puis Mother autonome. Cockpit V07 = hôte UI (endpoint `/api/modules`).
 
 ## Contrats communs à définir dès V05
 Étendre `Permission` et le registre de modules : `mother-memory`, `photo-lab`, `darkroom`, `creative-lab`, `asset-store` ; contrats `DocumentStore`, `SearchIndex`, `AssetStore`, `DerivativeJob`, `ProvenanceRecord`, `CreativeRecipe` (voir chaque étude). Règles : originaux jamais en Git, Drive autorité jusqu'à validation, inférence 100 % locale, auth/SSRF/Tool Guard inchangés.
