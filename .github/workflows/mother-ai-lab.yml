@@ -27,7 +27,30 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+      - name: Audit des dépendances
+        run: npm audit --audit-level=high
       - run: npm run build
+      - name: Syntaxe des scripts d'installation
+        run: |
+          bash -n install/pi/install.sh
+          bash -n install/pi/preflight.sh
+          bash -n install/pi/uninstall.sh
+          bash -n install/tools/system-packages-debian.sh
+          bash -n install/tools/bootstrap-user-tools.sh
+          bash -n install/tools/verify-toolchain.sh
+          bash -n install/tools/prepare-machine.sh
+      - name: Preflight Pi en lecture seule
+        run: sh install/pi/preflight.sh --strict
+      - name: Refus des commandes privilégiées et des pipes vers shell
+        run: |
+          if grep -RInE '(^|[[:space:]])sudo([[:space:]]|$)' install/pi; then
+            echo "Le paquet Pi ne doit pas invoquer sudo."
+            exit 1
+          fi
+          if grep -RInE '(curl|wget)[^|]*\|[[:space:]]*(ba)?sh' install; then
+            echo "Aucun contenu distant ne doit être pipé directement dans un shell."
+            exit 1
+          fi
       - name: Mother, routage, mémoire et métriques
         run: node --test tests/mother-*.test.mjs tests/chat-*.test.mjs tests/local-compute-router.test.mjs tests/local-ollama.test.mjs tests/ollama-stream.test.mjs tests/knowledge-*.test.mjs tests/obsidian-bridge.test.mjs
       - name: Suite complète du socle

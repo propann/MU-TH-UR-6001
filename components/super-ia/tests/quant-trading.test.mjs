@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../integrations/obsidian/quant-trading/main.js', import.meta.url), 'utf8');
+// Laisse la sonde initiale du plugin (ping passerelle) terminer avant toute interaction :
+// le mutex `busy` de la vue ignore sinon le premier clic, ce qui rendait le test flaky.
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 class Element {
   constructor(tag = 'div', options = {}) { this.tag = tag; this.children = []; this.text = options.text || ''; Object.assign(this, options.attr); }
@@ -67,6 +70,7 @@ test('Trading REST autonome : connexion, lecture, session non persistée et déc
  const f=await fixture({endpoint:'http://localhost:8766/',token:'secret'});
  const v=f.plugin.factory({});await v.onOpen();
  v.tab='trading';v.render();
+ await settle();
  assert.equal(v.frame,null);
  const controls=v.contentEl.children[1].children[2];
  const fields=controls.children.flatMap(x=>x.children).filter(x=>x.tag==='input');
@@ -87,6 +91,7 @@ test('Trading REST autonome : connexion, lecture, session non persistée et déc
 test('Trading refuse les identifiants sur HTTP LAN et utilise le tunnel local',async()=>{
  const f=await fixture({endpoint:'http://192.168.2.132:8766/'});
  const v=f.plugin.factory({});await v.onOpen();v.tab='trading';v.render();
+ await settle();
  const controls=v.contentEl.children[1].children[2];
  const fields=controls.children.flatMap(x=>x.children).filter(x=>x.tag==='input');
  fields[0].value='operator';fields[1].value='password-test';
@@ -151,11 +156,15 @@ test('accueil natif au démarrage sans iframe et données API visibles', async (
   const view=f.leaf.view;
   assert.equal(view.tab,'home');
   assert.equal(view.frame,null);
-  await new Promise(resolve=>setImmediate(resolve));
+  await settle();
   const home=view.contentEl.children[1];
-  assert.match(home.children[1].text,/Laboratoire connecté/);
-  assert.equal(home.children[2].children.length,5);
-  assert.match(home.children[2].children[0].children[1].text,/1 \/ 1/);
+  // renderHome : h2 (0), ligne version <small> (1), statut <p role=status> (2), métriques (3), note (4).
+  // Le bloc métriques contient la carte catalogue (0) puis les 5 cartes de services.
+  const status=home.children.find(x=>x.tag==='p'&&x.role==='status');
+  assert.match(status.text,/Laboratoire connecté/);
+  const serviceCards=home.children[3].children.slice(1);
+  assert.equal(serviceCards.length,5);
+  assert.match(serviceCards[0].children[1].text,/1 \/ 1/);
   f.plugin.onunload();
 });
 
@@ -248,6 +257,7 @@ test('Operator : confirmation explicite, jeton mémoire et commande locale',asyn
  const f=await fixture({endpoint:'http://localhost:8766/'});
  try {
   const v=f.plugin.factory({});await v.onOpen();v.tab='trading';v.render();
+  await settle();
   const controls=v.contentEl.children[1].children[2];
   const walk=e=>[e,...e.children.flatMap(walk)];
   const all=walk(controls);
@@ -275,6 +285,7 @@ test('Configuration Studio : brouillon validé sans écriture moteur ou coffre',
  const f=await fixture({endpoint:'http://localhost:8766/'});
  try {
   const v=f.plugin.factory({});await v.onOpen();v.tab='trading';v.render();
+  await settle();
   const controls=v.contentEl.children[1].children[2];
   const fields=controls.children.flatMap(x=>x.children).filter(x=>x.tag==='input');
   fields[0].value='operator';fields[1].value='password-test';

@@ -14,7 +14,7 @@ sed 's@/usr/local/bin/mother-link@/usr/bin/mother-link@g' deploy/mother-link.ser
 cp README.md "$pkg/usr/share/doc/mother-link/README.md"
 cat > "$pkg/DEBIAN/control" <<EOF
 Package: mother-link
-Version: 0.1.0~rc4
+Version: 0.1.0~rc5
 Architecture: $arch
 Maintainer: Mother Link project
 Depends: systemd, adduser
@@ -41,4 +41,4 @@ chmod 0755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm" "$pkg/usr/bin/mother-link"
 chmod 0644 "$pkg/DEBIAN/control" "$pkg/lib/systemd/system/mother-link.service" "$pkg/usr/share/doc/mother-link/README.md"
 find "$pkg" -type d -exec chmod 0755 {} +
 mkdir -p dist
-dpkg-deb --root-owner-group --build "$pkg" "dist/mother-link_0.1.0~rc4_$arch.deb"
+dpkg-deb --root-owner-group --build "$pkg" "dist/mother-link_0.1.0~rc5_$arch.deb"

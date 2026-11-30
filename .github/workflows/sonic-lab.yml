@@ -1,7 +1,11 @@
 name: Sonic Lab
 on:
   push:
-    branches: [feat/sonic-lab-integrated]
+    paths:
+      - 'components/super-ia/integrations/sonic-repl/**'
+      - 'components/super-ia/integrations/obsidian/**'
+      - 'components/super-ia/tests/sonic-*.test.mjs'
+      - '.github/workflows/sonic-lab.yml'
   pull_request:
     paths:
       - 'components/super-ia/**'
