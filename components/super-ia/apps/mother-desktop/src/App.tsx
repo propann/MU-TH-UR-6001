@@ -8,6 +8,7 @@ import GraphSpace from './Graph';
 import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
+import { loadPrefs, savePrefs } from './ui';
 
 type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
@@ -439,10 +440,33 @@ function SettingsSpace() {
 }
 
 export default function App() {
-  const [space, setSpace] = useState<Space>('home');
+  // V19 : deep-link ?space=memory pour ouvrir directement un espace (qualification, raccourcis)
+  const [space, setSpace] = useState<Space>(() => {
+    const s = new URLSearchParams(window.location.search).get('space');
+    return (SPACES.some((x) => x.id === s) ? s : 'home') as Space;
+  });
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
   const [error, setError] = useState('');
+  // V19 : barre latérale rétractable (persistée)
+  const [sideCollapsed, setSideCollapsed] = useState<boolean>(() => loadPrefs().sideCollapsed);
+  const toggleSide = () => {
+    setSideCollapsed((c) => {
+      const next = !c;
+      const p = loadPrefs(); p.sideCollapsed = next; savePrefs(p);
+      document.getElementById('root')?.classList.toggle('side-collapsed', next);
+      return next;
+    });
+  };
+  useEffect(() => {
+    document.getElementById('root')?.classList.toggle('side-collapsed', sideCollapsed);
+  }, [sideCollapsed]);
+  // V19 : le mode concentration masque aussi la barre latérale (classe body)
+  useEffect(() => {
+    const onConc = () => { /* la classe body est posée par ui.ts ; rien à faire ici */ };
+    window.addEventListener('mother:concentration', onConc);
+    return () => window.removeEventListener('mother:concentration', onConc);
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -479,6 +503,9 @@ export default function App() {
   return (
     <>
       <aside className="side">
+        <button className="side-toggle" onClick={toggleSide} title={sideCollapsed ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
+          {sideCollapsed ? '▶' : '◀'}
+        </button>
         <div className="brand">MOTHER <span>//</span> OS</div>
         <nav className="nav">
           {FAMILIES.map((f) => (

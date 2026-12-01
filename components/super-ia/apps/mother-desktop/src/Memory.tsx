@@ -1,8 +1,13 @@
-// V08 — Mother Memory : espace documentaire du cockpit (coffre local, Markdown).
+// V08+V19 — Mother Memory : espace documentaire du cockpit (coffre local, Markdown).
+// V19 DOCUMENT FIRST : le document occupe toute la hauteur utile ; barre latérale
+// rétractable, explorateur redimensionnable, sommaire/propriétés escamotables,
+// 3 modes (LECTURE / ÉDITION / CONCENTRATION), onglets, historique ←/→,
+// préférences persistées en localStorage.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
 import Reader from './Reader';
 import Writer from './Writer';
+import { loadPrefs, savePrefs, setConcentration, type UiPrefs } from './ui';
 
 interface Vault { id: string; name: string; root: string; mode: string; available: boolean; files: number; scannedAt: string; isDefault: boolean }
 interface DocNode { name: string; path: string; type: 'file' | 'dir'; size: number; mtime: string }
@@ -24,7 +29,6 @@ export default function MemorySpace() {
   const [draft, setDraft] = useState('');
   const [baseSha, setBaseSha] = useState('');
   const [conflict, setConflict] = useState<string | null>(null);
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ path: string; excerpt: string; score: number }[] | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
@@ -44,6 +48,40 @@ export default function MemorySpace() {
   const [history, setHistory] = useState<string[]>([]);
   const [autosave, setAutosave] = useState(false);
   const defaultApplied = useRef(false);
+
+  // V19 — préférences d'affichage + onglets + historique de navigation
+  const [prefs, setPrefs] = useState<UiPrefs>(loadPrefs);
+  const [tabs, setTabs] = useState<string[]>([]);
+  const [navHist, setNavHist] = useState<string[]>([]);
+  const [navIdx, setNavIdx] = useState(-1);
+  const updatePrefs = (p: Partial<UiPrefs>) => setPrefs((prev) => { const next = { ...prev, ...p }; savePrefs(next); return next; });
+  const concentration = prefs.mode === 'concentration';
+
+  useEffect(() => { setConcentration(concentration); return () => setConcentration(false); }, [concentration]);
+
+  const setMode = (m: 'lecture' | 'edition' | 'concentration') => {
+    if (m === 'concentration') updatePrefs({ mode: 'concentration', prevMode: prefs.mode === 'concentration' ? prefs.prevMode : prefs.mode });
+    else updatePrefs({ mode: m, prevMode: m });
+  };
+
+  // V19 — raccourcis clavier : Alt+1/2/3 = modes, Ctrl+Alt+C = concentration, Échap = sortir
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.altKey && !typing && (e.key === '1' || e.key === '2' || e.key === '3')) {
+        e.preventDefault();
+        setMode(e.key === '1' ? 'lecture' : e.key === '2' ? 'edition' : 'concentration');
+      } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        setMode(concentration ? prefs.prevMode : 'concentration');
+      } else if (e.key === 'Escape' && concentration) {
+        setMode(prefs.prevMode);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [concentration, prefs.prevMode]);
 
   const refreshRoot = useCallback(async () => {
     try {
@@ -72,6 +110,19 @@ export default function MemorySpace() {
 
   useEffect(() => { void refreshRoot(); }, [refreshRoot]);
 
+  // V19 : deep-link ?doc=chemin/note.md pour ouvrir directement un document
+  // (attend que le coffre par défaut soit connu pour cibler le bon vault)
+  const docParamApplied = useRef(false);
+  useEffect(() => {
+    if (docParamApplied.current) return;
+    const d = new URLSearchParams(window.location.search).get('doc');
+    if (d && vaults.length > 0 && vault === (defaultVault ?? 'memory')) {
+      docParamApplied.current = true;
+      void openDoc(d);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault, defaultVault, vaults.length]);
+
   const toggleDir = async (path: string) => {
     if (openDirs[path] !== undefined) { setOpenDirs((d) => ({ ...d, [path]: undefined })); return; }
     try {
@@ -80,14 +131,35 @@ export default function MemorySpace() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
 
-  const openDoc = async (path: string) => {
+  const openDoc = async (path: string, nav = true) => {
     try {
       const doc = await apiGet<DocContent>(`/api/docs/file?vault=${vault}&path=${encodeURIComponent(path)}`);
-      setCurrent(doc); setDraft(doc.content); setBaseSha(doc.sha256); setConflict(null); setMode('edit'); setResults(null);
+      setCurrent(doc); setDraft(doc.content); setBaseSha(doc.sha256); setConflict(null); setResults(null);
       apiGet<{ backlinks: string[] }>(`/api/docs/backlinks?vault=${vault}&path=${encodeURIComponent(path)}`).then((b) => setBacklinks(b.backlinks)).catch(() => setBacklinks([]));
       setError('');
+      setTabs((t) => (t.includes(path) ? t : [...t, path]));
+      if (nav) {
+        setNavHist((h) => [...h.slice(0, navIdx + 1), path]);
+        setNavIdx((i) => i + 1);
+      }
       void refreshRoot();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+
+  const closeTab = (path: string) => {
+    setTabs((t) => {
+      const next = t.filter((x) => x !== path);
+      if (current?.path === path) {
+        const fallback = next[next.length - 1];
+        if (fallback) void openDoc(fallback, false); else { setCurrent(null); setDraft(''); }
+      }
+      return next;
+    });
+  };
+
+  const navGo = (dir: -1 | 1) => {
+    const idx = navIdx + dir;
+    if (idx >= 0 && idx < navHist.length) { setNavIdx(idx); void openDoc(navHist[idx], false); }
   };
 
   const save = async () => {
@@ -203,88 +275,143 @@ export default function MemorySpace() {
     } catch (e) { setError((e as Error).message); }
   };
 
+  // V19 — redimensionnement de l'explorateur par glisser-déposer
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const onMove = (ev: MouseEvent) => updatePrefs({ explorerW: Math.min(480, Math.max(160, ev.clientX)) });
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+  const startSplit = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const onMove = (ev: MouseEvent) => {
+      const el = document.getElementById('edit-split');
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      updatePrefs({ split: Math.min(80, Math.max(20, ((ev.clientX - r.left) / r.width) * 100)) });
+    };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const showExplorer = prefs.explorerOpen && !concentration;
+  const crumb = current ? current.path : (activeVault?.name ?? vault);
+
   return (
-    <div>
-      <h1>Memory</h1>
-      <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <strong>Coffre :</strong>
+    <div className="mem">
+      {/* V19 — barre compacte unique : fil d'Ariane + coffre + actions */}
+      <div className="mem-topbar">
+        <span className="crumb" title={crumb}>▸ {crumb}</span>
         <select value={vault} onChange={(e) => { setVault(e.target.value); setCurrent(null); setResults(null); }}>
-          {vaults.map((v) => <option key={v.id} value={v.id}>{v.name} {v.mode === 'read-only' ? '(lecture seule)' : ''}</option>)}
+          {vaults.map((v) => <option key={v.id} value={v.id}>{v.name} {v.mode === 'read-only' ? '(RO)' : ''}</option>)}
         </select>
-        <button onClick={() => setShowMount(!showMount)}>+ Monter un coffre</button>
-        {vault !== 'memory' && <button onClick={async () => { await apiPost('/api/vaults/unmount', { id: vault }); setVault('memory'); }}>Démonter</button>}
-        {vault !== 'memory' && <button onClick={() => void setAsDefault(vault)}>{defaultVault === vault ? 'Coffre par défaut ✓' : 'Définir par défaut'}</button>}
         {readonly && <span className="badge planned">lecture seule</span>}
-        {activeVault && (
-          <span className={`badge ${activeVault.available ? 'active' : 'planned'}`}>
-            {activeVault.available ? 'montage disponible' : 'montage indisponible — index local conservé'}
-          </span>
-        )}
-        {activeVault && activeVault.files > 0 && (
-          <span className="muted">index : {activeVault.files} fichiers{activeVault.scannedAt ? ` · dernière indexation ${new Date(activeVault.scannedAt).toLocaleString('fr-FR')}` : ''}</span>
-        )}
+        <button onClick={() => setShowMount(!showMount)}>+ Coffre</button>
+        {vault !== 'memory' && <button onClick={async () => { await apiPost('/api/vaults/unmount', { id: vault }); setVault('memory'); }}>Démonter</button>}
+        {vault !== 'memory' && <button onClick={() => void setAsDefault(vault)}>{defaultVault === vault ? '★ défaut' : 'Définir défaut'}</button>}
+        <span className="spacer" />
+        <input placeholder="Rechercher…" value={query} onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} style={{ minWidth: 150 }} />
+        <button onClick={() => void search()}>⌕</button>
+        <button onClick={() => void newNote()}>+ Note</button>
+        <button onClick={() => void newFolder()}>+ Dossier</button>
+        <button onClick={() => void openJournal()}>Journal</button>
+        <button onClick={() => void openTrash()}>Corbeille</button>
         <button onClick={() => void rescan()}>Réindexer</button>
       </div>
       {showMount && (
-        <div className="panel" style={{ marginBottom: 10 }}>
-          <strong>Monter un coffre existant (originaux jamais modifiés, lecture seule par défaut)</strong>
-          <div className="row" style={{ marginTop: 6 }}>
-            <input placeholder="Chemin absolu du coffre…" value={mountPath} onChange={(e) => setMountPath(e.target.value)} style={{ minWidth: 280 }} />
+        <div className="panel" style={{ padding: 8 }}>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <input placeholder="Chemin absolu du coffre…" value={mountPath} onChange={(e) => setMountPath(e.target.value)} style={{ minWidth: 240 }} />
             <input placeholder="Nom (optionnel)" value={mountName} onChange={(e) => setMountName(e.target.value)} />
-            <label className="muted"><input type="checkbox" checked={mountRw} onChange={(e) => setMountRw(e.target.checked)} /> lecture-écriture</label>
+            <label className="muted"><input type="checkbox" checked={mountRw} onChange={(e) => setMountRw(e.target.checked)} style={{ width: 'auto' }} /> RW</label>
             <button className="primary" onClick={() => void mountVault()}>Monter</button>
           </div>
         </div>
       )}
-      <div className="row" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
-        <button onClick={() => void newNote()}>+ Note</button>
-        <button onClick={() => void newFolder()}>+ Dossier</button>
-        <button onClick={() => void openJournal()}>Journal du jour</button>
-        <button onClick={() => void openTrash()}>Corbeille</button>
-        <input placeholder="Rechercher…" value={query} onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void search(); }} style={{ minWidth: 200 }} />
-        <button onClick={() => void search()}>Rechercher</button>
+
+      {/* V19 — onglets des documents ouverts + historique ←/→ */}
+      <div className="mem-tabs">
+        {tabs.map((t) => (
+          <button key={t} className={`mem-tab ${current?.path === t ? 'active' : ''}`} onClick={() => void openDoc(t, false)} title={t}>
+            {t.split('/').pop()}<span className="x" onClick={(e) => { e.stopPropagation(); closeTab(t); }}>×</span>
+          </button>
+        ))}
+        <span className="mem-navbtns">
+          <button onClick={() => navGo(-1)} disabled={navIdx <= 0} title="Précédent (Alt+←)">←</button>
+          <button onClick={() => navGo(1)} disabled={navIdx >= navHist.length - 1} title="Suivant (Alt+→)">→</button>
+        </span>
       </div>
+
+      {/* V19 — barre de modes compacte */}
+      <div className="mem-modebar">
+        {(['lecture', 'edition', 'concentration'] as const).map((m) => (
+          <button key={m} className={prefs.mode === m ? 'active' : ''} onClick={() => setMode(m)}
+            title={m === 'lecture' ? 'Alt+1' : m === 'edition' ? 'Alt+2' : 'Ctrl+Alt+C'}>
+            {m === 'lecture' ? '◧ Lecture' : m === 'edition' ? '✎ Édition' : '⛶ Concentration'}
+          </button>
+        ))}
+        {prefs.mode === 'lecture' && current && (
+          <>
+            <select value={prefs.readWidth} onChange={(e) => updatePrefs({ readWidth: e.target.value === 'full' ? 'full' : Number(e.target.value) })} title="Largeur de lecture">
+              <option value={720}>720 px</option><option value={960}>960 px</option><option value={1200}>1200 px</option><option value="full">pleine largeur</option>
+            </select>
+            <input type="range" min={13} max={22} value={prefs.fontSize} onChange={(e) => updatePrefs({ fontSize: Number(e.target.value) })} style={{ width: 90 }} title={`Taille du texte : ${prefs.fontSize}px`} />
+            <span className="muted">{prefs.fontSize}px</span>
+            <button className={prefs.tocOpen ? 'active' : ''} onClick={() => updatePrefs({ tocOpen: !prefs.tocOpen })}>Sommaire</button>
+          </>
+        )}
+        {prefs.mode === 'edition' && current && (
+          <>
+            <button className={prefs.preview ? 'active' : ''} onClick={() => updatePrefs({ preview: !prefs.preview })}>Aperçu</button>
+            <label className="muted"><input type="checkbox" checked={autosave} onChange={() => setAutosave(!autosave)} disabled={readonly} style={{ width: 'auto' }} /> autosave</label>
+          </>
+        )}
+        {current && (
+          <>
+            <span className="spacer" style={{ flex: 1 }} />
+            <button className={prefs.propsOpen ? 'active' : ''} onClick={() => updatePrefs({ propsOpen: !prefs.propsOpen })}>Propriétés</button>
+            <button className="primary" onClick={() => void save()} disabled={draft === current.content || readonly}>Enregistrer</button>
+            <button onClick={() => void renameDoc()} disabled={readonly}>Renommer</button>
+            <button onClick={() => void deleteDoc()} disabled={readonly}>Corbeille</button>
+            <span className="muted">SHA256 {current.sha256.slice(0, 12)}…</span>
+          </>
+        )}
+      </div>
+
       {error && <p className="error">{error}</p>}
-      {status && <p className="muted">{status}</p>}
+      {status && <p className="muted" style={{ fontSize: 11, margin: 0 }}>{status}</p>}
       {conflict && (
         <p className="planned-note">{conflict}
           <button onClick={() => void openDoc(current!.path)} style={{ marginLeft: 8 }}>Recharger la version serveur</button>
         </p>
       )}
-      <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 14, alignItems: 'start' }}>
-        <div className="panel" style={{ maxHeight: '70vh', overflow: 'auto' }}>
-          <strong>Explorateur</strong>
-          {renderTree(openDirs[''], 0)}
-          {favorites.length > 0 && (
-            <>
-              <hr />
-              <strong>Favoris</strong>
-              {favorites.slice(0, 10).map((r) => (
-                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>★ {r}</button></div>
-              ))}
-            </>
-          )}
-          {history.length > 0 && (
-            <>
-              <hr />
-              <strong>Historique</strong>
-              {history.slice(0, 10).map((r) => (
-                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>🕘 {r}</button></div>
-              ))}
-            </>
-          )}
-          {recent.length > 0 && (
-            <>
-              <hr />
-              <strong>Récents</strong>
-              {recent.slice(0, 10).map((r) => (
-                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>🕘 {r}</button></div>
-              ))}
-            </>
-          )}
-        </div>
-        <div className="panel" style={{ minHeight: 300 }}>
+
+      <div className="mem-body">
+        {/* Explorateur redimensionnable + escamotable */}
+        {showExplorer && (
+          <>
+            <aside className="explorer" style={{ width: prefs.explorerW }}>
+              <h3>Explorateur <button className="linklike" style={{ float: 'right' }} onClick={() => updatePrefs({ explorerOpen: false })}>✕</button></h3>
+              {renderTree(openDirs[''], 0)}
+              {favorites.length > 0 && (<><h3>Favoris</h3>{favorites.slice(0, 10).map((r) => (
+                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>★ {r.split('/').pop()}</button></div>))}</>)}
+              {history.length > 0 && (<><h3>Historique</h3>{history.slice(0, 10).map((r) => (
+                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>🕘 {r.split('/').pop()}</button></div>))}</>)}
+              {recent.length > 0 && (<><h3>Récents</h3>{recent.slice(0, 10).map((r) => (
+                <div key={r}><button className="treebtn" onClick={() => void openDoc(r)}>🕘 {r.split('/').pop()}</button></div>))}</>)}
+            </aside>
+            <div className="resizer" onMouseDown={startResize} title="Redimensionner l'explorateur" />
+          </>
+        )}
+        {!showExplorer && !concentration && (
+          <button className="linklike" style={{ flex: 'none', writingMode: 'vertical-rl', padding: '8px 2px', borderRight: '1px solid var(--line)' }} onClick={() => updatePrefs({ explorerOpen: true })}>☰</button>
+        )}
+
+        {/* Zone document : toute la hauteur restante, défilement indépendant */}
+        <section className="docarea">
           {showTrash ? (
             <>
               <h2>Corbeille</h2>
@@ -311,39 +438,38 @@ export default function MemorySpace() {
             </>
           ) : current ? (
             <>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
-                <strong>{current.path}</strong>
-                <span>
-                  <button className={mode === 'edit' ? 'primary' : ''} onClick={() => setMode('edit')}>Éditer</button>
-                  <button className={mode === 'preview' ? 'primary' : ''} onClick={() => setMode('preview')}>Aperçu</button>
-                </span>
-              </div>
-              {current.tags.length > 0 && (
-                <p className="muted">{current.tags.map((t) => <span key={t} className="badge active" style={{ marginRight: 4 }}>#{t}</span>)}</p>
+              {/* Propriétés escamotables (masquées en concentration) */}
+              {prefs.propsOpen && !concentration && (current.tags.length > 0 || current.links.length > 0 || backlinks.length > 0) && (
+                <div className="props">
+                  {current.tags.map((t) => <span key={t} className="badge active" style={{ marginRight: 4 }}>#{t}</span>)}
+                  {current.links.length > 0 && <span>Liens : {current.links.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</span>}
+                  {backlinks.length > 0 && <span> · Backlinks : {backlinks.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</span>}
+                </div>
               )}
-              {current.links.length > 0 && (
-                <p className="muted">Liens : {current.links.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</p>
-              )}
-              {backlinks.length > 0 && (
-                <p className="muted">Backlinks : {backlinks.map((l) => <button key={l} className="linklike" onClick={() => openLink(l)}>[[{l}]]</button>)}</p>
-              )}
-              {mode === 'edit' ? (
+              {(prefs.mode === 'concentration' ? prefs.prevMode : prefs.mode) === 'lecture' ? (
+                <Reader doc={{ path: current.path, content: draft }} vault={vault} onLink={openLink}
+                  width={concentration ? 'full' : prefs.readWidth} fontSize={prefs.fontSize}
+                  tocOpen={!concentration && prefs.tocOpen} onToggleToc={() => updatePrefs({ tocOpen: !prefs.tocOpen })} />
+              ) : (prefs.mode === 'edition' || prefs.mode === 'concentration') && prefs.preview && !concentration ? (
+                <div className="edit-split" id="edit-split">
+                  <div className="edit-pane" style={{ width: `${prefs.split}%` }}>
+                    <Writer value={draft} onChange={setDraft} onSave={() => void save()} readonly={readonly}
+                      autosave={autosave} onToggleAutosave={() => setAutosave(!autosave)} />
+                  </div>
+                  <div className="resizer" onMouseDown={startSplit} />
+                  <div className="edit-pane" style={{ flex: 1 }}>
+                    <Reader doc={{ path: current.path, content: draft }} vault={vault} onLink={openLink} width="full" fontSize={prefs.fontSize} tocOpen={false} />
+                  </div>
+                </div>
+              ) : (
                 <Writer value={draft} onChange={setDraft} onSave={() => void save()} readonly={readonly}
                   autosave={autosave} onToggleAutosave={() => setAutosave(!autosave)} />
-              ) : (
-                <Reader doc={{ path: current.path, content: draft }} vault={vault} onLink={openLink} />
               )}
-              <div className="row" style={{ marginTop: 8 }}>
-                <button className="primary" onClick={() => void save()} disabled={draft === current.content || readonly}>Enregistrer</button>
-                <button onClick={() => void renameDoc()} disabled={readonly}>Renommer</button>
-                <button onClick={() => void deleteDoc()} disabled={readonly}>Corbeille</button>
-                <span className="muted">SHA256 {current.sha256.slice(0, 12)}… · écriture atomique + versionnée</span>
-              </div>
             </>
           ) : (
             <p className="muted">Sélectionne une note dans l'explorateur, crée-en une, ou ouvre le journal du jour.</p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
