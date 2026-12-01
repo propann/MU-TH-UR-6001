@@ -4,14 +4,18 @@ import MemorySpace from './Memory';
 import WatchSpace from './Watch';
 import ConnectSpace from './Connect';
 import GraphSpace from './Graph';
+import LibrarySpace from './Library';
+import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 
-type Space = 'home' | 'chat' | 'memory' | 'graph' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'chat', label: 'Chat Mother', module: 'chat' },
   { id: 'memory', label: 'Memory', module: 'mother-memory' },
   { id: 'graph', label: 'Graphe', module: 'mother-memory' },
+  { id: 'library', label: 'Library', module: 'mother-memory' },
+  { id: 'canvas', label: 'Canvas', module: 'mother-memory' },
   { id: 'projects', label: 'Projects' },
   { id: 'watch', label: 'Watch', module: 'mother-watch' },
   { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
@@ -26,7 +30,7 @@ const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'settings', label: 'Settings' },
 ];
 
-// Graphe : lit le coffre par défaut pour afficher le graphe du coffre réel.
+// Graphe/Library : lit le coffre par défaut pour cibler le coffre réel.
 function GraphWrapper() {
   const [vault, setVault] = useState('memory');
   useEffect(() => {
@@ -35,6 +39,54 @@ function GraphWrapper() {
     }).catch(() => {});
   }, []);
   return <GraphSpace vault={vault} onOpen={() => { /* navigation gérée dans Memory */ }} />;
+}
+
+function LibraryWrapper() {
+  const [vault, setVault] = useState('memory');
+  useEffect(() => {
+    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    }).catch(() => {});
+  }, []);
+  return <LibrarySpace vault={vault} onOpenDoc={() => { /* ouvrir dans Memory */ }} />;
+}
+
+// Canvas : liste les dessins du coffre réel (lecture seule) + création dans le coffre de travail.
+function CanvasWrapper() {
+  const [vault, setVault] = useState('memory');
+  const [drawings, setDrawings] = useState<string[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [readonly, setReadonly] = useState(true);
+  useEffect(() => {
+    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    apiGet<{ resources: { path: string; kind: string }[] }>(`/api/vaults/${vault}/library`)
+      .then((r) => setDrawings(r.resources.filter((x) => x.kind === 'dessin').map((x) => x.path)))
+      .catch(() => {});
+  }, [vault]);
+  if (current) return <CanvasSpace vault={readonly ? vault : 'memory'} path={current} readonly={readonly} />;
+  return (
+    <div>
+      <h1>Canvas</h1>
+      <p className="muted">Dessins du coffre (lecture seule — les originaux Drive ne sont jamais modifiés) :</p>
+      {drawings.map((d) => (
+        <div key={d}><button className="linklike" onClick={() => { setCurrent(d); setReadonly(true); }}>🎨 {d}</button></div>
+      ))}
+      {drawings.length === 0 && <p className="muted">Aucun dessin (.canvas / .excalidraw.md) dans ce coffre.</p>}
+      <hr />
+      <button className="primary" onClick={async () => {
+        const name = prompt('Nom du nouveau dessin (coffre de travail memory) :', 'Dessin ' + new Date().toISOString().slice(0, 10) + '.canvas');
+        if (!name) return;
+        const p = name.endsWith('.canvas') ? name : name + '.canvas';
+        await apiPost('/api/docs/file', { vault: 'memory', path: p, content: JSON.stringify({ nodes: [], edges: [] }) });
+        setCurrent(p); setReadonly(false);
+      }}>+ Nouveau dessin (coffre de travail)</button>
+      <button onClick={() => setCurrent(null)} style={{ marginLeft: 8 }}>Retour à la liste</button>
+    </div>
+  );
 }
 
 function moduleState(inventory: ModuleInventory | null, moduleId: string | undefined): string {
@@ -257,13 +309,17 @@ export default function App() {
         {space === 'memory' && currentState !== 'active' && <Planned label="Memory" state={currentState} />}
         {space === 'graph' && currentState === 'active' && <GraphWrapper />}
         {space === 'graph' && currentState !== 'active' && <Planned label="Graphe" state={currentState} />}
+        {space === 'library' && currentState === 'active' && <LibraryWrapper />}
+        {space === 'library' && currentState !== 'active' && <Planned label="Library" state={currentState} />}
+        {space === 'canvas' && currentState === 'active' && <CanvasWrapper />}
+        {space === 'canvas' && currentState !== 'active' && <Planned label="Canvas" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

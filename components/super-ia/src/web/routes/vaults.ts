@@ -49,6 +49,11 @@ export async function handleVaultsRoute(
       sendJson(response, 200, { ok: true });
       return true;
     }
+    const libMatch = path.match(/^\/api\/vaults\/([^/]+)\/library$/);
+    if (libMatch && method === "GET") {
+      sendJson(response, 200, { resources: await vaults.library(decodeURIComponent(libMatch[1])) });
+      return true;
+    }
     const graphMatch = path.match(/^\/api\/vaults\/([^/]+)\/graph$/);
     if (graphMatch && method === "GET") {
       sendJson(response, 200, await vaults.graph(decodeURIComponent(graphMatch[1])));

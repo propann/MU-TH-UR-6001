@@ -232,23 +232,30 @@ export class VaultManager {
     const index = await this.readIndex(id);
     const mdFiles = Object.keys(index.files).filter((p) => p.toLowerCase().endsWith(".md"));
     const set = new Set(mdFiles);
-    const norm = (t: string) => t.replace(/\.md$/i, "").replace(/\\/g, "/").split("/").pop() ?? t;
-    // Résolution façon Obsidian : chemin exact, relatif au dossier, puis nom de note unique.
+    // Résolution façon Obsidian : on ignore ancre (#titre) et bloc (^id), on normalise
+    // les séparateurs et l'Unicode (NFC/NFD), puis : chemin exact → relatif au dossier → nom unique.
+    const stripRef = (t: string) => t.replace(/[#^].*$/, "").trim();
+    const variants = (t: string) => [t, t.normalize("NFC"), t.normalize("NFD")];
     const byBase = new Map<string, string[]>();
     for (const p of mdFiles) {
-      const b = p.replace(/\.md$/i, "").split("/").pop()!.toLowerCase();
-      (byBase.get(b) ?? byBase.set(b, []).get(b)!).push(p);
+      const b = p.replace(/\.md$/i, "").split("/").pop()!;
+      for (const v of variants(b.toLowerCase())) (byBase.get(v) ?? byBase.set(v, []).get(v)!).push(p);
     }
     const resolveTarget = (from: string, target: string): string | null => {
-      const raw = target.replace(/\.md$/i, "").replace(/\\/g, "/");
-      if (set.has(raw + ".md")) return raw + ".md";
-      if (set.has(raw)) return raw;
-      const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
-      const rel = (dir ? dir + "/" : "") + raw + ".md";
-      if (set.has(rel)) return rel;
-      const base = raw.split("/").pop()!.toLowerCase();
-      const cands = byBase.get(base) ?? [];
-      return cands.length === 1 ? cands[0] : null;
+      const raw0 = stripRef(target).replace(/\.md$/i, "").replace(/\\/g, "/");
+      for (const raw of variants(raw0)) {
+        if (set.has(raw + ".md")) return raw + ".md";
+        if (set.has(raw)) return raw;
+        const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+        const rel = (dir ? dir + "/" : "") + raw + ".md";
+        if (set.has(rel)) return rel;
+      }
+      const base0 = raw0.split("/").pop()!;
+      for (const v of variants(base0.toLowerCase())) {
+        const cands = byBase.get(v) ?? [];
+        if (cands.length === 1) return cands[0];
+      }
+      return null;
     };
     const edges: { from: string; to: string }[] = [];
     const broken: { from: string; target: string }[] = [];
@@ -269,6 +276,36 @@ export class VaultManager {
     }));
     const orphans = nodes.filter((n) => n.backlinks === 0 && n.links === 0).map((n) => n.path);
     return { nodes, edges, broken, orphans };
+  }
+
+  /**
+   * Knowledge Studio — Mother Library : ressources non-Markdown d'un coffre (depuis l'index
+   * local, sans parcours du coffre) : PDF, images, audio, vidéo, dessins, archives…
+   */
+  async library(id: string): Promise<{ path: string; folder: string; ext: string; size: number; mtime: string; kind: string }[]> {
+    const index = await this.readIndex(id);
+    const kindOf = (ext: string): string => {
+      if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) return "image";
+      if (ext === "pdf") return "pdf";
+      if (["mp3", "wav", "ogg", "flac", "m4a"].includes(ext)) return "audio";
+      if (["mp4", "webm", "mkv", "mov"].includes(ext)) return "video";
+      if (["canvas", "excalidraw", "excalidraw.md"].some((k) => ext === k || ext === "md" && false)) return "dessin";
+      if (["zip", "tar", "gz", "7z", "rar"].includes(ext)) return "archive";
+      if (["docx", "xlsx", "pptx", "odt"].includes(ext)) return "document";
+      if (["json", "base"].includes(ext)) return "données";
+      return "autre";
+    };
+    return Object.entries(index.files)
+      .filter(([p]) => !p.toLowerCase().endsWith(".md") || p.toLowerCase().endsWith(".excalidraw.md"))
+      .map(([p, info]) => {
+        const ext = (p.split(".").pop() ?? "").toLowerCase();
+        const folder = p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "(racine)";
+        let kind = kindOf(ext);
+        if (p.toLowerCase().endsWith(".excalidraw.md")) kind = "dessin";
+        if (p.toLowerCase().endsWith(".canvas")) kind = "dessin";
+        return { path: p, folder, ext, size: info.size, mtime: info.mtime, kind };
+      })
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path));
   }
 
   async backlinks(id: string, path: string): Promise<{ links: string[]; backlinks: string[] }> {

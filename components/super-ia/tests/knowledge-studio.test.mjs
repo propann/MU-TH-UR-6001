@@ -7,6 +7,8 @@ import { startWebServer } from "../dist/web/server.js";
 import { parseMarkdown, inlineTokens, tableOfContents, highlightCode } from "../dist/web/markdown.js";
 import { wrapSelection, linePrefix, insertBlock, searchReplace, countOccurrences, wikilink, renderTemplate } from "../dist/web/writer-ops.js";
 import { ReadingState } from "../dist/web/reading-state.js";
+import { parseCanvasJson, parseExcalidrawMd, detectCanvasFormat, lzDecompressFromBase64 } from "../dist/web/canvas-formats.js";
+import LZString from "lz-string";
 
 // Knowledge Studio — LOT 2 Reader : parseur Markdown sûr (aucun HTML brut),
 // état de lecture stocké hors coffre (favoris, historique, annotations).
@@ -140,6 +142,74 @@ test("graph : nœuds, arêtes résolues, liens cassés, orphelins (depuis l'inde
     const a = g.nodes.find((n) => n.path === "A.md");
     assert.equal(a.backlinks, 1);
     assert.equal(a.links, 2);
+  } finally {
+    await server.close();
+    await rm(home, { recursive: true, force: true });
+    await rm(vault, { recursive: true, force: true });
+  }
+});
+
+test("canvas : import read-only JSON Canvas et .excalidraw.md, propriétés préservées", () => {
+  const canvasJson = JSON.stringify({
+    nodes: [
+      { id: 1, type: "text", x: 10, y: 20, text: "Schéma", couleur: "rouge" },
+      { id: 2, type: "rectangle", x: 50, y: 60, width: 100, height: 40 },
+      { id: 3, type: "draw", x: 0, y: 0, points: [[0, 0], [10, 10]] },
+    ],
+    edges: [{ id: 9, fromNode: 2, toNode: 1 }],
+    appState: { viewBackgroundColor: "#ffffff" },
+  });
+  const doc = parseCanvasJson(canvasJson);
+  assert.equal(doc.elements.length, 4); // 3 nœuds + 1 arête
+  assert.equal(doc.elements[0].type, "text");
+  assert.equal(doc.elements[0].raw.couleur, "rouge"); // propriété non reconnue préservée
+  assert.ok(doc.elements.some((e) => e.type === "arrow"));
+  assert.equal(doc.appState?.viewBackgroundColor, "#ffffff");
+
+  const exca = "# Dessin\n\n```json\n" + JSON.stringify({
+    elements: [
+      { id: "a", type: "rectangle", x: 0, y: 0, width: 50, height: 50 },
+      { id: "b", type: "arrow", x: 0, y: 0, points: [[0, 0], [80, 0]] },
+      { id: "c", type: "text", x: 5, y: 5, text: "PC1" },
+      { id: "d", type: "rectangle", isDeleted: true, x: 0, y: 0, width: 1, height: 1 },
+    ],
+  }) + "\n```\n";
+  const edoc = parseExcalidrawMd(exca);
+  assert.equal(edoc.elements.length, 3); // élément supprimé ignoré
+  assert.ok(edoc.elements.some((e) => e.type === "arrow" && e.x2 === 80));
+  assert.throws(() => parseExcalidrawMd("pas de bloc json"), /introuvable/);
+  assert.equal(detectCanvasFormat("a.canvas"), "canvas");
+  assert.equal(detectCanvasFormat("b.excalidraw.md"), "excalidraw");
+  assert.equal(detectCanvasFormat("c.md"), null);
+  // Round-trip LZ-string (blocs compressed-json réels d'Excalidraw)
+  const scene = JSON.stringify({ type: "excalidraw", elements: [{ id: "x", type: "rectangle", x: 1, y: 2, width: 3, height: 4 }] });
+  const compressed = LZString.compressToBase64(scene);
+  const docLz = parseExcalidrawMd("# D\n\n```compressed-json\n" + compressed + "\n```\n");
+  assert.equal(docLz.elements.length, 1);
+  assert.equal(docLz.elements[0].type, "rect");
+  assert.equal(lzDecompressFromBase64(compressed), scene);
+});
+
+test("library : ressources non-md depuis l'index, kinds, excalidraw.md = dessin", async () => {
+  const home = await mkdtemp(join(tmpdir(), "ks-lib-"));
+  const vault = await mkdtemp(join(tmpdir(), "ks-lvault-"));
+  await mkdir(join(vault, "Attachments"), { recursive: true });
+  await writeFile(join(vault, "Note.md"), "# N\n![i](Attachments/a.png)\n");
+  await writeFile(join(vault, "Attachments", "a.png"), "x");
+  await writeFile(join(vault, "doc.pdf"), "%PDF");
+  await writeFile(join(vault, "Dessin.excalidraw.md"), "# d\n```json\n{\"elements\":[]}\n```\n");
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b ?? {}) });
+    const vid = (await (await post("/api/vaults/mount", { path: vault })).json()).vault.id;
+    await post(`/api/vaults/${vid}/scan`, {});
+    const r = await (await fetch(`${base}/api/vaults/${vid}/library`)).json();
+    const byPath = Object.fromEntries(r.resources.map((x) => [x.path, x]));
+    assert.equal(byPath["Attachments/a.png"].kind, "image");
+    assert.equal(byPath["doc.pdf"].kind, "pdf");
+    assert.equal(byPath["Dessin.excalidraw.md"].kind, "dessin");
+    assert.ok(!("Note.md" in byPath), "les .md purs ne sont pas des ressources Library");
   } finally {
     await server.close();
     await rm(home, { recursive: true, force: true });
