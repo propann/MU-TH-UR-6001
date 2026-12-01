@@ -139,6 +139,11 @@ function isAllowedHostHeader(header: string, ...ports: Array<number | undefined>
   }
   hostname = hostname.toLowerCase();
   if (!/^[a-z0-9.-]+$|^[[0-9a-f:]+$/.test(hostname) && hostname !== "") return false;
+  // RC3 Mother Cloud : allowlist explicite opt-in pour déploiement derrière gateway/proxy
+  // (Coolify). Correspondance exacte, sans wildcard, déclarée par l'opérateur ; le port
+  // public appartient au proxy, donc non vérifié pour ces domaines.
+  const extra = (process.env.MOTHER_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (extra.includes(hostname)) return true;
   if (port !== undefined && !Number.isInteger(port)) return false;
   if (port !== undefined && !ports.some((p) => p !== undefined && p === port)) return false;
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname.endsWith(".local")) return true;
@@ -655,7 +660,11 @@ function positiveInteger(value: string | null, fallback: number, maximum: number
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
   const host = options.host ?? DEFAULT_HOST;
   const requestedPort = options.port ?? DEFAULT_PORT;
-  if (!isLoopbackHost(host)) {
+  // RC3 Mother Cloud : écoute non-loopback UNIQUEMENT sur opt-in explicite, réservé au
+  // conteneur docker derrière le proxy TLS (jamais sur un hôte nu). Le port reste non
+  // publié côté hôte (compose bind 127.0.0.1) et l allowlist Host s'applique toujours.
+  const allowNonLoopback = process.env.MOTHER_ALLOW_NON_LOOPBACK === "1";
+  if (!isLoopbackHost(host) && !allowNonLoopback) {
     throw new Error("Le serveur web Super IA refuse toute écoute hors boucle locale.");
   }
   if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65_535) {
