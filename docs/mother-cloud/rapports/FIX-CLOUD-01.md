@@ -111,7 +111,7 @@ Secrets runtime : `MOTHER_GATEWAY_BASIC_HASH` (bcrypt, requis), `RESTIC_PASSWORD
 ## 8. Publication
 
 - Commits par lot sur `feat/mother-cloud-coolify` (voir `git log`), push sans force.
-- SHA de tête au moment du rapport : voir `git rev-parse HEAD` de la branche (dernier commit FIX-CLOUD-01).
+- SHA de tête publié : `c06a1c2` (docs FIX-CLOUD-01). Commits : 07d00f0 (opt-ins core), 7ff3b4a (stack), 5404a17 (fiche Coolify), c06a1c2 (docs+rapport).
 
 ## 9. Procédure de redéploiement (opérateur)
 
