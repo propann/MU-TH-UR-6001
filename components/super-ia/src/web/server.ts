@@ -1444,6 +1444,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const rel = url.pathname === "/sonic" ? "sonic-engine.html" : url.pathname.slice("/sonic/".length);
         const target = resolve(sonicRoot, rel);
         if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
+        // CSP dédiée à la route /sonic : le moteur Strudel compile les patterns via eval,
+        // 'unsafe-eval' est donc requis ici uniquement. Toutes les autres routes gardent
+        // la CSP globale durcie (FIX-04). frame-ancestors 'self' conservé : /sonic ne peut
+        // être embarqué que par Mother Desktop (même origine).
+        response.setHeader("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' data:; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
         try {
           const body = await readFile(target);
           const ext = target.slice(target.lastIndexOf("."));
