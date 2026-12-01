@@ -106,6 +106,47 @@ test('Phase 2 : en-tête Host non autorisé -> 421 (anti DNS-rebinding)', async 
   }
 });
 
+test('RC3 : écoute non-loopback refusée sans opt-in, autorisée avec MOTHER_ALLOW_NON_LOOPBACK=1 (conteneur)', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'rc3-bind-'));
+  const prev = process.env.MOTHER_ALLOW_NON_LOOPBACK;
+  let server;
+  try {
+    delete process.env.MOTHER_ALLOW_NON_LOOPBACK;
+    await assert.rejects(() => startWebServer({ port: 0, host: '0.0.0.0', controlHome: home, embedding: null }), /hors boucle locale/);
+    process.env.MOTHER_ALLOW_NON_LOOPBACK = '1';
+    server = await startWebServer({ port: 0, host: '127.0.0.1', controlHome: home, embedding: null });
+    assert.ok(server.port > 0);
+  } finally {
+    if (prev === undefined) delete process.env.MOTHER_ALLOW_NON_LOOPBACK; else process.env.MOTHER_ALLOW_NON_LOOPBACK = prev;
+    if (server) await server.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('RC3 : MOTHER_ALLOWED_HOSTS autorise un domaine exact déclaré (gateway Coolify), wildcard refusé', async () => {
+  const transport = memoryHttp(), originalFetch = globalThis.fetch;
+  const home = await mkdtemp(join(tmpdir(), 'rc3-host-'));
+  let server;
+  const prev = process.env.MOTHER_ALLOWED_HOSTS;
+  try {
+    globalThis.fetch = async () => Response.json({ models: [] });
+    process.env.MOTHER_ALLOWED_HOSTS = 'cloud.mother.example, gateway.mother.example:3000';
+    server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+    const base = `http://127.0.0.1:${server.port}`;
+    // domaine exact déclaré (avec et sans port autorisé) -> accepté
+    assert.equal((await transport.request(`${base}/healthz`, { headers: { host: `cloud.mother.example:${server.port}` } })).status, 200);
+    // domaine non déclaré -> toujours 421
+    assert.equal((await transport.request(`${base}/healthz`, { headers: { host: `evil.mother.example:${server.port}` } })).status, 421);
+    // sous-domaine non déclaré -> 421 (pas de wildcard implicite)
+    assert.equal((await transport.request(`${base}/healthz`, { headers: { host: `x.cloud.mother.example:${server.port}` } })).status, 421);
+  } finally {
+    if (prev === undefined) delete process.env.MOTHER_ALLOWED_HOSTS; else process.env.MOTHER_ALLOWED_HOSTS = prev;
+    if (server) await server.close();
+    transport.restore(); globalThis.fetch = originalFetch;
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 test('Phase 2 : Origin étranger refusé sur toute méthode à effet (pas seulement POST)', async () => {
   const transport = memoryHttp(), originalFetch = globalThis.fetch;
   const home = await mkdtemp(join(tmpdir(), 'fix04-origin-'));
