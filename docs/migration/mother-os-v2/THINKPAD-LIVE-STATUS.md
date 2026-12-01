@@ -1,6 +1,6 @@
 # THINKPAD — statut live Mother V2
 
-Date : 2026-12-01, ~07:45 (session 3). Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche : `workstation/thinkpad-v2` (base `origin/feat/mother-v2-first-contact` @ `1490cef`, tag `v2.0.0-rc.1` ; **aucun RC2 publié à ce jour**).
+Date : 2026-12-01, ~08:30 (session 4 — réseau). Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche : `workstation/thinkpad-v2` (base `origin/feat/mother-v2-first-contact` @ `1490cef`, tag `v2.0.0-rc.1` ; toujours **aucun RC2** ; nouvelles branches vues : `feat/mother-v2-watch`, `feat/mother-v2-knowledge-studio`).
 
 ## Services réels
 
@@ -52,7 +52,7 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 
 - Identité persistante créée : id `mother-core`, empreinte `f23d6f59c501…99cbc` (ECDSA P-256, clé privée 0600 dans `~/.mother-thinkpad/connect/`, jamais exposée par l'API).
 - Machines appairées : aucune pour l'instant. Invitation créée (jeton 24 o, TTL 10 min) pour préparer le premier appairage.
-- Audit LAN (session 3, corrigé) : `.132` répond sur **8765** (HTTP SuperIA mode obsidian) et **8766 = nginx/FreqUI, console Quant en lecture seule** (`/healthz` → `frequi-azoth`) — **8766 n'est PAS du mTLS**. Aucun port mTLS mother-link joignable depuis le ThinkPad dans la plage scannée ; l'enrollment de node-002 se fera par échange d'empreintes hors bande (voir `THINKPAD-PAIRING-NODE002.md`). Identité client `thinkpad-core` générée localement (empreinte `db87b0a9…d0298`, clé 0600, jamais copiée). Aucun port Internet ouvert ; VPS non touché ; WireGuard préparé seulement.
+- **Topologie réseau réelle (session 4, voir THINKPAD-NETWORK.md)** : node-001 = `.132:8767` mTLS (firewall peer-only, filtré depuis le ThinkPad — non contourné) ; **`.132:8766` = FreqUI/Quant RO (nginx), PAS mother-link** ; node-002 = `.128:8766` mTLS (Windows RTX 4060 Ti) ; chemin autorisé ThinkPad→réseau = **routeur `.132:8765`** (`router: "mother-link"`). IA distribuée qualifiée via 8765 : node-002 4b → **52,89 tok/s**, qwen3:14b → 23,5 tok/s, auto → qwen3:8b 20,73 tok/s (vs 11,59 tok/s local CPU) ; erreur propre si modèle sans nœud. Appairage direct préparé (empreinte `thinkpad-core` `db87b0a9…`) + ordre de mission serveur séparé (`MISSION-SERVEUR-COMMUN.md`). Aucun port Internet ouvert ; VPS non touché.
 
 ## Quant
 
