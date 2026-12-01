@@ -8,13 +8,16 @@
 export type MdBlock =
   | { type: "heading"; level: number; text: string; anchor: string }
   | { type: "paragraph"; text: string }
-  | { type: "list"; ordered: boolean; items: string[] }
+  // V19 : items reste string[] (compat tests) ; tasks[i] non null = case à cocher (done = cochée)
+  | { type: "list"; ordered: boolean; items: string[]; tasks?: ({ done: boolean } | null)[] }
   | { type: "code"; lang: string; code: string }
   | { type: "table"; head: string[]; rows: string[][] }
   | { type: "quote"; text: string }
+  // V19 : callout compatible Obsidian (> [!note] …) — kind en minuscules, texte jamais en HTML brut
+  | { type: "callout"; kind: string; title: string; text: string }
   | { type: "hr" };
 
-export interface MdToken { kind: "text" | "bold" | "code" | "link" | "wikilink" | "image"; text: string; target?: string; alt?: string }
+export interface MdToken { kind: "text" | "bold" | "italic" | "code" | "link" | "wikilink" | "image"; text: string; target?: string; alt?: string }
 
 /** Slug d'ancre pour les titres ( sommaire cliquable ). */
 export function anchorOf(text: string, used: Set<string>): string {
@@ -36,7 +39,7 @@ export function inlineTokens(text: string): MdToken[] {
     else if (m[5] !== undefined) out.push({ kind: "wikilink", target: m[5].split("|")[0].trim(), text: m[5] });
     else if (m[7] !== undefined) out.push({ kind: "bold", text: m[7] });
     else if (m[9] !== undefined) out.push({ kind: "code", text: m[9] });
-    else if (m[11] !== undefined) out.push({ kind: "text", text: m[0], } as MdToken); // italique : rendu tel quel
+    else if (m[11] !== undefined) out.push({ kind: "italic", text: m[11] }); // V19 : italique rendu <em>
     else if (m[13] !== undefined) out.push({ kind: "link", text: m[13], target: m[14] });
     last = m.index + m[0].length;
   }
@@ -85,10 +88,19 @@ export function parseMarkdown(src: string): MdBlock[] {
     if (li) {
       flushPara();
       const ordered = /^\d+\./.test(li[1]);
-      const items: string[] = [li[2]];
+      const items: string[] = [];
+      const tasks: ({ done: boolean } | null)[] = [];
+      const pushItem = (raw: string) => {
+        const tm = raw.match(/^\[( |x|X)\]\s+(.*)$/); // V19 : case à cocher Obsidian
+        if (tm) { items.push(tm[2]); tasks.push({ done: tm[1].toLowerCase() === "x" }); }
+        else { items.push(raw); tasks.push(null); }
+      };
+      pushItem(li[2]);
       i++;
-      while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) { items.push(lines[i].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/)![1]); i++; }
-      blocks.push({ type: "list", ordered, items });
+      while (i < lines.length && /^\s*([-*+]|\d+\.)\s+/.test(lines[i])) { pushItem(lines[i].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/)![1]); i++; }
+      const block: MdBlock = { type: "list", ordered, items };
+      if (tasks.some((t) => t !== null)) block.tasks = tasks; // V19
+      blocks.push(block);
       continue;
     }
     if (/^\s*---+\s*$/.test(line)) { flushPara(); blocks.push({ type: "hr" }); i++; continue; }
@@ -96,7 +108,13 @@ export function parseMarkdown(src: string): MdBlock[] {
       flushPara();
       const q: string[] = [];
       while (i < lines.length && /^\s*>\s?/.test(lines[i])) { q.push(lines[i].replace(/^\s*>\s?/, "")); i++; }
-      blocks.push({ type: "quote", text: q.join("\n") });
+      // V19 : callout Obsidian > [!kind] titre optionnel
+      const cm = q[0].match(/^\[!([A-Za-z]+)\]\s*(.*)$/);
+      if (cm) {
+        blocks.push({ type: "callout", kind: cm[1].toLowerCase(), title: cm[2].trim(), text: q.slice(1).join("\n") });
+      } else {
+        blocks.push({ type: "quote", text: q.join("\n") });
+      }
       continue;
     }
     if (line.trim() === "") { flushPara(); i++; continue; }

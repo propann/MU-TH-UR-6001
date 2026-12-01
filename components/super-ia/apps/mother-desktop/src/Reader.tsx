@@ -16,6 +16,7 @@ function Marked({ text, query }: { text: string; query: string }) {
 function Inline({ text, onLink, currentDir, vault, query }: { text: string; onLink: (t: string) => void; currentDir: string; vault: string; query: string }) {
   return <>{inlineTokens(text).map((t, i) => {
     if (t.kind === 'bold') return <strong key={i}><Marked text={t.text} query={query} /></strong>;
+    if (t.kind === 'italic') return <em key={i}><Marked text={t.text} query={query} /></em>;
     if (t.kind === 'code') return <code key={i}>{t.text}</code>;
     if (t.kind === 'wikilink') return <button key={i} className="linklike" onClick={() => onLink(t.target!)}>{`[[${t.text}]]`}</button>;
     if (t.kind === 'link' && t.target && !/^https?:/i.test(t.target)) return <button key={i} className="linklike" onClick={() => onLink(t.target!)}>{t.text}</button>;
@@ -40,9 +41,23 @@ function Block({ block, onLink, currentDir, vault, zoom, query }: { block: any; 
       return <Tag id={block.anchor} style={{ fontSize: `${zoom}em` }}>{mark(block.text)}</Tag>;
     }
     case 'paragraph': return <p>{block.text.split('\n').map((l: string, i: number) => <span key={i}>{i > 0 && <br />}<Inline text={l} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></span>)}</p>;
-    case 'list': return block.ordered
-      ? <ol>{block.items.map((it: string, i: number) => <li key={i}><Inline text={it} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></li>)}</ol>
-      : <ul>{block.items.map((it: string, i: number) => <li key={i}><Inline text={it} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></li>)}</ul>;
+    case 'list': {
+      const items = block.items.map((it: string, i: number) => {
+        const task = block.tasks?.[i];
+        const content = <Inline text={it} onLink={onLink} currentDir={currentDir} vault={vault} query={query} />;
+        return task
+          ? <li key={i}><input type="checkbox" checked={task.done} readOnly disabled /> {content}</li>
+          : <li key={i}>{content}</li>;
+      });
+      if (!block.ordered && block.tasks?.some(Boolean)) return <ul className="tasks">{items}</ul>;
+      return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
+    }
+    case 'callout': return (
+      <div className={`callout ${block.kind}`}>
+        <div className="callout-title">! {block.kind}{block.title ? ` — ${block.title}` : ''}</div>
+        {block.text.split('\n').map((l: string, i: number) => <p key={i} style={{ margin: '4px 0' }}><Inline text={l} onLink={onLink} currentDir={currentDir} vault={vault} query={query} /></p>)}
+      </div>
+    );
     case 'code': return (
       <pre style={{ fontSize: `${zoom * 0.85}em` }}><div className="muted" style={{ fontSize: '0.75em' }}>{block.lang || 'code'}</div>
         <code>{highlightCode(block.code, block.lang).map((t: any, i: number) => <span key={i} style={t.isKeyword ? { color: '#7ee787' } : undefined}>{t.text}</span>)}</code>
@@ -61,11 +76,23 @@ function Block({ block, onLink, currentDir, vault, zoom, query }: { block: any; 
   }
 }
 
-export default function Reader({ doc, vault, onLink }: { doc: { path: string; content: string }; vault: string; onLink: (t: string) => void }) {
+interface ReaderProps {
+  doc: { path: string; content: string };
+  vault: string;
+  onLink: (t: string) => void;
+  width?: number | 'full';   // V19 : largeur de lecture réglable
+  fontSize?: number;         // V19 : taille de base en px
+  tocOpen?: boolean;         // V19 : sommaire escamotable (contrôlé par Memory)
+  onToggleToc?: () => void;
+}
+
+export default function Reader({ doc, vault, onLink, width = 'full', fontSize, tocOpen: tocOpenProp, onToggleToc }: ReaderProps) {
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [query, setQuery] = useState('');
-  const [tocOpen, setTocOpen] = useState(true);
+  const [tocOpenLocal, setTocOpenLocal] = useState(true);
+  const tocOpen = tocOpenProp ?? tocOpenLocal;
+  const setTocOpen = (v: boolean) => { if (onToggleToc) onToggleToc(); else setTocOpenLocal(v); };
   const [favorite, setFavorite] = useState(false);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [note, setNote] = useState('');
@@ -90,37 +117,34 @@ export default function Reader({ doc, vault, onLink }: { doc: { path: string; co
     setAnnotations((a) => [r.annotation, ...a]); setNote(''); setSelQuote('');
   };
 
+  const baseSize = fontSize ?? 15;
   const body = isPdf ? (
-    <embed src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} type="application/pdf" style={{ width: '100%', height: '75vh' }} />
+    <embed src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} type="application/pdf" style={{ width: '100%', height: 'calc(100vh - 200px)' }} />
   ) : isImage ? (
-    <img alt={doc.path} src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} style={{ maxWidth: '100%', fontSize: `${zoom}em` }} />
+    <img alt={doc.path} src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} style={{ maxWidth: '100%' }} />
   ) : (
-    <div style={{ fontSize: `${zoom}em`, lineHeight: 1.6 }}>
+    <div className="reader-doc" style={{ fontSize: `${(baseSize * zoom).toFixed(1)}px`, lineHeight: 1.65 }}>
       {blocks.map((b, i) => <Block key={i} block={b} onLink={onLink} currentDir={currentDir} vault={vault} zoom={zoom} query={query} />)}
     </div>
   );
 
   return (
-    <div className={fullscreen ? 'reader-fullscreen' : ''}>
-      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
-        <strong>Reader</strong>
-        <span className="muted">{doc.path}</span>
-        {!isPdf && !isImage && <button onClick={() => setTocOpen(!tocOpen)}>{tocOpen ? 'Masquer sommaire' : 'Sommaire'}</button>}
+    <div className={fullscreen ? 'reader-fullscreen' : ''} style={fullscreen ? undefined : { display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0, flex: 1, minWidth: 0 }}>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center', flex: 'none' }}>
+        {!isPdf && !isImage && <button onClick={() => setTocOpen(!tocOpen)}>{tocOpen ? '▸ Sommaire' : '▸ Sommaire'}</button>}
         <button onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(2)))}>A−</button>
         <button onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))}>A+</button>
         <button onClick={() => setFullscreen(!fullscreen)}>{fullscreen ? 'Quitter plein écran' : 'Plein écran'}</button>
         <button onClick={async () => setFavorite((await apiPost<{ favorite: boolean }>('/api/reading/favorites', { vault, path: doc.path })).favorite)}>
-          {favorite ? '★ Favori' : '☆ Favori'}
+          {favorite ? '★' : '☆'}
         </button>
         {!isPdf && !isImage && (
-          <>
-            <input placeholder="Rechercher dans le document…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
-          </>
+          <input placeholder="Rechercher dans le document…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 160, width: 'auto' }} />
         )}
       </div>
-      <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flex: 1, minHeight: 0, minWidth: 0 }}>
         {tocOpen && !isPdf && !isImage && toc.length > 0 && (
-          <div className="panel" style={{ minWidth: 200, maxWidth: 260, maxHeight: '70vh', overflow: 'auto' }}>
+          <div className="panel" style={{ minWidth: 180, maxWidth: 240, maxHeight: 'calc(100vh - 220px)', overflow: 'auto', flex: 'none' }}>
             <strong>Sommaire</strong>
             {toc.map((t) => (
               <div key={t.anchor} style={{ marginLeft: (t.level - 1) * 12 }}>
@@ -129,7 +153,7 @@ export default function Reader({ doc, vault, onLink }: { doc: { path: string; co
             ))}
           </div>
         )}
-        <div className="panel" style={{ flex: 1, minWidth: 0, maxHeight: fullscreen ? '92vh' : '70vh', overflow: 'auto' }}>
+        <div className={`read-wrap ${width === 'full' ? 'wfull' : `w${width}`}`} style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: 'auto', maxHeight: fullscreen ? '92vh' : 'calc(100vh - 210px)' }}>
           {body}
           {!isPdf && !isImage && (
             <div className="panel" style={{ marginTop: 16 }}>

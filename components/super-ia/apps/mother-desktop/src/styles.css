@@ -125,3 +125,82 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 blockquote { border-left: 3px solid var(--accent, #4caf7d); margin: 8px 0; padding: 4px 12px; opacity: 0.9; }
 pre { background: rgba(255,255,255,0.05); padding: 10px; overflow-x: auto; border-radius: 4px; }
 mark { background: rgba(255, 220, 80, 0.35); color: inherit; }
+
+/* ── V19 DOCUMENT FIRST ─────────────────────────────────────────────── */
+/* Document = élément principal : hauteur utile pleine, panneaux escamotables,
+   défilement indépendant. */
+.content { padding: 10px 14px; min-width: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+#root { height: 100vh; }
+#root.side-collapsed { grid-template-columns: 46px 1fr; }
+#root.side-collapsed .side { padding: 10px 6px; overflow: hidden; }
+#root.side-collapsed .brand { font-size: 13px; text-align: center; }
+#root.side-collapsed .nav-family { display: none; }
+#root.side-collapsed .nav button { font-size: 0; padding: 7px 0; text-align: center; }
+#root.side-collapsed .nav button .dot { margin-right: 0; }
+.side-toggle { width: 100%; margin-bottom: 6px; }
+
+/* Mode concentration : tout ce qui n'est pas le document disparaît. */
+body.concentration #root { grid-template-columns: 1fr; }
+body.concentration .side { display: none; }
+body.concentration .content { padding: 6px 10px; }
+
+/* Memory — barre compacte unique (fil d'Ariane + coffre + actions) */
+.mem { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.mem-topbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mem-topbar .crumb { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.mem-topbar input, .mem-topbar select { width: auto; padding: 5px 8px; font-size: 12px; }
+.mem-topbar button { padding: 5px 9px; font-size: 10px; }
+.mem-topbar .spacer { flex: 1; }
+
+/* Onglets de documents + navigation */
+.mem-tabs { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.mem-tab { border: 1px solid var(--line); border-bottom: none; border-radius: 4px 4px 0 0; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 11px; text-transform: none; letter-spacing: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-tab.active { color: var(--green); background: var(--panel); border-color: var(--line2); }
+.mem-tab .x { margin-left: 6px; opacity: .6; }
+.mem-navbtns { margin-left: auto; display: flex; gap: 4px; }
+.mem-navbtns button { padding: 3px 8px; font-size: 11px; }
+
+/* Corps : explorateur redimensionnable + zone document pleine hauteur */
+.mem-body { display: flex; gap: 0; flex: 1; min-height: 0; }
+.explorer { border-right: 1px solid var(--line); overflow: auto; padding: 8px; min-height: 0; flex: none; }
+.explorer h3 { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; margin: 8px 0 4px; }
+.resizer { flex: none; width: 5px; cursor: col-resize; background: transparent; }
+.resizer:hover { background: var(--line2); }
+.docarea { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 10px 14px; }
+body.concentration .explorer, body.concentration .resizer { display: none; }
+
+/* Barre de mode compacte */
+.mem-modebar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mem-modebar button { padding: 4px 9px; font-size: 10px; }
+.mem-modebar button.active { background: var(--green); color: #001a08; border-color: var(--green); font-weight: 700; }
+.mem-modebar select, .mem-modebar input[type="range"] { width: auto; padding: 2px 6px; font-size: 11px; }
+.mem-modebar .muted { font-size: 11px; }
+
+/* Propriétés (tags/liens/backlinks) escamotables */
+.props { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 6px 10px; margin-bottom: 8px; font-size: 12px; }
+
+/* Lecture : largeur réglable centrée */
+.read-wrap { margin: 0 auto; }
+.read-wrap.w720 { max-width: 720px; }
+.read-wrap.w960 { max-width: 960px; }
+.read-wrap.w1200 { max-width: 1200px; }
+.read-wrap.wfull { max-width: 100%; }
+
+/* Édition : split éditeur/aperçu redimensionnable */
+.edit-split { display: flex; flex: 1; min-height: 0; }
+.edit-pane { overflow: auto; min-width: 0; }
+.doc-editor { height: calc(100vh - 260px); min-height: 300px; resize: none; }
+body.concentration .doc-editor { height: calc(100vh - 150px); }
+
+/* Rendu V19 : callouts, cases, italiques, tableaux défilants */
+.callout { border: 1px solid var(--line2); border-left: 4px solid var(--amber); background: var(--panel2); border-radius: 4px; padding: 8px 12px; margin: 10px 0; }
+.callout .callout-title { font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .08em; color: var(--amber); }
+.callout.note, .callout.info { border-left-color: var(--green); } .callout.note .callout-title, .callout.info .callout-title { color: var(--green); }
+.callout.warning { border-left-color: var(--amber); }
+.callout.danger { border-left-color: var(--red); } .callout.danger .callout-title { color: var(--red); }
+ul.tasks { list-style: none; padding-left: 4px; }
+ul.tasks li { display: flex; gap: 8px; align-items: baseline; }
+ul.tasks input { width: auto; padding: 0; }
+.reader-doc table { display: block; overflow-x: auto; max-width: 100%; }
+.reader-doc img { max-width: 100%; height: auto; }
+.reader-doc pre { max-width: 100%; }

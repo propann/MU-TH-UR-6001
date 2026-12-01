@@ -253,3 +253,17 @@ test("API reading : routes loopback, annotations jamais dans le coffre monté", 
     await rm(vault, { recursive: true, force: true });
   }
 });
+
+test("V19 parseur : callouts Obsidian, cases à cocher, italique", () => {
+  const blocks = parseMarkdown("> [!warning] Attention\n> détails\n\n- [ ] ouverte\n- [x] faite\n- simple\n");
+  const callout = blocks.find((b) => b.type === "callout");
+  assert.ok(callout, "bloc callout présent");
+  assert.equal(callout.kind, "warning");
+  assert.equal(callout.title, "Attention");
+  assert.match(callout.text, /détails/);
+  const list = blocks.find((b) => b.type === "list");
+  assert.deepEqual(list.tasks, [{ done: false }, { done: true }, null]);
+  assert.deepEqual(list.items, ["ouverte", "faite", "simple"]);
+  const toks = inlineTokens("*it* **g**");
+  assert.deepEqual(toks.map((t) => t.kind), ["italic", "text", "bold"]);
+});
