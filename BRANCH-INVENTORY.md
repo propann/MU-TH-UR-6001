@@ -81,3 +81,51 @@ Légende : ahead/behind = commits propres / commits de la base manquants. files 
 - **Recherche Quant préservée** : `research/quant-lab-v2`, `feat/eio-hyperliquid-recherche`, `feat/quant-trading-independant` (aucun bot actif modifié, aucun trading réel).
 - **Tags existants** : v2.0.0-rc.1, v2.0.0-rc.2. **Tags de préservation ajoutés** : 7 tags `archive/*`.
 - **Sauvegarde** : bundle vérifié `/tmp/MU-TH-UR-6001-backup-nostromo04c.bundle` (2,9 Mo, historique complet, `git bundle verify` OK).
+
+## Mise à jour NOSTROMO-05A LOT 1 (2026-12-01, base `integration/nostromo-v2-unified` @ 6ac4f571)
+
+- 6 PR ouvertes détectées (branches protégées : `feat/mother-link`, `feat/mother-tool-guard`, `ci/mother-ai-lab`, `fix/quant-research-ci`, `feat/sonic-lab-finition`, `develop`).
+- 1 worktree actif (clone principal). Aucun déploiement local ne dépend d'une branche supprimable.
+- **Vague 1 — 37 branches contenues dans `integration/nostromo-v2-unified` (`merge-base --is-ancestor` OUI), sans PR ouverte, hors liste de conservation. Toutes taguées `archive/<branche>` (42 tags archive au total).**
+
+Liste exacte proposée pour suppression (EN ATTENTE de validation opérateur — aucune suppression exécutée) :
+
+```
+feat/mother-link-services-rc5
+feat/mother-v2-asset-store
+feat/mother-v2-connect
+feat/mother-v2-core
+feat/mother-v2-creative-foundation
+feat/mother-v2-creative-lab
+feat/mother-v2-darkroom
+feat/mother-v2-desktop
+feat/mother-v2-first-contact
+feat/mother-v2-installer
+feat/mother-v2-installer-qualification
+feat/mother-v2-knowledge-studio
+feat/mother-v2-link
+feat/mother-v2-memory
+feat/mother-v2-photo-lab
+feat/mother-v2-photo-raw-engine
+feat/mother-v2-vault-connect
+feat/mother-v2-watch
+feat/rag-local-fts5
+feat/sonic-lab-integrated
+feat/superia-local-only
+fix/sonic-lab
+fix/v2-authentication
+fix/v2-foundation-ci
+fix/v2-network-security
+fix/v2-security-consolidation
+fix/v2-sonic-convergence
+fix/v2-tool-guard
+integration/mother-os-v2
+integration/mother-os-v2-rc2
+integration/mother-v2-foundation
+integration/obsidian-local-rc4
+integration/sonic-rag-fts5
+research/vibe-migration-audit
+workstation/pop-os-v2
+```
+
+Conservées : Cloud (`feat/fix-cloud-02`, `feat/nostromo-infra-01`, `feat/mother-private-cloud-study`, `integration/mother-cloud-rc2`, `feat/mother-cloud-coolify`), sécurité (`feat/nostromo-02`, `feat/link-security-01`), Memory UX (`feat/mother-memory-ux`), Quant (`research/quant-lab-v2`, `feat/eio-hyperliquid-recherche`, `feat/quant-trading-independant`), Sonic (`feat/sonic-lab-finition` + PR #4), fondations NOSTROMO, `main`, `develop`, branches avec PR ouvertes.
