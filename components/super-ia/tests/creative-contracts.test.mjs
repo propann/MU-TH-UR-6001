@@ -51,18 +51,14 @@ test('modules planned déclarés dans /api/modules sans fonctionnalités annonc�
     assert.ok(assetStore);
     assert.equal(assetStore.state, 'active');
     assert.ok(assetStore.capabilities.length > 0);
-    // V16 : darkroom est livré (active). Les ateliers non implémentés restent planned, sans fictif.
-    const darkroom = body.modules.find((x) => x.id === 'darkroom');
-    assert.ok(darkroom);
-    assert.equal(darkroom.state, 'active');
-    assert.ok(darkroom.capabilities.length > 0);
-    for (const id of ['creative-lab']) {
+    // V16/V17 : darkroom et creative-lab sont livrés (active).
+    for (const id of ['darkroom', 'creative-lab']) {
       const m = body.modules.find((x) => x.id === id);
       assert.ok(m, id);
-      assert.equal(m.state, 'planned');
-      assert.deepEqual(m.capabilities, []); // rien d'annoncé de fictif
-      assert.match(m.health.detail, /planned/);
+      assert.equal(m.state, 'active');
+      assert.ok(m.capabilities.length > 0);
     }
+    // Plus aucun atelier "planned" restant dans ce contrat : tous livrés ou retirés du registre.
     // V08 : mother-memory est désormais actif (coffre documentaire local réel).
     const memory = body.modules.find((x) => x.id === 'mother-memory');
     assert.ok(memory);

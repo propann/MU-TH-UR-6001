@@ -38,6 +38,8 @@ import { PhotoService } from "../photo/service.js";
 import { handlePhotosRoute } from "./routes/photos.js";
 import { handleDarkroomRoute } from "./routes/darkroom.js";
 import { DarkroomService } from "../darkroom/service.js";
+import { handleCreativeLabRoute } from "./routes/creative-lab.js";
+import { CreativeLabService } from "../creative-lab/service.js";
 import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
@@ -703,6 +705,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
   let darkroomPromise: Promise<DarkroomService> | undefined;
   const darkroom = () => darkroomPromise ??= photos().then((p) => DarkroomService.open(options.controlHome ?? resolveSuperIaHome(), p));
+
+  let creativeLabPromise: Promise<CreativeLabService> | undefined;
+  const creativeLab = () => creativeLabPromise ??= photos().then((p) => CreativeLabService.open(options.controlHome ?? resolveSuperIaHome(), p));
   // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
   let connectPromise: Promise<ConnectService> | undefined;
   const connect = () => connectPromise ??= (async () => {
@@ -782,6 +787,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V16 : Mother Darkroom — pellicules, négatifs, planches-contact, diptyques.
       if (url.pathname.startsWith("/api/darkroom")) {
         if (await handleDarkroomRoute(await darkroom(), request, url, sendJson, response)) return;
+      }
+
+      // V17 : Mother Creative Lab — projets multimédias, compositions, photobook, liaison Sonic.
+      if (url.pathname.startsWith("/api/creative-lab")) {
+        if (await handleCreativeLabRoute(await creativeLab(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).

@@ -8,6 +8,7 @@ import GraphSpace from './Graph';
 import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
+import CreativeLabSpace from './CreativeLab';
 
 type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
@@ -23,6 +24,7 @@ const FAMILIES: { name: string; items: { id: Space; label: string; module?: stri
     { id: 'sonic', label: 'Sonic Studio', module: 'sonic' },
     { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
     { id: 'darkroom', label: 'Darkroom', module: 'darkroom' },
+    { id: 'creative', label: 'Creative Lab', module: 'creative-lab' },
     { id: 'assets', label: 'Asset Store', module: 'asset-store' },
   ] },
   { name: 'ENGINEERING', items: [
@@ -517,13 +519,15 @@ export default function App() {
         {space === 'photo' && currentState !== 'active' && <Planned label="Photo Lab" state={currentState} />}
         {space === 'darkroom' && currentState === 'active' && <DarkroomSpace />}
         {space === 'darkroom' && currentState !== 'active' && <Planned label="Darkroom" state={currentState} />}
+        {space === 'creative' && currentState === 'active' && <CreativeLabSpace />}
+        {space === 'creative' && currentState !== 'active' && <Planned label="Creative Lab" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );
