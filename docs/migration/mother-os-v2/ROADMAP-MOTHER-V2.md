@@ -35,3 +35,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 
 **RC2 (2026-12-01)** : branche `integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`. Convergence Knowledge Studio + ThinkPad, Sonic Studio autonome (recette Chromium 12/12, CSP `/sonic` dédiée), Vault Doctor corrigé (cycle 12/12), installateur dual mode (systemd + utilisateur sans sudo), distributions re-signées avec Sonic embarqué, staging 3230 mis à jour avec backup/rollback (coffre réel read-only préservé). **363/363 tests**. Voir `rapports/RC2-OBSIDIAN-INDEPENDENCE.md`.
 
+
+**V14 Asset Store (2026-12-01, `feat/mother-v2-asset-store`)** : première livraison — backend local SSD + contrats V05B + API + UI Desktop, 370/370 tests, recette 5/5. Photo Lab (V15) préparé (audit LibRaw/ExifTool/libvips, import RAW/EXIF non destructif). Voir MOTHER-ASSET-STORE.md et MOTHER-PHOTO-LAB-PREP.md.

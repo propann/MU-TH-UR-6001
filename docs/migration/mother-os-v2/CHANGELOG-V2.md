@@ -31,3 +31,11 @@
 
 ### Invariants préservés
 Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth LAN Bearer · SSRF/Host/Origin/CSP · Tool Guard · aucun secret en Git · services historiques 3210/8765 inchangés · aucun déploiement · aucun trading réel.
+
+## V14 Asset Store — 2026-12-01 (`feat/mother-v2-asset-store`)
+
+- Moteur métier séparé du backend : `StorageBackend` (interface) + `LocalSsdBackend` (SSD local, racine explicite hors coffre, écritures atomiques, originals SHA256 immuables).
+- Contrats V05B implémentés : descripteurs, provenance, versions de métadonnées, recherche lexicale, associations projet, file de jobs de dérivés (recettes validées, sans exécution de code), manifeste de sauvegarde par empreintes.
+- API `/api/assets/*` (loopback) + espace Asset Store dans Mother Desktop ; module `asset-store` actif dans `/api/modules`.
+- Qualification : 7 nouveaux tests (370/370 PASS), API live OK sur 3220, recette Chromium UI 5/5, perf documentaire < 10 ms.
+- Dérivés images délibérément non simulés (worker V15 Photo Lab requis) ; préparation Photo Lab documentée (MOTHER-PHOTO-LAB-PREP.md).
