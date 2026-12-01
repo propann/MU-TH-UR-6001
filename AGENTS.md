@@ -33,3 +33,7 @@ Environnement numérique personnel de travail, de connaissance, de création et 
 ## Référentiel NOSTROMO (ajout 2026-12-01, branche docs/nostromo-foundation)
 
 Le dossier `docs/design/nostromo-foundation/` (branche `docs/nostromo-foundation`) est le référentiel de coordination commun : NOSTROMO-MANIFESTO, MOTHER-HIG, PRESENCE-VECTOR-VOICE, missions NOSTROMO-01 (PC fixe) / NOSTROMO-02 (ThinkPad), COORDINATION. Règles actives : identité originale (aucune ressource du film Alien distribuée), design tokens uniques (`tokens.css`), composants vectoriels SVG natifs data-driven, états de présence déterminés par le backend uniquement, voix locale facultative OFF par défaut, aucun faux indicateur, aucune fusion auto main/develop, aucun force-push. Voir aussi `docs/design/` (DESIGN-TOKENS, ACCESSIBILITY, KEYBOARD-SHORTCUTS, USABILITY-TESTS…) et `docs/mother/` (INSTALLED-VERSIONS, LEGACY-DECOMMISSION, rapports).
+
+## Consolidation Git NOSTROMO-04C (2026-12-01)
+
+60 branches distantes inventoriées ; branche commune `integration/nostromo-v2-unified` (base `feat/mother-nostromo-foundation` @ 560ff08 + correctifs Cloud/sécurité non conflictuels, 414/414 tests). Cible : 6–8 branches permanentes (voir `GIT-WORKFLOW.md`). Sauvegarde : bundle vérifié + tags `archive/*`. Aucune branche distante supprimée sans validation opérateur (`BRANCH-CONSOLIDATION-PLAN.md`). Profils de déploiement : `DEPLOYMENT-PROFILES.md`. Règles inchangées : aucun force-push, aucun merge main/develop, aucun secret dans Git.
