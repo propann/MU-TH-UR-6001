@@ -10,7 +10,7 @@ import type { Health, ModuleInventory } from './api';
  * Indicateur vectoriel d'état (données backend réelles uniquement). Aucun faux indicateur.
  */
 
-interface RecentDoc { path: string; updatedAt?: string }
+type RecentDoc = string;
 interface DeckProps {
   health: Health | null;
   inventory: ModuleInventory | null;
@@ -35,9 +35,9 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
   const [paletteIdx, setPaletteIdx] = useState(0);
 
   const refresh = useCallback(() => {
-    apiGet<{ recent?: RecentDoc[] }>('/api/docs/recent?limit=6').then((r) => setRecent(r.recent ?? [])).catch(() => {});
+    apiGet<{ recent?: unknown }>('/api/docs/recent?limit=6').then((r) => setRecent(Array.isArray(r.recent) ? r.recent.map((x) => (typeof x === 'string' ? x : String((x as { path?: string }).path ?? ''))) : [])).catch(() => {});
     apiGet<{ projects: typeof projects }>('/api/creative-lab/projects').then((r) => setProjects(r.projects.slice(0, 5))).catch(() => {});
-    apiGet<{ machines: number }>('/api/connect/status').then((r) => setConnections({ machines: r.machines })).catch(() => {});
+    apiGet<{ machines: unknown }>('/api/connect/status').then((r) => setConnections({ machines: Array.isArray(r.machines) ? r.machines.length : Number(r.machines) || 0 })).catch(() => {});
     apiGet<{ ollama?: { reachable: boolean }; cpu?: { loadavg: number[] } }>('/api/system/overview').then((r) => {
       setOllama(r.ollama?.reachable);
       if (r.cpu?.loadavg) setLoad((l) => [...l.slice(-59), r.cpu.loadavg[0] / (navigator.hardwareConcurrency || 8)]);
@@ -58,7 +58,7 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
     { id: 'chat', label: 'Communiquer avec Mother', hint: 'Chat IA local', run: () => onNavigate('chat') },
     { id: 'search', label: 'Rechercher dans le coffre', hint: 'Memory → recherche globale', run: () => onNavigate('memory') },
     { id: 'create', label: 'Créer un document', hint: 'Memory → nouveau', run: () => onNavigate('memory') },
-    { id: 'resume', label: 'Reprendre le dernier document', hint: recent[0]?.path ?? 'aucun', run: () => recent[0] && onOpenDoc(recent[0].path) },
+    { id: 'resume', label: 'Reprendre le dernier document', hint: recent[0] ?? 'aucun', run: () => recent[0] && onOpenDoc(recent[0]) },
     { id: 'photo', label: 'Photo Lab', hint: 'développer un RAW', run: () => onNavigate('photo') },
     { id: 'darkroom', label: 'Darkroom', hint: 'pellicules', run: () => onNavigate('darkroom') },
     { id: 'creative', label: 'Creative Lab', hint: 'projets', run: () => onNavigate('creative') },
@@ -111,7 +111,7 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
         </div>
         {error && <p className="error">{error}</p>}
         <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-          <button onClick={() => recent[0] && onOpenDoc(recent[0].path)}>▶ Reprendre{recent[0] ? ` (${recent[0].path.split('/').pop()?.slice(0, 24)})` : ''}</button>
+          <button onClick={() => recent[0] && onOpenDoc(recent[0])}>▶ Reprendre{recent[0] ? ` (${recent[0].split('/').pop()?.slice(0, 24)})` : ''}</button>
           <button onClick={() => onNavigate('memory')}>⌕ Rechercher</button>
           <button onClick={() => onNavigate('memory')}>✎ Créer</button>
           <button onClick={() => setPaletteOpen(true)}>⌘ Ateliers / commandes (Ctrl+K)</button>
@@ -123,7 +123,7 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
           <h2>Derniers documents</h2>
           {recent.length === 0 && <p className="muted">Aucun document récent.</p>}
           {recent.map((d) => (
-            <div key={d.path}><button className="linklike" onClick={() => onOpenDoc(d.path)}>📄 {d.path.split('/').pop()}</button></div>
+            <div key={d}><button className="linklike" onClick={() => onOpenDoc(d)}>📄 {d.split('/').pop()}</button></div>
           ))}
         </div>
         <div className="panel">
