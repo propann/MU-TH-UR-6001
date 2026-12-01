@@ -52,3 +52,11 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 - Qualification E2E des mTLS/enrôlement/tâches existants : **14/14 PASS** (invitation usage unique, approbation requise, heartbeat 403 avant approbation / cert étranger / après révocation, enqueue idempotent, tâche synthétique done, refus sans machine autorisée, aucun shell dans le worker).
 - Docs : NETWORK-INVENTORY, TRUST-MODEL, DEVICE-ENROLLMENT, CERTIFICATE-LIFECYCLE, TASK-AUTHORIZATION, INCIDENT-RESPONSE, rapports/LINK-SECURITY-01.md.
 - Résiduel : Coolify UI :8000 exposé sur l'IP (restriction proposée, pare-feu non modifié sans validation) ; test Cloud→PC fixe réel en attente des credentials opérateur ; transition basic auth → sessions signées (LOT 8) à implémenter côté core.
+
+## NETWORK-EXPANSION-02 (2026-12-01, feat/nostromo-infra-01)
+
+- Doctrine nœuds autonomes : démarrage hors ligne 10 ms (testé), routage local/distante avec
+  repli local ou annonce d'indisponibilité (jamais d'attente infinie), découverte mDNS LAN
+  jamais autorisante, durcissement télémétrie (source LLM = MessageEvent seul). 411/411 tests.
+- Cloud : TLS OK mais backend en redéploiement (aucune réponse 443) — recette distante à refaire.
+- Docs : docs/mother/NETWORK-OFFLINE.md + rapport NETWORK-EXPANSION-02.md.
