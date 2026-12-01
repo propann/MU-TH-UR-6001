@@ -55,3 +55,36 @@ test("permissions d'émission définies pour chaque type d'événement", () => {
   }
   assert.equal(EVENT_PERMISSIONS.SecurityEvent, "security:emit");
 });
+
+test("API télémétrie réelle : statuts mesurés + événement validé puis doublon rejeté", async () => {
+  const { startWebServer } = await import("../dist/web/server.js");
+  const { mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "telemetry-api-"));
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const st = await (await fetch(`${base}/api/telemetry/status`)).json();
+    assert.ok(Array.isArray(st.statuses) && st.statuses.length >= 2, "statuts réels présents");
+    const kinds = st.statuses.map((s) => s.kind);
+    assert.ok(kinds.includes("MachineStatus") && kinds.includes("ServiceStatus") && kinds.includes("StorageStatus"), JSON.stringify(kinds));
+    const ms = st.statuses.find((s) => s.kind === "MachineStatus");
+    assert.equal(ms.freshness, "live"); assert.equal(ms.trustLevel, "verified"); assert.ok(ms.timestamp);
+    // Événement valide accepté
+    const ev = { id: "e2e-1", source: "test", machineId: "mother-core", timestamp: new Date().toISOString(), freshness: "live", trustLevel: "verified", kind: "SystemEvent", value: { type: "test", detail: "synthétique" } };
+    const r1 = await fetch(`${base}/api/telemetry/events`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ev) });
+    assert.equal(r1.status, 201);
+    // Doublon rejeté
+    const r2 = await fetch(`${base}/api/telemetry/events`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ev) });
+    assert.equal(r2.status, 409);
+    // SecurityEvent unverified rejeté
+    const sev = { ...ev, id: "e2e-2", kind: "SecurityEvent", trustLevel: "unverified", value: { type: "x", severity: "critical", detail: "faux", origin: "llm" } };
+    const r3 = await fetch(`${base}/api/telemetry/events`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sev) });
+    assert.equal(r3.status, 422);
+    const list = await (await fetch(`${base}/api/telemetry/events`)).json();
+    assert.equal(list.events.length, 1);
+  } finally {
+    await server.close();
+  }
+});

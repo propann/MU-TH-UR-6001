@@ -42,6 +42,7 @@ import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
 import { handleConnectRoute } from "./routes/connect.js";
+import { handleTelemetryRoute } from "./routes/telemetry.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
@@ -767,6 +768,22 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V06B : Mother Connect — appairage et supervision des machines (loopback).
       if (url.pathname.startsWith("/api/connect")) {
         if (await handleConnectRoute(await connect(), request, url, sendJson, response)) return;
+      }
+
+      // NOSTROMO-02 : télémétrie réelle (statuts mesurés + événements validés, anti-doublon).
+      if (url.pathname.startsWith("/api/telemetry")) {
+        const c = await connect().catch(() => null);
+        const inv = await moduleRegistry.inventory().catch(() => [] as { id: string; state: string; version: string }[]);
+        let ollamaUp = false;
+        try { const r = await fetch("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(1500) }); ollamaUp = r.ok; } catch { ollamaUp = false; }
+        if (await handleTelemetryRoute({
+          controlHome: options.controlHome ?? resolveSuperIaHome(),
+          source: `mother-core@${os.hostname()}`,
+          machineId: c?.identity.id ?? "mother-core",
+          motherVersion: (await import("../../package.json", { with: { type: "json" } } as any)).default.version ?? "0.0.0",
+          gitSha: null,
+          connect: c, vaults: await vaults(), modules: inv, ollamaReachable: ollamaUp,
+        }, request, url, sendJson, response)) return;
       }
 
       // V14 : Asset Store — originaux immuables SHA256, métadonnées versionnées, dérivés, sauvegarde.
