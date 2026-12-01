@@ -8,11 +8,18 @@ import GraphSpace from './Graph';
 import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
+import CommandDeck from './CommandDeck';
+import VoiceLab from './VoiceLab';
+import CreativeLabSpace from './CreativeLab';
+import { speak as voiceSpeak, stopVoice, type VoicePreset } from './voice';
 import { loadPrefs, savePrefs } from './ui';
 
-type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const FAMILIES: { name: string; items: { id: Space; label: string; module?: string }[] }[] = [
+  { name: 'DECK', items: [
+    { id: 'deck', label: 'Command Deck' },
+  ] },
   { name: 'KNOWLEDGE', items: [
     { id: 'memory', label: 'Memory · Reader · Writer', module: 'mother-memory' },
     { id: 'graph', label: 'Graphe', module: 'mother-memory' },
@@ -20,6 +27,7 @@ const FAMILIES: { name: string; items: { id: Space; label: string; module?: stri
     { id: 'watch', label: 'Watch', module: 'mother-watch' },
   ] },
   { name: 'CREATIVE', items: [
+    { id: 'creative', label: 'Creative Lab', module: 'creative-lab' },
     { id: 'canvas', label: 'Canvas', module: 'mother-memory' },
     { id: 'sonic', label: 'Sonic Studio', module: 'sonic' },
     { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
@@ -322,6 +330,22 @@ function ChatSpace() {
   const [error, setError] = useState('');
   const [log, setLog] = useState<{ role: string; text: string; meta?: string }[]>([]);
   const [abort, setAbort] = useState<AbortController | null>(null);
+  // NOSTROMO-03 : voix locale réelle (Piper via /api/speech), preset dans Settings > VoiceLab,
+  // OFF par défaut. Repli navigateur UNIQUEMENT si Piper indisponible. Aucun micro, rien d'externe.
+  const [voiceOn, setVoiceOn] = useState(false);
+  const speak = useCallback((text: string) => {
+    if (!voiceOn || !text.trim()) return;
+    const preset = (localStorage.getItem('mother-voice-preset') as VoicePreset) || 'NOSTROMO';
+    if (preset === 'SILENT') return;
+    void voiceSpeak(text, preset).catch(() => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text.replace(/[*_`>#-]/g, ' '));
+        u.lang = 'fr-FR';
+        window.speechSynthesis.speak(u);
+      }
+    });
+  }, [voiceOn]);
 
   const loadModels = useCallback(async () => {
     try {
@@ -378,6 +402,10 @@ function ChatSpace() {
         </select>
         <button onClick={() => void loadModels()}>↻ Modèles</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
+        <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle (Piper local puis Web Speech hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
+          <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } }} /> 🔊 voix (optionnel)
+        </label>
+        {voiceOn && <button onClick={() => { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }} title="Arrêter la voix immédiatement">■ Stop voix</button>}
       </div>
       <div className="messages">
         {log.length === 0 && <p className="muted">Conversation locale. Les réponses proviennent exclusivement d'un modèle local.</p>}
@@ -385,6 +413,9 @@ function ChatSpace() {
           <div key={i} className={`msg ${m.role}`}>
             {m.meta && <span className="meta">{m.meta}</span>}
             {m.text}
+            {m.role === 'assistant' && voiceOn && m.text && (
+              <div><button className="linklike" style={{ fontSize: 10 }} onClick={() => speak(m.text)}>🔊 lire</button></div>
+            )}
           </div>
         ))}
       </div>
@@ -435,6 +466,7 @@ function SettingsSpace() {
         </div>
         {saved && <p className="muted">Jeton appliqué pour cette session (mémoire uniquement).</p>}
       </div>
+      <VoiceLab />
     </div>
   );
 }
@@ -443,7 +475,7 @@ export default function App() {
   // V19 : deep-link ?space=memory pour ouvrir directement un espace (qualification, raccourcis)
   const [space, setSpace] = useState<Space>(() => {
     const s = new URLSearchParams(window.location.search).get('space');
-    return (SPACES.some((x) => x.id === s) ? s : 'home') as Space;
+    return (SPACES.some((x) => x.id === s) ? s : 'deck') as Space;
   });
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
@@ -523,7 +555,10 @@ export default function App() {
       </aside>
       <main className="content">
         {error && <p className="error">Erreur réelle : {error}</p>}
+        {space === 'deck' && <CommandDeck health={health} inventory={inventory} onNavigate={(s) => setSpace(s as Space)} onOpenDoc={() => setSpace('memory')} />}
         {space === 'home' && <Home health={health} inventory={inventory} onReload={() => void reload()} />}
+        {space === 'creative' && currentState === 'active' && <CreativeLabSpace />}
+        {space === 'creative' && currentState !== 'active' && <Planned label="Creative Lab" state={currentState} />}
         {/* V07C : ChatSpace reste monté (caché) pour conserver la conversation pendant la navigation. */}
         {moduleState(states, 'chat') === 'active' && (
           <div style={{ display: space === 'chat' ? 'block' : 'none' }}><ChatSpace /></div>
@@ -550,7 +585,7 @@ export default function App() {
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );
