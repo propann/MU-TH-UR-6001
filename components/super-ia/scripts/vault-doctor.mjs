@@ -200,16 +200,27 @@ switch (mode) {
       const h = sha256(readFileSync(join(vault, f)));
       if (before.get(f) && before.get(f) !== h) { console.error(`REFUS: modification concurrente détectée sur ${f} — aucune action effectuée.`); process.exit(4); }
     }
-    const targets = manifest.files.filter((x) => plan.CLEAN.includes?.(x) || (x.action === "clean") || (x.action === "archive")).map((x) => x.path ?? x);
+    const targets = manifest.files.filter((x) => plan.CLEAN.includes?.(x) || (x.action === "clean") || (x.action === "archive"));
     if (!targets.length) { console.error(`REFUS: aucun fichier CLEAN/ARCHIVE désigné dans le manifeste — rien à faire.`); process.exit(4); }
+    // Vérifier l'empreinte déclarée du manifeste contre le fichier réel AVANT tout déplacement.
     for (const t of targets) {
-      const src = join(vault, t);
+      const p = t.path ?? t;
+      const src = join(vault, p);
       if (!existsSync(src)) continue;
-      const dst = join(backupDir, mode === "archive" ? "archive" : "cleaned", t);
+      if (t.sha256 && sha256(readFileSync(src)) !== t.sha256) { console.error(`REFUS: empreinte du manifeste ne correspond pas pour ${p} — aucune action effectuée.`); process.exit(4); }
+    }
+    const moved = [];
+    for (const t of targets) {
+      const p = t.path ?? t;
+      const src = join(vault, p);
+      if (!existsSync(src)) continue;
+      const dst = join(backupDir, mode === "archive" ? "archive" : "cleaned", p);
       mkdirSync(join(dst, ".."), { recursive: true });
       renameSync(src, dst);
+      moved.push(p);
     }
-    writeFileSync(join(outDir, `${mode}-done.json`), JSON.stringify({ done: targets, at: new Date().toISOString() }, null, 2));
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, `${mode}-done.json`), JSON.stringify({ done: moved, at: new Date().toISOString() }, null, 2));
     console.log(`${mode}: ${targets.length} élément(s) déplacé(s) vers la sauvegarde (aucune suppression définitive) → ${backupDir}`);
     break;
   }
@@ -223,7 +234,11 @@ switch (mode) {
       if (!existsSync(src)) continue;
       if (sha256(readFileSync(src)) !== x.sha256) { console.error(`REFUS: empreinte rompue pour ${x.path}`); process.exit(4); }
       const dst = join(vault, x.path);
-      if (existsSync(dst)) { console.error(`REFUS: ${x.path} existe déjà dans le coffre (conflit)`); process.exit(4); }
+      if (existsSync(dst)) {
+        // Déjà présent : accepté uniquement si identique à la sauvegarde, sinon conflit réel.
+        if (sha256(readFileSync(dst)) === x.sha256) continue;
+        console.error(`REFUS: ${x.path} existe déjà dans le coffre avec un contenu différent (conflit)`); process.exit(4);
+      }
       mkdirSync(join(dst, ".."), { recursive: true });
       copyFileSync(src, dst);
       n++;
