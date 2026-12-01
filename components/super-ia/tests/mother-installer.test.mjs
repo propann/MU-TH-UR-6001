@@ -12,22 +12,31 @@ import { ConnectService } from "../dist/link/connect/service.js";
 
 // V18 — qualification de l'installateur en répertoires temporaires uniquement.
 
-const MANIFEST = {
+// Manifeste avec port ALÉATOIRE par fixture : un port fixe (39210) entrait en conflit
+// quand deux exécutions de test se chevauchaient → test V18B instable. On réserve un
+// port éphémère via listen(0) et on le garde occupé pendant tout le test.
+const makeManifest = (port) => ({
   schemaVersion: 1, name: "mother-os", version: "2.0.0-test", createdAt: "2026-11-30",
   components: [
-    { id: "mother-link", version: "0.1.0", kind: "binary", platforms: ["debian-amd64", "linux-arm64", "windows-amd64"], sha256: "ab", ports: [39210], services: ["mother-link"], requiresProfiles: ["workstation", "compute"] },
+    { id: "mother-link", version: "0.1.0", kind: "binary", platforms: ["debian-amd64", "linux-arm64", "windows-amd64"], sha256: "ab", ports: [port], services: ["mother-link"], requiresProfiles: ["workstation", "compute"] },
   ],
   profiles: {
-    workstation: { description: "test", components: ["mother-link"], ports: [39210] },
-    compute: { description: "test", components: ["mother-link"], ports: [39210, 39211] },
-    server: { description: "test", components: ["mother-link"], ports: [39210] },
-    edge: { description: "test", components: ["mother-link"], ports: [39210] },
-    gateway: { description: "test", components: ["mother-link"], ports: [39443] },
+    workstation: { description: "test", components: ["mother-link"], ports: [port] },
+    compute: { description: "test", components: ["mother-link"], ports: [port, port + 1] },
+    server: { description: "test", components: ["mother-link"], ports: [port] },
+    edge: { description: "test", components: ["mother-link"], ports: [port] },
+    gateway: { description: "test", components: ["mother-link"], ports: [port + 233] },
   },
-};
+});
 
 async function makeFixture() {
   const root = await mkdtemp(join(tmpdir(), "v18-"));
+  // réserve un port éphémère pour toute la durée du test (isolé des autres exécutions)
+  const portHolder = createServer();
+  await new Promise((r) => portHolder.listen(0, "127.0.0.1", r));
+  const port = portHolder.address().port;
+  portHolder.close(); // libéré : chaque test décide lui-même d'occuper ou non le port
+  await new Promise((r) => setTimeout(r, 50));
   const payload = join(root, "payload");
   await mkdir(payload, { recursive: true });
   await writeFile(join(payload, "mother-link-linux-amd64"), "BINAIRE-TEST");
@@ -41,13 +50,13 @@ async function makeFixture() {
   const { createHash } = await import("node:crypto");
   release.artifacts[0].sha256 = createHash("sha256").update("BINAIRE-TEST").digest("hex");
   const release2 = signReleaseWith({ schemaVersion: 1, version: "2.0.0-test", createdAt: "2026-11-30", artifacts: release.artifacts }, privateKey, publicKeyPem);
-  const manifest = validateManifest(MANIFEST);
+  const manifest = validateManifest(makeManifest(port));
   const mk = (t) => new Installer(t, payload, manifest, release2, "workstation", "debian-amd64");
-  return { root, payload, target, release: release2, mk };
+  return { root, payload, target, release: release2, mk, port, portHolder };
 }
 
 test("V18 : installation vierge idempotente + réinstallation + journal", async () => {
-  const { root, target, mk } = await makeFixture();
+  const { root, target, mk, portHolder } = await makeFixture();
   try {
     const inst = mk(target);
     const s1 = await inst.install();
@@ -61,7 +70,7 @@ test("V18 : installation vierge idempotente + réinstallation + journal", async 
     const status = await inst.status();
     assert.equal(status.installed, true);
     assert.equal(status.dataPreserved, true);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { try { portHolder?.close(); } catch {} await rm(root, { recursive: true, force: true }); }
 });
 
 test("V18 : paquet altéré (sha256) et signature invalide → refus avant écriture", async () => {
@@ -72,16 +81,16 @@ test("V18 : paquet altéré (sha256) et signature invalide → refus avant écri
     // signature invalide
     const bad = { ...(await makeFixture()).release, signature: "AAAA" };
     assert.throws(() => verifyRelease(bad), /Signature/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { try { portHolder?.close(); } catch {} await rm(root, { recursive: true, force: true }); }
 });
 
 test("V18 : conflit de port → refus ; interruption → reprise ; rollback restaure les données", async () => {
-  const { root, target, mk } = await makeFixture();
+  const { root, target, mk, port, portHolder } = await makeFixture();
   try {
-    // occupe le port 3210 du profil workstation
+    // occupe le port du profil workstation avec un bloqueur éphémère
     const blocker = createServer();
-    await new Promise((r) => blocker.listen(39210, "127.0.0.1", r));
-    await assert.rejects(() => mk(target).install(), /Port 39210/);
+    await new Promise((r) => blocker.listen(port, "127.0.0.1", r));
+    await assert.rejects(() => mk(target).install(), new RegExp(`Port ${port}`));
     blocker.close();
     await new Promise((r) => setTimeout(r, 200));
 
@@ -101,11 +110,11 @@ test("V18 : conflit de port → refus ; interruption → reprise ; rollback rest
     const rb = await inst.rollback();
     assert.equal(rb.ok, true);
     assert.match(await readFile(join(target, "var", "data", "notes.md"), "utf8"), /précieuses/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { try { portHolder?.close(); } catch {} await rm(root, { recursive: true, force: true }); }
 });
 
 test("V18 : uninstall conserve les données, --purge les efface", async () => {
-  const { root, target, mk } = await makeFixture();
+  const { root, target, mk, portHolder } = await makeFixture();
   try {
     const inst = mk(target);
     await inst.install();
@@ -118,7 +127,7 @@ test("V18 : uninstall conserve les données, --purge les efface", async () => {
     const r2 = await inst.uninstall(true);
     assert.equal(r2.dataRemoved, true);
     await assert.rejects(() => readFile(join(target, "var", "data.md")));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { try { portHolder?.close(); } catch {} await rm(root, { recursive: true, force: true }); }
 });
 
 test("V18 : appairage de deux instances installées (identités distinctes, boucle locale)", async () => {
@@ -138,5 +147,5 @@ test("V18 : appairage de deux instances installées (identités distinctes, bouc
     assert.equal(svcA.listMachines()[0].online, true);
     // le nœud B voit aussi son identité propre
     assert.equal(svcB.identity.id, "thinkpad");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { try { portHolder?.close(); } catch {} await rm(root, { recursive: true, force: true }); }
 });
