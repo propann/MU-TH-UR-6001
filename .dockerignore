@@ -1,0 +1,20 @@
+# Contexte de build Mother Cloud (racine du dépôt). N'embarque que les artefacts
+# compilés utiles ; jamais de sources, secrets, données ou caches.
+.git
+**/node_modules
+**/dist/artifacts
+**/dist/distributions
+**/.env
+**/*.pem
+**/*.key
+**/id_ed25519*
+docs
+components/freqtrade/user_data
+components/freqtrade/**/user_data
+GoogleDrive
+**/.superia
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+*.log
+tmp

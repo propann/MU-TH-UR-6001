@@ -82,3 +82,5 @@ les montages Drive et ne redémarre pas le moteur. Lire
 Voir [les vérifications et limites](docs/LIVRAISON-2026-11-21.md).
 Les tests simulés ne constituent pas une preuve d’écoute ou de rendu Windows.
 Les huit échecs du 21 novembre sont historiques. Le 28 novembre, la comparaison locale constate douze échecs identiques sur develop et Mother Link ; les corrections restent à requalifier. Voir l'état de qualification ci-dessus.
+
+> **Addendum 2026-12-01 — Mother Cloud / Coolify** : Mother Cloud rejoint l'architecture (remplacement progressif de Google Drive par une infrastructure privée : VPS IONOS + Coolify + WireGuard + stockage local). Roadmap RC3 (Mother Cloud/Coolify/Gateway/réseau privé) → RC4 (Storage/Asset Store/sortie Drive) → RC5 (calcul distribué) → RC6 (Photo/Darkroom) → RC7 (Engineering/Quant) → V2.0. RC2 publiée (`integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`). Voir [ROADMAP-MOTHER-V2.md](docs/migration/mother-os-v2/ROADMAP-MOTHER-V2.md).

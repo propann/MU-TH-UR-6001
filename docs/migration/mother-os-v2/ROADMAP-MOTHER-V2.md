@@ -50,3 +50,25 @@ Google Drive n'est plus destiné à rester le stockage documentaire principal. C
 Synthèse : `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md`. Ordre de build proposé : LOT 1 (labo puis hub IONOS) → LOT 7 → LOT 2 → LOT 5 → LOT 4 → LOT 3 (bascule uniquement après validation opérateur) → LOT 6. Règles maintenues : aucun port interne exposé, mTLS au-dessus de WireGuard, inférence 100 % locale, Google Drive conservé comme référence jusqu'à validation complète, aucune suppression Drive, un seul moteur de synchro, VPN/synchro ≠ sauvegarde.
 
 **RC2 (2026-12-01, branche `integration/mother-os-v2-rc2`)** : convergence Knowledge Studio + ThinkPad, Sonic Studio autonome dans Desktop (route `/sonic`, CSP dédiée `unsafe-eval` scoping, recette Chromium 12/12), Vault Doctor corrigé (cycle backup→clean→restore 12/12), installateur dual mode (systemd sudo + utilisateur sans sudo), distributions RC2 re-signées avec Sonic embarqué, suite **363/363 PASS**. LOT 6/7 RC2 (mise à jour 3230, publication/tag rc.2) en pause au profit de l'étude private cloud.
+
+---
+
+## Mise à jour architecturale — Mother Cloud / Coolify (addendum 2026-12-01)
+
+**Décision opérateur** : Mother Cloud rejoint officiellement l'architecture Mother OS V2. Objectif : remplacer progressivement Google Drive par notre infrastructure privée, accessible depuis Internet et connectée à toutes nos machines (VPS IONOS, Raspberry Pi 5, PC fixe, Xeon, Windows RTX, ThinkPad, smartphone).
+
+### Nouvelle roadmap par release candidate
+
+| RC | Contenu | Missions historiques correspondantes |
+|---|---|---|
+| **RC2** (publiée 2026-12-01, tag `v2.0.0-rc.2`) | Knowledge Studio + indépendance Obsidian (Reader, Writer, Canvas, Graph, Library, Vault Doctor, Sonic autonome, Watch) | V07/V07B/V07C, V08, V08B, V09, V10, Knowledge Studio LOT 0-9, convergence ThinkPad |
+| **RC3** | **Mother Cloud, Coolify, Gateway et réseau privé** : stack `components/mother-cloud` + `deploy/coolify`, WireGuard hub IONOS, séparation VPN/applications/admin/calcul | LOT CLOUD-00…CLOUD-06, V06B, V18, LOT 4 Gateway, V12 (étude) |
+| **RC4** | **Mother Storage, Asset Store, synchronisation et sortie Google Drive** | V14 (Asset Store), LOT 2/V08B suite, CLOUD-04, CLOUD-05, Live Memory |
+| **RC5** | **Connexion des machines et calcul distribué réel** | V06 (Mother Link V2, jobs distribués) |
+| **RC6** | **Photo Lab, Darkroom et environnement créatif** | V15, V16, V17 |
+| **RC7** | **Engineering et Quant** | V13 (Engineering Studio), V11 (Quant, read-only) |
+| **V2.0** | Qualification générale et release stable | V01 (CI), qualification complète |
+
+Les numéros de missions historiques (V01–V18, LOT 1–4) sont **conservés** et rattachés aux RC ci-dessus ; aucun renommage. Les études private cloud livrées le 2026-12-01 sur `feat/mother-private-cloud-study` alimentent RC3/RC4 (voir `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md`, `WIREGUARD-ARCHITECTURE.md`, `MOTHER-STORAGE.md`, `GOOGLE-DRIVE-EXIT-PLAN.md`, `OFFLINE-SYNC.md`, `BACKUP-AND-RESTORE.md`, `NETWORK-SECURITY.md`).
+
+Règles inchangées : aucun port interne exposé sur Internet, mTLS Mother Link au-dessus du VPN, inférence 100 % locale, Google Drive reste la source officielle jusqu'à validation de la bascule, aucune donnée personnelle dans Git, Quant read-only, aucun déploiement IONOS avant validation opérateur.

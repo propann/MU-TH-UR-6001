@@ -58,3 +58,7 @@ Réversibilité : rollback = re-monter le coffre Drive en read-write et restaure
 4. Snapshot restic vérifié + test de restauration effectué.
 5. Fenêtre de synchro finale : delta = 0.
 6. Validation écrite de l'opérateur.
+
+---
+
+**Addendum CLOUD-05 / RC4 (2026-12-01)** : ce plan est le livrable officiel de la sortie Google Drive pour la RC4. Points réaffirmés : inventaire et copie initiale via **rclone** (lecture seule côté source), vérification **SHA256** de chaque fichier copié, préservation des documents, dessins (Canvas/Excalidraw), images, PDF, métadonnées (frontmatter/tags) et liens (wikilinks, backlinks, ancres), qualification de **Mother Memory sur le nouveau stockage local**, synchronisation finale contrôlée, **Google Drive reste la source officielle jusqu'à validation de la bascule**, aucune suppression de données distantes. Stockage cible : architecture hybride de `STORAGE-AND-SYNC.md`.

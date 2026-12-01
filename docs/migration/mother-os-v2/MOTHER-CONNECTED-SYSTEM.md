@@ -22,3 +22,7 @@ Mother devient un système personnel complet, installable et interconnecté. La 
 Inférence 100 % locale, Quant read-only/dry-run, aucun shell arbitraire distant, aucun script distant non vérifié, mTLS et permissions préservés, aucun déploiement VPS, aucun coffre personnel monté en écriture sans autorisation opérateur.
 
 > **RC1 (2026-11-30)** : livré sur `integration/mother-os-v2` (tag `v2.0.0-rc.1`) — voir [MOTHER-V2-STATUS.md](MOTHER-V2-STATUS.md).
+
+## Addendum 2026-12-01 — Mother Cloud
+
+L'orientation « système connecté » évolue vers **Mother Cloud** : déploiement Coolify sur le VPS IONOS (`components/mother-cloud` + `deploy/coolify`, RC3), réseau privé WireGuard, puis stockage hybride et sortie de Google Drive (RC4). Voir `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md` et la roadmap RC3→V2.0 dans ROADMAP-MOTHER-V2.md. Aucun déploiement IONOS avant validation opérateur ; services Coolify existants non modifiés.

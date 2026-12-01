@@ -1,0 +1,56 @@
+# Mother Cloud — stack Coolify (RC3).
+# Source de vérité pour Coolify : dépôt GitHub + ce fichier Compose.
+# Conventions reprises de components/freqtrade/docker-compose.coolify.yml :
+# - aucun réseau personnalisé (le proxy Coolify reste joignable),
+# - ports publiés uniquement sur 127.0.0.1 côté hôte (jamais 0.0.0.0),
+# - secrets via variables d'environnement requises (`:?`), jamais en clair,
+# - données dans un volume nommé dédié, jamais dans l'image.
+#
+# Aucun service Ollama / Quant / SQLite / admin n'est exposé ici : ce fichier ne
+# déploie que le plan applicatif (Mother Core + Desktop + Sonic) derrière le proxy.
+
+services:
+  mother-cloud:
+    build:
+      context: ../..
+      dockerfile: components/mother-cloud/Dockerfile
+    image: mother-cloud:local
+    container_name: mother-cloud
+    restart: unless-stopped
+    ports:
+      # Loopback hôte uniquement : le trafic public passe par le proxy Coolify (TLS).
+      - "${MOTHER_BIND:-127.0.0.1}:${MOTHER_CLOUD_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      # Écoute 0.0.0.0 DANS le conteneur uniquement (opt-in requis, jamais sur un hôte nu) :
+      # le port n'est publié que sur 127.0.0.1 côté hôte et le proxy Coolify fait le TLS.
+      MOTHER_ALLOW_NON_LOOPBACK: "1"
+      # Domaine public EXACT servi par le gateway (allowlist Host anti DNS-rebinding).
+      # Ex. : MOTHER_ALLOWED_HOSTS=cloud.mother.example
+      MOTHER_ALLOWED_HOSTS: ${MOTHER_ALLOWED_HOSTS:?MOTHER_ALLOWED_HOSTS est requis (domaine public exact)}
+      # Jeton LAN : généré puis stocké dans le volume /data (voir .env.example + README).
+      MOTHER_RAG_LEXICAL_ONLY: ${MOTHER_RAG_LEXICAL_ONLY:-1}
+    volumes:
+      - type: volume
+        source: mother_cloud_data
+        target: /data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+    cpus: ${MOTHER_CLOUD_CPU:-1.0}
+    mem_limit: ${MOTHER_CLOUD_MEMORY:-512m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # Rollback : Coolify conserve l'image précédente ; sinon
+    #   docker compose -f deploy/coolify/docker-compose.yml up -d --no-build (image tag précédent)
+    # Mise à jour : changer de branche/tag dans Coolify puis redeploy (volume /data conservé).
+
+volumes:
+  mother_cloud_data:
+    name: mother_cloud_data

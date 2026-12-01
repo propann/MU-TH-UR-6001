@@ -68,3 +68,14 @@ Auditer vibe-adapter/executor et Codex, contrats CLI/ACP, versions, budgets, pro
 
 ## Premier ordre à transmettre
 Exécuter V01 puis V02 en lecture seule. Retourner les rapports en français dans la conversation, avec preuves. Arrêter après ces deux missions et attendre validation ; ne pas corriger le code ni déployer. V03/V04 seront lancées dans sessions séparées. L'opérateur pourra copier les rapports dans Git après revue.
+## Addendum 2026-12-01 — correspondance RC / missions historiques
+
+| RC | Missions historiques |
+|---|---|
+| RC2 (publiée) | V07-V10, V08, V08B, V09, Knowledge Studio LOT 0-9, convergence ThinkPad |
+| RC3 (en cours) | LOT CLOUD-00…06, V06B, V18, LOT 4 Gateway, V12 étude |
+| RC4 | V14, CLOUD-04, CLOUD-05, Live Memory |
+| RC5 | V06 (jobs distribués) |
+| RC6 | V15, V16, V17 |
+| RC7 | V13, V11 |
+| V2.0 | V01 + qualification générale |

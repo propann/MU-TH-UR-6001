@@ -20,3 +20,8 @@
 
 ### Invariants préservés
 Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth LAN Bearer · SSRF/Host/Origin/CSP · Tool Guard · aucun secret en Git · services historiques 3210/8765 inchangés · aucun déploiement · aucun trading réel.
+
+## Addendum 2026-12-01 — Mother Cloud / Coolify
+
+- Nouvelle roadmap : RC2 (publiée, `v2.0.0-rc.2`) → RC3 Mother Cloud/Coolify/Gateway/réseau privé → RC4 Storage/Asset Store/sortie Google Drive → RC5 calcul distribué → RC6 Photo/Darkroom → RC7 Engineering/Quant → V2.0.
+- Études private cloud livrées sur `feat/mother-private-cloud-study` (WireGuard hub IONOS, Mother Storage Pi 5, migration Drive réversible, synchro hors ligne, restic, gateway). Aucun déploiement effectué.
