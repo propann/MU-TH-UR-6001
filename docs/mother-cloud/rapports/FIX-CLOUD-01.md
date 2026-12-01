@@ -54,7 +54,7 @@ Démarrage avec secret passé en variable d'env directe (comportement Coolify) �
 | `GET /healthz` via gateway (sans auth) | **200** |
 | `/`, `/desktop`, `/api/modules` sans auth | **401** |
 | `/desktop`, `/api/vaults` avec basic auth | **200** |
-| `/sonic` avec auth | route présente côté core (200 sur branche RC2+ ; 404 sur ce commit si Sonic non embarqué — voir §7) |
+| `/sonic`, `/sonic/sonic-engine.html` avec auth | **200** (après correctif build-embedded.mjs, voir §7) |
 | Mauvais mot de passe | **401** |
 | Host forgé (`Host: evil.com`) via gateway | **401** (gateway force `Host: mother-core:3230`) |
 | Core : ports publiés hôte | **aucun** (`docker port` vide) |
@@ -76,7 +76,8 @@ Démarrage avec secret passé en variable d'env directe (comportement Coolify) �
 - `components/mother-cloud/Dockerfile` : multi-stage node:22-bookworm-slim, sources copiées
 - `components/mother-cloud/gateway/` : `Dockerfile`, `Caddyfile`, `entrypoint.sh` (Caddyfile.tpl supprimé)
 - `components/mother-cloud/coolify-app.yml`, `.env.example`, `README.md`
-- `docs/mother-cloud/*` (COOLIFY-DEPLOYMENT, MOTHER-CLOUD-ARCHITECTURE, THREAT-MODEL, etc.),
+- `.dockerignore` racine ; `components/mother-cloud/Dockerfile` : build Sonic via `node build-embedded.mjs` (sinon /sonic 404)
+- `docs/mother-cloud/*` (COOLIFY-DEPLOYMENT, MOTHER-CLOUD-ARCHITECTURE, THREAT-MODEL, SECURITY.md, etc.),
   `docs/migration/mother-os-v2/ROADMAP-MOTHER-V2.md`, `CHANGELOG-V2.md`, `README.md`
 
 ## 5. Configuration Coolify exacte
@@ -94,9 +95,10 @@ Secrets runtime : `MOTHER_GATEWAY_BASIC_HASH` (bcrypt, requis), `RESTIC_PASSWORD
 
 ## 7. Anomalies restantes / hypothèses
 
-- `/sonic` 404 sur ce commit si l'artefact Sonic n'est pas embarqué par le build de l'image :
-  le Dockerfile tente `integrations/sonic-repl` (build best-effort). À vérifier dans les logs
-  du premier déploiement réel ; correctif : copier `dist/sonic-engine.html` explicitement.
+- ~~`/sonic` 404~~ **RÉSOLU** : `sonic-engine.html` n'est produit que par `node build-embedded.mjs`
+  (et non par `npm run build` = `vite build`). Dockerfile corrigé + `.dockerignore` racine
+  (node_modules/dist/.git/.env jamais embarqués). Re-vérifié localement : `/sonic` et
+  `/sonic/sonic-engine.html` → **200** avec auth, 401 sans, 10/10 requêtes stables.
 - SSE (chat streaming) à travers Traefik : `flush_interval -1` côté gateway ; à valider avec
   un vrai chat lors de la recette distante (pas de modèle Ollama sur le VPS en recette).
 - Certificat auto-signé actuellement présenté sur le domaine : remplacé par Let's Encrypt
