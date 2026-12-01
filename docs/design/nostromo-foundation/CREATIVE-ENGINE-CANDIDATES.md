@@ -1,0 +1,3 @@
+# Recherche différée — moteurs créatifs légers
+
+Aucun remplacement dans NOSTROMO-01/02. Comparer plus tard ART (https://artraweditor.github.io/), RapidRAW (https://github.com/CyberTimon/RapidRAW), LibRaw, libvips, OpenCV, ImageMagick, SVG/Inkscape, Krita/MyPaint, Strudel/Web Audio, FFmpeg, Piper/eSpeak NG, Markdown/Pandoc. Vérifier version, licence moteur et dépendances/modèles, CLI/API, intégration headless, formats, qualité, précision réelle, accélération, mémoire, latence, poids, isolation worker, maintenabilité. Ne pas confondre application légère et moteur facilement intégrable. Utiliser échantillons synthétiques ou autorisés, originaux intacts. Comparer natif/WASM et conserver fallback qualifié. Décider après benchmark et revue opérateur.
