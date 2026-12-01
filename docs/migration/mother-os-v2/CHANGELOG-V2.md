@@ -20,3 +20,9 @@
 
 ### Invariants préservés
 Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth LAN Bearer · SSRF/Host/Origin/CSP · Tool Guard · aucun secret en Git · services historiques 3210/8765 inchangés · aucun déploiement · aucun trading réel.
+
+## FIX-CLOUD-01 (2026-12-01, feat/mother-cloud-coolify)
+
+- Core : opt-ins `MOTHER_ALLOWED_HOSTS` / `MOTHER_ALLOW_NON_LOOPBACK` (depuis étude RC3), 356/356 tests.
+- Stack Coolify corrigée : plus de network_mode partagé (cause crash runc), Caddyfile embarqué dans l'image gateway, variables avec défauts sûrs (build sans secrets), WireGuard/restic en profils optionnels.
+- Qualifié en simulation Coolify locale (données synthétiques) : auth 401/200, core non exposé, restarts indépendants, volumes persistants. Rapport : docs/mother-cloud/rapports/FIX-CLOUD-01.md.

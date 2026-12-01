@@ -1,41 +1,58 @@
-# MOTHER CLOUD — architecture (3 briques)
+# MOTHER CLOUD — architecture (FIX-CLOUD-01, 3 briques + 2 optionnelles)
 
-Date : 2026-12-01. Branche `feat/mother-cloud-coolify`. Paquet : `components/mother-cloud/` (testé localement en Docker avec données synthétiques).
+Date : 2026-12-01. Branche `feat/mother-cloud-coolify`. Paquet : `components/mother-cloud/`
+(qualifié localement en simulation Coolify, données synthétiques — voir
+`docs/mother-cloud/rapports/FIX-CLOUD-01.md`).
 
 ```
- Internet ──HTTPS──▶ proxy Coolify (Traefik, azoth.cloud) ──▶ mother-gateway (Caddy, basic auth)
-                                                                        │ 127.0.0.1:3230 (même netns)
-                                                                        ▼
-                                              ┌──────────────── mother-private (internal) ────────────────┐
-                                              │  mother-core (loopback strict)   mother-storage   mother-relay (wg) │
-                                              └──────────────────────────────────────────────────────────────────┘
-                                                                        ▲
-                                              WireGuard wg0 (UDP 51820, publication EN ATTENTE validation firewall)
-                                                                        ▲
-                                              machines domestiques (connexion SORTANTE depuis la box)
+ Internet ──HTTPS──▶ proxy Coolify (Traefik, mu-th-ur-6001.duckdns.org, Let's Encrypt)
+                          │ réseau externe "coolify"
+                          ▼
+              mother-gateway (Caddy :8443, basic auth bcrypt, bind hôte 127.0.0.1:8443)
+                          │ réseau mother-private (internal) — Host forcé à mother-core:3230
+                          ▼
+              ┌────────────── mother-private (internal) ──────────────┐
+              │  mother-core :3230 (0.0.0.0 conteneur, MOTHER_ALLOW_  │
+              │  NON_LOOPBACK=1, AUCUN port hôte, allowlist Host)     │
+              │  mother-storage (volume mother-vault, ro)             │
+              │  [profil vpn]    mother-relay (WireGuard, wg0)        │
+              │  [profil backup] restic-backup                        │
+              └───────────────────────────────────────────────────────┘
+                          ▲ (profil vpn) WireGuard, UDP 51820 NON publié sans validation
+        machines domestiques (connexion SORTANTE depuis la box)
 ```
 
-## Brique 1 — Mother Gateway (`mother-gateway`, Caddy)
-- Seule face exposée (via proxy Coolify, domaine `mother.azoth.cloud`).
-- Auth : HTTP Basic (hash bcrypt injecté au démarrage depuis le secret `MOTHER_GATEWAY_BASIC_HASH` via template sed — les `$` du hash interdisent la substitution d'env Caddyfile).
-- `/healthz` public ; tout le reste 401 sans credentials. Core en loopback strict (`network_mode: service:mother-gateway`), `Host` forcé à `127.0.0.1:3230` (anti DNS-rebinding du core).
-- TODO Phase 2 : sessions cookie signées côté core (remplacer le basic auth).
+## Changements vs f73274c (déploiement en échec)
 
-## Brique 2 — Mother Storage (`mother-vault` volume + `mother-storage` + restic)
-- Volume persistant `mother-vault` (SSD VPS) monté **read-only** dans le core : le cloud sert le coffre, ne l'édite pas directement (une seule autorité d'écriture côté postes).
-- `mother-storage` : supervision du volume. MinIO/PostgreSQL volontairement non retenus (Markdown + petites pièces jointes servis par l'API documentaire) ; MinIO documenté comme option si volumétrie PJ explose.
-- Versions/restauration : **restic chiffré** (`mother-backups`), rétention 7j/4sem/6mois, `check` partiel à chaque backup.
+- **Plus de `network_mode: service:mother-gateway`** → cause du `runc: can't get final
+  child's PID from pipe: EOF` au recréation du gateway. Le core a son propre netns sur
+  `mother-private` et n'est jamais publié côté hôte.
+- **Caddyfile embarqué dans l'image gateway** (`gateway/Dockerfile`) → plus de dépendance
+  au répertoire temporaire Coolify.
+- **Plus de `${VAR:?...}`** → compose interprétable avec un build-time.env sans secrets.
+- **WireGuard / restic en profils** (`vpn`, `backup`) → hors chemin critique.
 
-## Brique 3 — Mother Relay (`mother-relay`, WireGuard + Mother Link)
-- WireGuard serveur sur le VPS ; peers = thinkpad, node-001, node-002. **Connexion sortante** depuis la machine domestique (derrière box) — aucun port entrant ouvert côté box.
-- Réutilise Mother Link (mTLS 8767/8766, identités existantes) ; le cloud ne fait pas relais de modèles.
-- Port UDP 51820 **non publié** en l'état (pare-feu IONOS inchangé, en attente de validation).
+## Briques
 
-## Test local effectué (données synthétiques, 2026-12-01)
-- Build image `mother-cloud-core:test` OK (228 Mo).
-- `compose up` : 4 services healthy (gateway, core, storage, relay).
-- Gateway : `/healthz` 200 ; sans auth → 401 ; mauvais mot de passe → 401 ; avec auth → `/desktop` 200, `/api/vaults` OK.
-- Core via gateway : mount coffre synthétique read-only OK, scan → 3 fichiers, recherche « synthétique » → 2 résultats, lecture fichier + sha256 OK.
-- restic (profil `backup`) : snapshot saved, rétention appliquée, `check` « no errors were found ».
-- WireGuard : `wg0` up, port 51820, peers générés (clés masquées).
-- Corrections trouvées par le test : core loopback strict (partage netns), uid 10001, Host forcé, hash bcrypt via template sed, tag restic 0.17.0, secret restic en env.
+1. **mother-gateway** — image reproductible (Caddy + Caddyfile + entrypoint.sh). Basic auth
+   bcrypt injectée au runtime (sed ; `$$` d'un .env corrompraient le hash, d'où l'injection
+   par variable d'env directe). Refus de démarrer sans hash valide. `/healthz` public ;
+   tout le reste 401. SSE `flush_interval -1`. Port interne 8443. TODO Phase 2 : sessions
+   cookie signées + identités individuelles.
+2. **mother-core** — image multi-stage node:22-bookworm-slim (`USER node`), écoute 0.0.0.0
+   conteneur (opt-in), allowlist `MOTHER_ALLOWED_HOSTS`. Volumes : `mother-vault` (ro),
+   `mother-state`. Aucun port publié.
+3. **mother-storage** — supervision/idempotence du volume `mother-vault` (SSD VPS, ro en
+   recette). Versions/restauration : restic chiffré (profil `backup`). MinIO/PostgreSQL
+   volontairement non retenus pour l'instant.
+4. **[vpn]** mother-relay — WireGuard serveur, peers thinkpad/node-001/node-002, connexion
+   sortante des domestiques, UDP 51820 non publié sans validation pare-feu.
+5. **[backup]** restic-backup — `RESTIC_PASSWORD` requis (refus propre sinon), rétention
+   7j/4sem/6mois, `check` partiel.
+
+## Qualification locale (résumé — détails dans le rapport FIX-CLOUD-01)
+
+Build avec build-time.env sans secrets OK ; healthz 200 ; 401 sans auth / 200 avec ;
+Host forgé rejeté ; core non publié et refusé depuis le LAN ; restart gateway/core
+indépendants (plus d'EOF) ; persistance volume après down+redeploy depuis clone frais ;
+profils vpn (wg0 up) et backup (refus propre sans secret, check OK avec) ; 356/356 tests core.

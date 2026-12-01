@@ -25,3 +25,17 @@ Date : 2026-12-01. Branche `feat/mother-cloud-coolify`.
 - Jeton API Coolify : à créer en **read-only** pour l'audit, puis révoquer après usage.
 - Apps existantes 503 : à expliquer (arrêt volontaire ?) avant tout déploiement.
 - Scan des dépôts : `node dist/index.js security scan` (super-ia) exécuté en CI ; à relancer sur la branche cloud.
+
+## Addendum FIX-CLOUD-01 (2026-12-01, branche feat/mother-cloud-coolify)
+
+- Suppression du `network_mode: service:mother-gateway` (cause du crash runc PID/EOF) :
+  le core a son propre namespace sur `mother-private`, écoute 0.0.0.0 conteneur via opt-in
+  `MOTHER_ALLOW_NON_LOOPBACK=1`, **aucun port publié côté hôte** (vérifié), allowlist Host
+  `MOTHER_ALLOWED_HOSTS` (421 sinon, testé).
+- Gateway : Caddyfile embarqué dans l'image ; hash bcrypt injecté au runtime (jamais dans
+  l'image ni les logs) ; refus de démarrer sans hash valide ; `Host` forcé côté proxy ;
+  basic auth = protection de **recette**, Phase 2 = sessions signées + identités individuelles.
+- Variables : aucun secret en build-time (compose interprétable sans secrets, testé) ;
+  secrets runtime validés par les entrypoints (échec propre) ; échapper `$$` si transit par .env.
+- WireGuard et restic en profils optionnels : aucun port UDP publié, pare-feu IONOS inchangé.
+- Coffre documentaire read-only en recette Cloud ; jamais de `down -v` sur les volumes de production.

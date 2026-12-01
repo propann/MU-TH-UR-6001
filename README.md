@@ -82,3 +82,7 @@ les montages Drive et ne redémarre pas le moteur. Lire
 Voir [les vérifications et limites](docs/LIVRAISON-2026-11-21.md).
 Les tests simulés ne constituent pas une preuve d’écoute ou de rendu Windows.
 Les huit échecs du 21 novembre sont historiques. Le 28 novembre, la comparaison locale constate douze échecs identiques sur develop et Mother Link ; les corrections restent à requalifier. Voir l'état de qualification ci-dessus.
+
+## FIX-CLOUD-01 (2026-12-01)
+
+Stack Mother Cloud compatible Coolify corrigée sur `feat/mother-cloud-coolify` : diagnostic des 3 échecs IONOS (chemin, interpolation, `network_mode` partagé) et qualification locale complète — voir `docs/mother-cloud/rapports/FIX-CLOUD-01.md`. Déploiement distant par l'opérateur (domaine `mu-th-ur-6001.duckdns.org`).
