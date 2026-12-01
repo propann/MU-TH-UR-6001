@@ -34,8 +34,17 @@ export default function PhotoLabSpace() {
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState('');
   const [tag, setTag] = useState('');
+  const [selectedMany, setSelectedMany] = useState<Set<string>>(new Set());
+  const [preset, setPreset] = useState('');
   const imgRef = useRef<HTMLImageElement>(null);
   const centerRef = useRef<HTMLDivElement>(null);
+
+  const PRESETS: Record<string, Record<string, number>> = {
+    'N&B': { brightness: 1, contrast: 1.3, saturation: 0, rotate: 0 },
+    'Chaud': { brightness: 1.05, contrast: 1.05, saturation: 1.15, rotate: 0 },
+    'Froid': { brightness: 1, contrast: 1.05, saturation: 0.9, rotate: 0 },
+    'Vif': { brightness: 1.02, contrast: 1.2, saturation: 1.4, rotate: 0 },
+  };
 
   const load = useCallback(() => {
     const q = new URLSearchParams();
@@ -104,6 +113,23 @@ export default function PhotoLabSpace() {
 
   const undo = () => { setHistory((h) => { const prev = h[h.length - 1] ?? {}; setAdjust(prev); return h.slice(0, -1); }); };
   const reset = () => { setHistory((h) => [...h, { ...adjust }]); setAdjust({}); };
+  const applyPreset = (name: string) => { const p = PRESETS[name]; if (p) { setHistory((h) => [...h, { ...adjust }]); setAdjust(p); } };
+  // Copie des réglages vers la sélection multiple + export par lot (dérivés réels)
+  const applyToMany = async () => {
+    if (!selected) return;
+    setBusy(true); setError('');
+    try {
+      const ops: RecipeOp[] = [];
+      for (const a of ADJUSTMENTS) { const v = adjust[a.key] ?? a.def; if (a.key === 'rotate') { if (v !== 0) ops.push({ op: 'rotate', degrees: v }); } else if (v !== a.def) ops.push({ op: a.op, factor: v }); }
+      const recipe: Recipe = { schemaVersion: 1, name: 'image-export', version: '1.0.0', ops: [...ops, { op: 'resize', width: 1600, fit: 'inside' }, { op: 'export', format: 'jpeg', quality: 85 }] };
+      const ids = selectedMany.size ? [...selectedMany] : photos.map((p) => p.id);
+      let done = 0;
+      for (const id of ids) { const r = await apiPost<{ status: string }>(`/api/photos/${id}/job`, { type: 'image-export', recipe }); if (r.status === 'done') done++; }
+      setError('');
+      setBusy(false);
+      window.alert(`${done}/${ids.length} export(s) effectué(s) (dérivés, originaux intacts).`);
+    } catch (e) { setError(String((e as Error).message || e)); setBusy(false); }
+  };
 
   const importFiles = async (files: FileList) => {
     setBusy(true); setError('');
@@ -197,10 +223,17 @@ export default function PhotoLabSpace() {
                 value={adjust[a.key] ?? a.def} onChange={(e) => setAdjust((s) => ({ ...s, [a.key]: Number(e.target.value) }))} />
             </label>
           ))}
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button onClick={() => void saveRecipe()}>Enregistrer recette</button>
             <button onClick={undo} disabled={!history.length}>Annuler</button>
             <button onClick={reset}>Réinitialiser</button>
+          </div>
+          <div className="muted" style={{ margin: '8px 0 4px' }}>Presets</div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {Object.keys(PRESETS).map((p) => <button key={p} onClick={() => applyPreset(p)}>{p}</button>)}
+          </div>
+          <div style={{ marginTop: 8 }}>
+            <button disabled={busy} onClick={() => void applyToMany()}>Appliquer à la sélection / tout exporter ({selectedMany.size || photos.length})</button>
           </div>
           <div className="muted" style={{ margin: '10px 0 6px' }}>EXIF</div>
           {Object.keys(exif).length ? (
@@ -217,7 +250,7 @@ export default function PhotoLabSpace() {
       {/* Pellicule */}
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: 6, borderTop: '1px solid var(--border)' }}>
         {photos.map((p) => (
-          <div key={p.id} onClick={() => open(p)} style={{ cursor: 'pointer', border: selected?.id === p.id ? '2px solid var(--accent)' : '1px solid var(--border)', flex: '0 0 auto' }}>
+          <div key={p.id} onClick={(e) => { if (e.shiftKey) { setSelectedMany((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; }); } else open(p); }} style={{ cursor: 'pointer', border: selected?.id === p.id ? '2px solid var(--accent)' : selectedMany.has(p.id) ? '2px dashed var(--accent)' : '1px solid var(--border)', flex: '0 0 auto' }}>
             <div style={{ width: 96, height: 64, background: '#141614', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9aa' }}>
               {rating[p.id] ? '★'.repeat(rating[p.id]) : ''} {fav.has(p.id) ? '☆' : ''} {p.metadata?.format ?? '?'}
             </div>
