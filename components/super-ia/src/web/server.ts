@@ -1428,6 +1428,24 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      // Sonic Studio autonome (V4) : moteur Strudel buildé servi localement, sans Obsidian.
+      if (request.method === "GET" && (url.pathname === "/sonic" || url.pathname.startsWith("/sonic/"))) {
+        const sonicRoot = resolve(import.meta.dirname, "../../integrations/sonic-repl/dist");
+        const rel = url.pathname === "/sonic" ? "sonic-engine.html" : url.pathname.slice("/sonic/".length);
+        const target = resolve(sonicRoot, rel);
+        if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
+        try {
+          const body = await readFile(target);
+          const ext = target.slice(target.lastIndexOf("."));
+          const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : ext === ".json" ? "application/json; charset=utf-8" : "application/octet-stream";
+          response.setHeader("Cache-Control", "no-store");
+          send(response, 200, mime, body.toString());
+        } catch {
+          sendJson(response, 404, { error: "Moteur Sonic absent (build integrations/sonic-repl/dist manquant ?)." });
+        }
+        return;
+      }
+
       if (request.method === "GET" && url.pathname === "/api/overview") {
         const control = await openControlPlane(options.controlHome);
         try {
