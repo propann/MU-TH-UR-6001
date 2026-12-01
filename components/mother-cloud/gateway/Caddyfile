@@ -1,0 +1,41 @@
+# Gateway Mother Cloud — point d'entrée distant authentifié (FIX-CLOUD-01).
+# TLS terminé par le proxy Coolify (Let's Encrypt, domaine public) ; Caddy interne
+# en clair sur :8443, atteint UNIQUEMENT via le réseau docker (coolify + mother-private)
+# ou le bind hôte 127.0.0.1:8443 (tunnel SSH). Le core n'est jamais exposé directement.
+#
+# Auth : HTTP Basic, hash bcrypt injecté au démarrage par entrypoint.sh depuis le
+# secret MOTHER_GATEWAY_BASIC_HASH (les $ du hash interdisent envsubst : sed avec
+# délimiteur |, où $ est littéral dans la partie remplacement).
+# Le gateway refuse de démarrer sans hash bcrypt valide (fail clean, visible dans les logs).
+# TODO Phase 2 : remplacer par sessions cookie signées côté core + identités individuelles.
+{
+	auto_https off
+	admin off
+	default_sni *
+}
+
+:8443 {
+	handle /healthz {
+		respond "OK" 200
+	}
+
+	handle {
+		basic_auth {
+			mother __BASIC_HASH__
+		}
+		# Host forcé vers le nom interne du core : aucun en-tête client ne traverse
+		# (anti DNS-rebinding / SSRF côté core, qui a sa propre allowlist Host).
+		reverse_proxy mother-core:3230 {
+			header_up Host mother-core:3230
+			# SSE (chat IA en streaming) : flush immédiat
+			flush_interval -1
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'self'"
+	}
+}

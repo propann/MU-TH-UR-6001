@@ -1,23 +1,41 @@
-# Mother Core — image autonome depuis le dépôt (aucun artefact Git requis à l'exécution).
-# Multi-stage : build Node 22 (tsc + Vite) puis runtime léger.
-FROM node:22.14-alpine AS build
+# Mother Cloud — image du core (FIX-CLOUD-01, multi-stage autonome).
+# Contexte de build : racine du dépôt (Base Directory Coolify = /components/mother-cloud,
+# le clone complet du dépôt est disponible, donc context ../.. fonctionne).
+# L'image embarque UNIQUEMENT les artefacts compilés (jamais le dépôt Git, jamais de secrets).
+
+FROM node:22-bookworm-slim AS build
 WORKDIR /src
 COPY components/super-ia/package*.json components/super-ia/tsconfig.json ./components/super-ia/
-COPY components/super-ia/apps/mother-desktop/package*.json components/super-ia/apps/mother-desktop/tsconfig.json components/super-ia/apps/mother-desktop/vite.config.ts ./components/super-ia/apps/mother-desktop/
-RUN cd components/super-ia && npm ci --ignore-scripts
-COPY components/super-ia ./components/super-ia
-RUN cd components/super-ia && npm run build
-RUN cd components/super-ia/apps/mother-desktop && npm ci --ignore-scripts && npm run build
+COPY components/super-ia/src ./components/super-ia/src
+COPY components/super-ia/server.ts ./components/super-ia/server.ts
+COPY components/super-ia/scripts ./components/super-ia/scripts
+COPY components/super-ia/apps/mother-desktop/package*.json components/super-ia/apps/mother-desktop/tsconfig.json components/super-ia/apps/mother-desktop/vite.config.ts components/super-ia/apps/mother-desktop/index.html ./components/super-ia/apps/mother-desktop/
+COPY components/super-ia/apps/mother-desktop/src ./components/super-ia/apps/mother-desktop/src
+RUN cd components/super-ia && npm ci --ignore-scripts && npm run build \
+ && cd apps/mother-desktop && npm ci --ignore-scripts && npm run build
+COPY components/super-ia/integrations/sonic-repl ./components/super-ia/integrations/sonic-repl
+RUN cd components/super-ia/integrations/sonic-repl && npm ci --ignore-scripts 2>/dev/null; \
+    (test -f dist/sonic-engine.html || npm run build 2>/dev/null || true)
 
-FROM node:22.14-alpine AS runtime
+FROM node:22-bookworm-slim AS runner
 ENV NODE_ENV=production
-WORKDIR /opt/mother
+WORKDIR /app
 COPY --from=build /src/components/super-ia/dist ./lib/dist
 COPY --from=build /src/components/super-ia/apps/mother-desktop/dist ./lib/apps/mother-desktop/dist
+COPY --from=build /src/components/super-ia/integrations/sonic-repl/dist ./lib/integrations/sonic-repl/dist
 COPY --from=build /src/components/super-ia/package.json ./lib/core-package.json
-RUN mkdir -p /var/lib/mother && addgroup -S -g 10001 mother && adduser -S -u 10001 -G mother mother && chown -R 10001:10001 /var/lib/mother
-USER mother
+
+# État persistant (identités, index, sessions) dans le volume /state — PAS le coffre.
+ENV SUPERIA_HOME=/state
+ENV AZOTH_VAULT_PATH=/vault
+RUN mkdir -p /state /vault && chown -R node:node /state /vault /app
+USER node
+
 EXPOSE 3230
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3230/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "lib/dist/index.js", "web", "serve", "--host", "127.0.0.1", "--port", "3230"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3230/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+# 0.0.0.0 DANS le conteneur uniquement (opt-in MOTHER_ALLOW_NON_LOOPBACK=1) :
+# le port n'est JAMAIS publié côté hôte (pas de section ports pour ce service),
+# le core ne rejoint que le réseau privé interne, le gateway est la seule entrée.
+CMD ["node", "lib/dist/index.js", "web", "serve", "--host", "0.0.0.0", "--port", "3230"]
