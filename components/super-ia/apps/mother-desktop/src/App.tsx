@@ -8,11 +8,15 @@ import GraphSpace from './Graph';
 import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
+import CommandDeck from './CommandDeck';
 import CreativeLabSpace from './CreativeLab';
 
-type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
 const FAMILIES: { name: string; items: { id: Space; label: string; module?: string }[] }[] = [
+  { name: 'MOTHER', items: [
+    { id: 'deck', label: 'Command Deck' },
+  ] },
   { name: 'KNOWLEDGE', items: [
     { id: 'memory', label: 'Memory · Reader · Writer', module: 'mother-memory' },
     { id: 'graph', label: 'Graphe', module: 'mother-memory' },
@@ -323,6 +327,18 @@ function ChatSpace() {
   const [error, setError] = useState('');
   const [log, setLog] = useState<{ role: string; text: string; meta?: string }[]>([]);
   const [abort, setAbort] = useState<AbortController | null>(null);
+  // NOSTROMO-01 LOT 7 : voix optionnelle, OFF par défaut. Web Speech API (navigateur),
+  // aucun micro, aucune transmission externe, arrêt réel via speechSynthesis.cancel().
+  const [voiceOn, setVoiceOn] = useState(false);
+  const speak = useCallback((text: string) => {
+    if (!voiceOn || !('speechSynthesis' in window) || !text.trim()) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/[*_`>#-]/g, ' '));
+    u.lang = 'fr-FR';
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  }, [voiceOn]);
+  const stopVoice = useCallback(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }, []);
 
   const loadModels = useCallback(async () => {
     try {
@@ -379,6 +395,10 @@ function ChatSpace() {
         </select>
         <button onClick={() => void loadModels()}>↻ Modèles</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
+        <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle via Web Speech API (navigateur, hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
+          <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) stopVoice(); }} /> 🔊 voix (optionnel)
+        </label>
+        {voiceOn && <button onClick={stopVoice} title="Arrêter la voix">■ Stop voix</button>}
       </div>
       <div className="messages">
         {log.length === 0 && <p className="muted">Conversation locale. Les réponses proviennent exclusivement d'un modèle local.</p>}
@@ -386,6 +406,9 @@ function ChatSpace() {
           <div key={i} className={`msg ${m.role}`}>
             {m.meta && <span className="meta">{m.meta}</span>}
             {m.text}
+            {m.role === 'assistant' && voiceOn && m.text && (
+              <div><button className="linklike" style={{ fontSize: 10 }} onClick={() => speak(m.text)}>🔊 lire</button></div>
+            )}
           </div>
         ))}
       </div>
@@ -441,7 +464,7 @@ function SettingsSpace() {
 }
 
 export default function App() {
-  const [space, setSpace] = useState<Space>('home');
+  const [space, setSpace] = useState<Space>('deck');
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
   const [error, setError] = useState('');
@@ -498,6 +521,7 @@ export default function App() {
       </aside>
       <main className="content">
         {error && <p className="error">Erreur réelle : {error}</p>}
+        {space === 'deck' && <CommandDeck health={health} inventory={inventory} onNavigate={(s) => setSpace(s as Space)} onOpenDoc={() => setSpace('memory')} />}
         {space === 'home' && <Home health={health} inventory={inventory} onReload={() => void reload()} />}
         {/* V07C : ChatSpace reste monté (caché) pour conserver la conversation pendant la navigation. */}
         {moduleState(states, 'chat') === 'active' && (
@@ -527,7 +551,7 @@ export default function App() {
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

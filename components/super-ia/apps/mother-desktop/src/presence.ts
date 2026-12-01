@@ -1,0 +1,44 @@
+/**
+ * NOSTROMO-01 LOT 6 — Mother Presence : moteur de présentation INDÉPENDANT du modèle IA.
+ * - L'état système est déterminé par le backend (health/modules), jamais par le LLM.
+ * - Aucun faux indicateur de raisonnement : on affiche un état vérifié ou rien.
+ * - Le texte streamé reste immédiatement accessible (pas d'attente d'animation).
+ */
+
+export type PresenceState = 'standby' | 'nominal' | 'analysis' | 'creative' | 'warning' | 'critical' | 'offline';
+
+export interface PresenceSnapshot {
+  state: PresenceState;
+  label: string;          // libellé textuel (la couleur n'est jamais seule)
+  detail?: string;        // source réelle : ex. "3 modules actifs", "Ollama indisponible"
+  at: string;
+}
+
+/** Déduit l'état de présence UNIQUEMENT de données backend vérifiées. */
+export function derivePresence(health: { ok: boolean } | null, modules: { id: string; state: string; health?: { ok: boolean; detail?: string } }[] | null, ollamaReachable?: boolean): PresenceSnapshot {
+  const at = new Date().toISOString();
+  if (!health?.ok) return { state: 'offline', label: 'HORS LIGNE', detail: 'healthz KO', at };
+  const ko = (modules ?? []).filter((m) => m.state === 'active' && m.health && !m.health.ok);
+  if (ko.length > 0) return { state: 'warning', label: 'DÉGRADÉ', detail: ko.map((m) => `${m.id}: ${m.health?.detail ?? 'ko'}`).join(', '), at };
+  if (ollamaReachable === false) return { state: 'warning', label: 'IA LOCALE INDISPONIBLE', detail: 'Ollama 11434 injoignable', at };
+  const active = (modules ?? []).filter((m) => m.state === 'active').length;
+  return { state: 'nominal', label: 'NOMINAL', detail: `${active} modules actifs`, at };
+}
+
+/** États expressifs de session (registre), séparés de l'état système. */
+export type ExpressiveRegister = 'neutre' | 'analyse' | 'creation' | 'alerte';
+
+/** Vitesse de streaming : l'utilisateur contrôle ; le texte reste accessible immédiatement. */
+export interface StreamOptions { charsPerTick?: number; tickMs?: number; enabled?: boolean }
+
+/**
+ * Découpe un texte déjà reçu en fragments pour un affichage progressif FACULTATIF.
+ * Par défaut (enabled=false) retourne le texte entier immédiatement.
+ */
+export function* streamChunks(text: string, opts: StreamOptions = {}): Generator<string> {
+  if (opts.enabled === false || !text) { yield text; return; }
+  const cpt = Math.max(1, opts.charsPerTick ?? 2);
+  const total = text.length;
+  for (let i = 0; i < total; i += cpt) yield text.slice(0, i + cpt);
+  if (total === 0) yield '';
+}
