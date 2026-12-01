@@ -1443,6 +1443,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const rel = url.pathname === "/sonic" ? "sonic-engine.html" : url.pathname.slice("/sonic/".length);
         const target = resolve(sonicRoot, rel);
         if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
+        // FIX-CLOUD-02 : CSP dédiée /sonic — le moteur Strudel compile les patterns via eval
+        // et crée des AudioWorklet (blob:), d'où 'unsafe-eval' + blob: ICI UNIQUEMENT.
+        // Toutes les autres routes gardent la CSP globale durcie. Le gateway ne doit PAS
+        // poser sa propre CSP (double en-tête = intersection = casse l'UI distante).
+        response.setHeader("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' data:; img-src 'self' data: blob:; connect-src 'self' ws: wss: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
         try {
           const body = await readFile(target);
           const ext = target.slice(target.lastIndexOf("."));
