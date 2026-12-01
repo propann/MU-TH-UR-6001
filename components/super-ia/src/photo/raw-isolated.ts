@@ -22,6 +22,7 @@ export interface IsolatedRawResult {
   error?: string;
   timedOut?: boolean;
   cancelled?: boolean;
+  engine?: "libraw-native" | "libraw-wasm";
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -41,6 +42,39 @@ export async function runRawDevelopIsolated(
   try {
     await writeFile(jobPath, JSON.stringify({ settings, bits: opts.bits ?? 8 }));
     await writeFile(inPath, input);
+    // V17 LOT 6 : priorité au moteur LibRaw NATIF quand le binaire est fourni (MOTHER_LIBRAW_BIN),
+    // contrat CLI : <bin> <in> <out.ppm> (PPM P6 8 bits). WASM = repli sinon. Les réglages de la
+    // recette sont appliqués ensuite côté JS dans les deux cas.
+    const nativeBin = process.env.MOTHER_LIBRAW_BIN ?? "";
+    if (nativeBin && existsSync(nativeBin)) {
+      const ppmPath = join(dir, "out.ppm");
+      const t0 = Date.now();
+      const child = spawn(nativeBin, [inPath, ppmPath], { stdio: ["ignore", "pipe", "pipe"] });
+      let peakRssKb = 0;
+      const sampler = setInterval(() => {
+        try {
+          if (existsSync(`/proc/${child.pid}/status`)) {
+            const m = /VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${child.pid}/status`, "utf8"));
+            if (m) peakRssKb = Math.max(peakRssKb, Number(m[1]));
+          }
+        } catch { /* fils terminé */ }
+        if (opts.cancel?.()) { try { child.kill("SIGKILL"); } catch { /* noop */ } }
+      }, 100);
+      const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* noop */ } }, timeoutMs);
+      const exit = await new Promise<number | null>((res) => { child.on("close", (c) => res(c)); child.on("error", () => res(-1)); });
+      clearInterval(sampler); clearTimeout(timer);
+      if (exit !== 0) return { ok: false, peakRssKb, error: `Moteur natif LibRaw en échec (code ${exit}).` };
+      const ppm = await readFile(ppmPath);
+      // parse P6 : "P6\n<w> <h>\n255\n" puis données RGB
+      const head = (ppm.subarray(0, 64) as unknown as { toString(enc: string): string }).toString("latin1");
+      const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(head);
+      if (!m) return { ok: false, peakRssKb, error: "PPM natif illisible." };
+      const w = Number(m[1]), h = Number(m[2]);
+      if (w * h > MAX_OUTPUT_PIXELS) return { ok: false, peakRssKb, error: "Sortie trop grande — refusée." };
+      const headerLen = head.indexOf("255") + 4;
+      const data = new Uint8Array(ppm.buffer, ppm.byteOffset + headerLen, w * h * 3);
+      return { ok: true, width: w, height: h, bits: 8, data, durationMs: Date.now() - t0, peakRssKb, engine: "libraw-native" as const };
+    }
     const runner = join(import.meta.dirname, "raw-runner.js");
     const child = spawn((process as unknown as { execPath: string }).execPath, [runner, jobPath, inPath, outPath, metaPath], { stdio: ["ignore", "pipe", "pipe"] });
     let peakRssKb = 0;
@@ -77,7 +111,7 @@ export async function runRawDevelopIsolated(
     }
     const buf = await readFile(outPath);
     const bytes = meta.bits === 16 ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-    return { ok: true, width: meta.width, height: meta.height, bits: meta.bits ?? 8, data: bytes, durationMs: meta.durationMs, peakRssKb };
+    return { ok: true, width: meta.width, height: meta.height, bits: meta.bits ?? 8, data: bytes, durationMs: meta.durationMs, peakRssKb, engine: "libraw-wasm" as const };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
