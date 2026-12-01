@@ -1484,6 +1484,58 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      // Centre de contrôle System : mesures RÉELLES uniquement, exportables, sans aucun secret.
+      if (request.method === "GET" && url.pathname === "/api/system/overview") {
+        const home = options.controlHome ?? resolveSuperIaHome();
+        const docsRoot = options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(home, "docs");
+        let gitRef: string | null = null;
+        try {
+          const head = (await readFile(resolve(import.meta.dirname, "../../../.git/HEAD"), "utf8")).trim();
+          const ref = head.startsWith("ref:") ? head.slice(5).trim() : null;
+          gitRef = ref ? (await readFile(resolve(import.meta.dirname, "../../../.git", ref), "utf8")).trim() : head;
+        } catch { gitRef = null; }
+        let pkgVersion = "0.0.0";
+        try { pkgVersion = JSON.parse(await readFile(resolve(import.meta.dirname, "../../package.json"), "utf8")).version ?? pkgVersion; } catch { /* paquet installé sans package.json lisible */ }
+        const disk = async (p: string) => {
+          try { const s = await statfs(p); return { path: p, totalBytes: Number(s.bsize) * Number(s.blocks), freeBytes: Number(s.bsize) * Number(s.bavail) }; }
+          catch { return { path: p, totalBytes: null, freeBytes: null, unavailable: true }; }
+        };
+        const depOk = async (name: string) => { try { const m = name; await import(m); return true; } catch { return false; } };
+        let gpu: unknown = null;
+        try { gpu = await inspectLocalGpu(); } catch { gpu = null; }
+        const [vaultList, diskHome, diskDocs, sharpOk, librawOk, modulesInv] = await Promise.all([
+          vaults().then((v) => v.list()).catch(() => ({ vaults: [] as unknown[], defaultVault: null })),
+          disk(home), disk(docsRoot), depOk("sharp"), depOk("libraw-wasm"),
+          moduleRegistry.inventory().catch(() => []),
+        ]);
+        let ollama: unknown;
+        try {
+          const p = await jsonRequest("http://127.0.0.1:11434/api/tags", { method: "GET", redirect: "error" });
+          ollama = { reachable: true, models: Array.isArray(p.models) ? p.models.map((m: any) => String(m.name ?? m.model ?? "")) : [] };
+        } catch (e) { ollama = { reachable: false, error: e instanceof Error ? e.message : String(e) }; }
+        let connectInfo: unknown;
+        try {
+          const c = await connect();
+          connectInfo = { identity: { id: c.identity.id, fingerprint: c.identity.fingerprint }, machines: c.listMachines().length };
+        } catch (e) { connectInfo = { error: e instanceof Error ? e.message : String(e) }; }
+        const cpus = os.cpus();
+        sendJson(response, 200, {
+          generatedAt: new Date().toISOString(),
+          mother: { version: pkgVersion, gitSha: gitRef, installMode: gitRef ? "depuis dépôt Git" : "paquet installé (sans dépôt)" },
+          runtime: { node: (process as unknown as { versions: { node: string } }).versions.node, platform: `${os.platform()} ${os.arch()}`, uptimeSec: Math.round(os.uptime()) },
+          cpu: { model: cpus[0]?.model ?? "inconnu", cores: cpus.length, loadavg: os.loadavg() },
+          ram: { totalBytes: os.totalmem(), freeBytes: os.freemem() },
+          gpu,
+          storage: { home: diskHome, docs: diskDocs },
+          dependencies: { sharp: sharpOk, librawWasm: librawOk },
+          ollama,
+          connect: connectInfo,
+          vaults: vaultList,
+          modules: (modulesInv as { id: string; state: string; version: string }[]).map((m) => ({ id: m.id, state: m.state, version: m.version })),
+        });
+        return;
+      }
+
       if (request.method === "GET" && url.pathname === "/api/overview") {
         const control = await openControlPlane(options.controlHome);
         try {

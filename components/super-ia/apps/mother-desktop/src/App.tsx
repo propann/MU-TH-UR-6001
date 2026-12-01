@@ -10,26 +10,34 @@ import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 
 type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
-const SPACES: { id: Space; label: string; module?: string }[] = [
-  { id: 'home', label: 'Home' },
-  { id: 'chat', label: 'Chat Mother', module: 'chat' },
-  { id: 'memory', label: 'Memory', module: 'mother-memory' },
-  { id: 'graph', label: 'Graphe', module: 'mother-memory' },
-  { id: 'library', label: 'Library', module: 'mother-memory' },
-  { id: 'canvas', label: 'Canvas', module: 'mother-memory' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'watch', label: 'Watch', module: 'mother-watch' },
-  { id: 'sonic', label: 'Sonic Studio', module: 'sonic' },
-  { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
-  { id: 'engineering', label: 'Engineering' },
-  { id: 'link', label: 'Mother Link', module: 'mother-link' },
-  { id: 'system', label: 'System', module: 'mother-connect' },
-  { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
-  { id: 'darkroom', label: 'Darkroom', module: 'darkroom' },
-  { id: 'creative', label: 'Creative Lab', module: 'creative-lab' },
-  { id: 'assets', label: 'Asset Store', module: 'asset-store' },
-  { id: 'settings', label: 'Settings' },
+const FAMILIES: { name: string; items: { id: Space; label: string; module?: string }[] }[] = [
+  { name: 'KNOWLEDGE', items: [
+    { id: 'memory', label: 'Memory · Reader · Writer', module: 'mother-memory' },
+    { id: 'graph', label: 'Graphe', module: 'mother-memory' },
+    { id: 'library', label: 'Library', module: 'mother-memory' },
+    { id: 'watch', label: 'Watch', module: 'mother-watch' },
+  ] },
+  { name: 'CREATIVE', items: [
+    { id: 'canvas', label: 'Canvas', module: 'mother-memory' },
+    { id: 'sonic', label: 'Sonic Studio', module: 'sonic' },
+    { id: 'photo', label: 'Photo Lab', module: 'photo-lab' },
+    { id: 'darkroom', label: 'Darkroom', module: 'darkroom' },
+    { id: 'assets', label: 'Asset Store', module: 'asset-store' },
+  ] },
+  { name: 'ENGINEERING', items: [
+    { id: 'chat', label: 'Chat · AI Lab', module: 'chat' },
+    { id: 'projects', label: 'Projects' },
+    { id: 'engineering', label: 'Automation' },
+    { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
+  ] },
+  { name: 'SYSTEM', items: [
+    { id: 'system', label: 'Machines · Connect', module: 'mother-connect' },
+    { id: 'link', label: 'Connections · Link', module: 'mother-link' },
+    { id: 'home', label: 'Diagnostics' },
+    { id: 'settings', label: 'Settings' },
+  ] },
 ];
+const SPACES = FAMILIES.flatMap((f) => f.items);
 
 // Graphe/Library : lit le coffre par défaut pour cibler le coffre réel.
 function GraphWrapper() {
@@ -187,19 +195,103 @@ function Planned({ label, state }: { label: string; state: string }) {
   );
 }
 
+interface SystemOverview {
+  generatedAt: string;
+  mother: { version: string; gitSha: string | null; installMode: string };
+  runtime: { node: string; platform: string; uptimeSec: number };
+  cpu: { model: string; cores: number; loadavg: number[] };
+  ram: { totalBytes: number; freeBytes: number };
+  gpu: unknown;
+  storage: { home: { path: string; totalBytes: number | null; freeBytes: number | null; unavailable?: boolean }; docs: { path: string; totalBytes: number | null; freeBytes: number | null; unavailable?: boolean } };
+  dependencies: { sharp: boolean; librawWasm: boolean };
+  ollama: { reachable: boolean; models?: string[]; error?: string };
+  connect: unknown;
+  vaults: { vaults: { id: string; path: string; available: boolean; files: number; scannedAt: string; isDefault: boolean; readOnly?: boolean }[]; defaultVault: string | null };
+  modules: { id: string; state: string; version: string }[];
+}
+
+const fmtBytes = (n: number | null | undefined) => n == null ? '—' : n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} Go` : `${(n / 1048576).toFixed(0)} Mo`;
+
 function Home({ health, inventory, onReload }: { health: Health | null; inventory: ModuleInventory | null; onReload: () => void }) {
+  const [sys, setSys] = useState<SystemOverview | null>(null);
+  const [sysError, setSysError] = useState('');
+  const loadSys = useCallback(() => {
+    apiGet<SystemOverview>('/api/system/overview').then((s) => { setSys(s); setSysError(''); }).catch((e) => setSysError(String(e.message || e)));
+  }, []);
+  useEffect(() => { loadSys(); }, [loadSys]);
+  const exportDiag = () => {
+    if (!sys) return;
+    const blob = new Blob([JSON.stringify(sys, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mother-diagnostic-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   return (
     <div>
-      <h1>Home</h1>
-      <p className="muted">MU-TH-UR 6001 · cockpit autonome Mother OS V2 · inférence 100 % locale</p>
+      <h1>Diagnostics</h1>
+      <p className="muted">MU-TH-UR 6001 · cockpit autonome Mother OS V2 · inférence 100 % locale · valeurs mesurées, aucun chiffre fictif</p>
       <div className="grid">
         <div className="panel">
-          <h2>Santé du serveur</h2>
+          <h2>Installation</h2>
           {health ? (
             <p><span className={`badge ${health.ok ? 'ok' : 'err'}`}>{health.ok ? 'EN LIGNE' : 'HORS LIGNE'}</span> <span className="badge active">localOnly</span></p>
           ) : <p className="error">/healthz indisponible</p>}
-          <button onClick={onReload}>↻ Actualiser</button>
+          {sys && (
+            <table>
+              <tbody>
+                <tr><td className="muted">Version Mother</td><td>{sys.mother.version}</td></tr>
+                <tr><td className="muted">SHA Git</td><td><code>{sys.mother.gitSha ?? '—'}</code></td></tr>
+                <tr><td className="muted">Mode</td><td>{sys.mother.installMode}</td></tr>
+                <tr><td className="muted">Node</td><td>{sys.runtime.node} · {sys.runtime.platform}</td></tr>
+                <tr><td className="muted">Uptime</td><td>{Math.floor(sys.runtime.uptimeSec / 60)} min</td></tr>
+              </tbody>
+            </table>
+          )}
+          {sysError && <p className="error">{sysError}</p>}
+          <div className="row" style={{ marginTop: 8 }}>
+            <button onClick={() => { onReload(); loadSys(); }}>↻ Actualiser</button>
+            <button onClick={exportDiag} disabled={!sys}>⬇ Exporter le diagnostic JSON</button>
+          </div>
         </div>
+        {sys && (
+          <div className="panel">
+            <h2>Ressources mesurées</h2>
+            <table>
+              <tbody>
+                <tr><td className="muted">CPU</td><td>{sys.cpu.cores} cœurs · charge {sys.cpu.loadavg.map((l) => l.toFixed(2)).join(' / ')}</td></tr>
+                <tr><td className="muted">RAM</td><td>{fmtBytes(sys.ram.freeBytes)} libres / {fmtBytes(sys.ram.totalBytes)}</td></tr>
+                <tr><td className="muted">Stockage home</td><td>{fmtBytes(sys.storage.home.freeBytes)} libres / {fmtBytes(sys.storage.home.totalBytes)}{sys.storage.home.unavailable ? ' (indisponible)' : ''}</td></tr>
+                <tr><td className="muted">Stockage docs</td><td>{fmtBytes(sys.storage.docs.freeBytes)} libres / {fmtBytes(sys.storage.docs.totalBytes)}{sys.storage.docs.unavailable ? ' (indisponible)' : ''}</td></tr>
+                <tr><td className="muted">GPU</td><td>{sys.gpu ? <code>{JSON.stringify(sys.gpu).slice(0, 120)}</code> : 'non détecté'}</td></tr>
+                <tr><td className="muted">Dépendances</td><td>sharp {sys.dependencies.sharp ? '✓' : '✗'} · libraw-wasm {sys.dependencies.librawWasm ? '✓' : '✗'}</td></tr>
+                <tr><td className="muted">Ollama</td><td>{sys.ollama.reachable ? `${sys.ollama.models?.length ?? 0} modèle(s) local(aux)` : `indisponible (${sys.ollama.error ?? 'ko'})`}</td></tr>
+                <tr><td className="muted">Mother Connect</td><td>{typeof sys.connect === 'object' && sys.connect && 'identity' in (sys.connect as object) ? `identité ${(sys.connect as { identity: { id: string } }).identity.id} · ${(sys.connect as { machines: number }).machines} machine(s)` : <code>{JSON.stringify(sys.connect).slice(0, 100)}</code>}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+        {sys && (
+          <div className="panel">
+            <h2>Coffres montés</h2>
+            <table>
+              <thead><tr><th>Coffre</th><th>Chemin</th><th>État</th><th>Fichiers indexés</th><th>Dernière indexation</th></tr></thead>
+              <tbody>
+                {sys.vaults.vaults.map((v) => (
+                  <tr key={v.id}>
+                    <td>{v.id}{v.isDefault ? ' ★' : ''}</td>
+                    <td><code>{v.path}</code></td>
+                    <td><span className={`badge ${v.available ? 'ok' : 'err'}`}>{v.available ? 'disponible' : 'indisponible'}{v.readOnly === false ? ' · RW' : ' · RO'}</span></td>
+                    <td>{v.files}</td>
+                    <td className="muted">{v.scannedAt ? new Date(v.scannedAt).toLocaleString('fr-FR') : '—'}</td>
+                  </tr>
+                ))}
+                {!sys.vaults.vaults.length && <tr><td colSpan={5} className="muted">Aucun coffre monté.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div className="panel">
           <h2>Modules ({inventory?.modules.length ?? '…'})</h2>
           <table>
@@ -362,6 +454,23 @@ export default function App() {
 
   useEffect(() => { void reload(); }, [reload]);
 
+  // Navigation clavier : ↑/↓ parcourent les espaces (familles aplaties).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const idx = SPACES.findIndex((s) => s.id === space);
+      const next = e.key === 'ArrowDown'
+        ? SPACES[(idx + 1) % SPACES.length]
+        : SPACES[(idx - 1 + SPACES.length) % SPACES.length];
+      setSpace(next.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [space]);
+
   const states = useMemo(() => inventory, [inventory]);
   const current = SPACES.find((s) => s.id === space)!;
   const currentState = moduleState(states, current.module);
@@ -371,11 +480,16 @@ export default function App() {
       <aside className="side">
         <div className="brand">MOTHER <span>//</span> OS</div>
         <nav className="nav">
-          {SPACES.map((s) => (
-            <button key={s.id} className={s.id === space ? 'active' : ''} onClick={() => setSpace(s.id)}>
-              <span className={`dot ${moduleState(states, s.module) === 'planned' ? 'planned' : 'on'}`} />
-              {s.label}
-            </button>
+          {FAMILIES.map((f) => (
+            <div key={f.name}>
+              <div className="nav-family">{f.name}</div>
+              {f.items.map((s) => (
+                <button key={s.id} className={s.id === space ? 'active' : ''} onClick={() => setSpace(s.id)}>
+                  <span className={`dot ${moduleState(states, s.module) === 'planned' ? 'planned' : 'on'}`} />
+                  {s.label}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>
