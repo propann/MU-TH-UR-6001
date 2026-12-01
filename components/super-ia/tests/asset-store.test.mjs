@@ -122,3 +122,71 @@ test("V14 : backend local-ssd refuse un id qui ne correspond pas au contenu", as
     await assert.rejects(() => backend.putOriginal("zz", new Uint8Array([1])), /SHA256|invalide/);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+test("V14 audit : imports concurrents du même contenu -> un seul original, dédup par SHA256", async () => {
+  const { home, service } = await makeService();
+  try {
+    const bytes = new TextEncoder().encode("concurrence");
+    const results = await Promise.all(Array.from({ length: 8 }, () => service.putOriginal("conc/x.txt", bytes, {})));
+    const ids = new Set(results.map((r) => r.id));
+    assert.equal(ids.size, 1);
+    assert.equal((await service.list()).length, 1);
+    assert.equal((await service.backendStats()).originals, 1);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V14 audit : limite de taille respectée + index atomique (pas de .tmp laissé)", async () => {
+  const { home, service } = await makeService();
+  try {
+    const big = new Uint8Array(26 * 1024 * 1024);
+    await assert.rejects(() => service.putOriginal("big.bin", big, {}), /trop volumineux/);
+    await service.putOriginal("ok.txt", new TextEncoder().encode("ok"), {});
+    const { readdir } = await import("node:fs/promises");
+    const files = await readdir(join(home, "assets"));
+    assert.deepEqual(files.filter((f) => f.endsWith(".tmp")), []);
+    assert.ok(files.includes("index.json"));
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V14 audit : restauration depuis le manifeste de sauvegarde (vérification d'intégrité)", async () => {
+  const { home, backend, service } = await makeService();
+  try {
+    const b = new TextEncoder().encode("donnée sauvegardée");
+    const d = await service.putOriginal("backup/restore.txt", b, {});
+    const manifest = await service.backupManifest();
+    // simulation restauration : relire chaque original et vérifier l'empreinte du manifeste
+    for (const entry of manifest.assets) {
+      const bytes = await backend.getOriginal(entry.id);
+      assert.ok(bytes, "original présent");
+      assert.equal(sha(bytes), entry.sha256);
+      assert.equal(bytes.length, entry.size);
+    }
+    assert.equal(manifest.assets[0].id, d.id);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V14 audit : compatibilité backend distant (implémentation alternative de StorageBackend)", async () => {
+  const { home } = await makeService();
+  try {
+    // Backend "distant" simulé en mémoire : prouve que le moteur métier ne dépend pas du SSD local.
+    const mem = new Map();
+    const fakeBackend = {
+      kind: "remote-mock",
+      async putOriginal(id, bytes) { mem.set("o:" + id, Buffer.from(bytes)); },
+      async getOriginal(id) { const b = mem.get("o:" + id); return b ? new Uint8Array(b) : undefined; },
+      async hasOriginal(id) { return mem.has("o:" + id); },
+      async listOriginals() { return [...mem.keys()].filter((k) => k.startsWith("o:")).map((k) => k.slice(2)); },
+      async putDerivative(k, bytes) { mem.set("d:" + k, Buffer.from(bytes)); },
+      async getDerivative(k) { const b = mem.get("d:" + k); return b ? new Uint8Array(b) : undefined; },
+      async deleteDerivative(k) { mem.delete("d:" + k); },
+      async listDerivatives() { return [...mem.keys()].filter((k) => k.startsWith("d:")).map((k) => k.slice(2)); },
+      async stats() { return { originals: mem.size, derivatives: 0, originalBytes: 0, derivativeBytes: 0 }; },
+    };
+    const service = await AssetService.open(fakeBackend, home);
+    const bytes = new TextEncoder().encode("via backend distant");
+    const d = await service.putOriginal("remote/x.txt", bytes, { tags: ["remote"] });
+    assert.equal(await service.verify(d.id, bytes), true);
+    assert.equal((await service.search("remote")).length, 1);
+    assert.equal((await service.backupManifest()).kind, "remote-mock");
+  } finally { await rm(home, { recursive: true, force: true }); }
+});

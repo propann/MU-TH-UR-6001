@@ -78,11 +78,19 @@ export class AssetService implements AssetStore {
     return svc;
   }
 
+  private persistSeq = 0;
+  private persistLock: Promise<void> = Promise.resolve();
+
   private async persist(): Promise<void> {
-    await mkdir(dirname(this.indexPath), { recursive: true });
-    const tmp = this.indexPath + ".tmp";
-    await writeFile(tmp, JSON.stringify(this.index, null, 2));
-    await rename(tmp, this.indexPath);
+    // Sérialise les écritures d'index et utilise un tmp unique (concurrence import batch).
+    const run = this.persistLock.then(async () => {
+      await mkdir(dirname(this.indexPath), { recursive: true });
+      const tmp = `${this.indexPath}.tmp-${process.pid}-${++this.persistSeq}`;
+      await writeFile(tmp, JSON.stringify(this.index, null, 2));
+      await rename(tmp, this.indexPath);
+    });
+    this.persistLock = run.catch(() => {});
+    return run;
   }
 
   private checkLogicalPath(p: string): void {

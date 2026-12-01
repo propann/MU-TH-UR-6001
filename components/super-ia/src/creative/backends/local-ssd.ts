@@ -16,6 +16,7 @@ import type { StorageBackend } from "./types.js";
 
 const ID_RE = /^[0-9a-f]{64}$/;
 const DERIV_RE = /^[0-9a-f]{64}\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/;
+let tmpCounter = 0;
 
 export class LocalSsdBackend implements StorageBackend {
   readonly kind = "local-ssd";
@@ -43,9 +44,18 @@ export class LocalSsdBackend implements StorageBackend {
 
   private async atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
-    const tmp = join(dirname(path), `.tmp-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}`);
+    // Nom de tmp unique (pid + compteur + aléatoire) : deux écritures concurrentes du
+    // même contenu adressé par hash ne doivent pas partager le même fichier temporaire.
+    const tmp = join(dirname(path), `.tmp-${process.pid}-${++tmpCounter}-${Math.random().toString(36).slice(2, 10)}`);
     await writeFile(tmp, bytes);
-    await rename(tmp, path);
+    try {
+      await rename(tmp, path);
+    } catch (error) {
+      // Course perdue : un autre writer a posé le fichier (contenu identique par hash) -> OK.
+      await unlink(tmp).catch(() => {});
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      try { await stat(path); } catch { throw error; }
+    }
   }
 
   async putOriginal(id: string, bytes: Uint8Array): Promise<void> {
