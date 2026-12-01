@@ -48,3 +48,12 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - UI Photo Lab (3 colonnes + pellicule + barre haute, zoom/clavier/note/favori/comparaison/histogramme), réglages non destructifs en recettes versionnées ; recette Chromium 8/8.
 - Audit Asset Store (LOT 0) : bug de concurrence corrigé + 4 tests. **381/381 tests PASS**.
 - Docs : MOTHER-PHOTO-LAB.md, PHOTO-PROCESSING-ENGINE.md, RAW-IMPORT.md, PHOTO-RECIPE.md, COLOR-MANAGEMENT.md, FILM-DARKROOM-PREP.md, rapports/V15-PHOTO-LAB.md.
+
+## V15B RAW Engine — 2026-12-01 (`feat/mother-v2-photo-raw-engine`)
+
+- Moteur RAW réel : libraw-wasm 1.6.0 (WASM précompilé, ISC, zéro compilation) en optionalDependency, worker thread isolé + processus fils pour les jobs (timeout kill, annulation, RSS /proc).
+- raw-develop réel (DNG/NEF/RW2 décodés en pixels, 2,5 s / 284 Mo RSS sur DNG 3474×2314) ; CR3/RW2 ajoutés à la détection ; jamais d'aperçu JPEG vendu comme RAW.
+- Réglages photo : exposition EV, température K, teinte, hautes lumières, ombres, points noir/blanc, netteté, débruitage — validés par bornes, testés ; courbes non implémentées = refusées.
+- TIFF 16 bits (writer maison qualifié) ; mosaïque capteur 16 bits réelle ; originaux SHA256 vérifiés avant/après.
+- UI : presets, copie de réglages, multi-sélection (Maj), export par lot, aperçu en cache.
+- **389/389 tests PASS** ; recette live 3220 OK. Docs : RAW-ENGINE-ARCHITECTURE, LIBRAW-PACKAGING, PHOTO-PIPELINE-PRECISION, PHOTO-FORMAT-COMPATIBILITY, PHOTO-LAB-BENCHMARKS, rapports/V15B-RAW-ENGINE.md.
