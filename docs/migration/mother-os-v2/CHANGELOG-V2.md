@@ -72,3 +72,9 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - RAW pleine taille qualifiés (CR2 5D II/5DS, CR3 M50, ORF E-M5, DNG) : décodage réel wasm + comparaison natif (~5-7x plus rapide).
 - Liens cassés du coffre : 235 -> 3 (résolveur : pièces jointes, ancres internes, URL-decoding, placeholders).
 - 397/397 tests ; recette API 10/10 + UI 9/9 sur 3220 ; 3230 mis à jour avec sauvegardes.
+
+## V17 Creative Lab — 2026-12-01 (`feat/mother-v2-creative-lab`)
+
+- Creative Lab fonctionnel : projets multimédias (V05B étendu), composition graphique (calques, A4/A3, rendu PNG réel), photobook multipage + export PDF réel, liaison Sonic (lecture synchronisée, pas d'export vidéo fictif), suggestions IA 100 % locales et validées.
+- RAW : priorité au moteur natif LibRaw (MOTHER_LIBRAW_BIN, helper libraw-ppm.cpp) — natif ~3x plus rapide que le WASM en test réel ; WASM en repli.
+- 402/402 tests ; recette API 9/9 + UI Chromium 13/13 sur 3220 ; 3230 mis à jour (données préservées).

@@ -45,3 +45,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **PC fixe Pop!_OS (2026-12-01, `workstation/pop-os-v2`)** : install permanent 3230 opérationnel (V15B), nav par familles, centre de contrôle réel, 390/390 tests, recette 23/23. V16 Darkroom en attente de revue opérateur du RAW. Voir rapports/POP-OS-LOCAL-QUALIFICATION.md.
 
 **V16 Darkroom (2026-12-01, `feat/mother-v2-darkroom`)** : laboratoire argentique fonctionnel (pellicules, négatifs N&B, exports, diptyques), RAW pleine taille qualifiés, liens cassés 235→3, 397/397 tests. Expérimental : masque orange. Voir rapports/V16-DARKROOM.md.
+
+**V17 Creative Lab (2026-12-01, `feat/mother-v2-creative-lab`)** : projets, composition, photobook+PDF, liaison Sonic, IA locale facultative, RAW natif prioritaire. 402/402 tests, UI 13/13. Voir rapports/V17-CREATIVE-LAB.md.
