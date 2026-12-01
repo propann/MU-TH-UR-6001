@@ -72,3 +72,10 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - RAW pleine taille qualifiés (CR2 5D II/5DS, CR3 M50, ORF E-M5, DNG) : décodage réel wasm + comparaison natif (~5-7x plus rapide).
 - Liens cassés du coffre : 235 -> 3 (résolveur : pièces jointes, ancres internes, URL-decoding, placeholders).
 - 397/397 tests ; recette API 10/10 + UI 9/9 sur 3220 ; 3230 mis à jour avec sauvegardes.
+
+## V19 DOCUMENT FIRST (2026-12-01, feat/mother-memory-ux, depuis feat/mother-v2-darkroom e56ee95)
+
+- Layout document-first : sidebar rétractable, explorateur redimensionnable/escamotable, sommaire + propriétés escamotables, barre compacte unique, onglets de documents, historique ←/→, deep-links ?space=/?doc=, prefs persistées (localStorage).
+- 3 modes : LECTURE (largeur 720/960/1200/pleine + taille de texte), ÉDITION (split aperçu redimensionnable, autosave), CONCENTRATION (Ctrl+Alt+C, Alt+1/2/3, Échap ; masque tous les panneaux secondaires).
+- Rendu : callouts Obsidian (> [!note]…), cases à cocher, italiques, tableaux à défilement horizontal — 100 % nœuds texte React, aucun HTML brut.
+- Qualifié headless (CDP) sur 4 résolutions : concentration = 92–98 % de la largeur utile pour le document. Tests : 389 PASS / 9 échecs Darkroom préexistants (base idem).
