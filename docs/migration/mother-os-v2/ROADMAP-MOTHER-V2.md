@@ -33,5 +33,26 @@ Création de nouveaux ateliers suspendue temporairement ; consolidation accès d
 ## Jalons de validation
 Chaque mission : PLAN (étude) → validation architecturale opérateur → BUILD sur branche dédiée → qualification (tests + recette physique) → revue. Aucun déploiement, aucune exposition Internet avant V12.
 
-**RC2 (2026-12-01)** : branche `integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`. Convergence Knowledge Studio + ThinkPad, Sonic Studio autonome (recette Chromium 12/12, CSP `/sonic` dédiée), Vault Doctor corrigé (cycle 12/12), installateur dual mode (systemd + utilisateur sans sudo), distributions re-signées avec Sonic embarqué, staging 3230 mis à jour avec backup/rollback (coffre réel read-only préservé). **363/363 tests**. Voir `rapports/RC2-OBSIDIAN-INDEPENDENCE.md`.
+## Orientation « private cloud » (2026-12-01)
 
+Google Drive n'est plus destiné à rester le stockage documentaire principal. Construction d'une infrastructure privée personnelle (WireGuard hub IONOS, stockage sur Pi 5 NVMe, migration réversible, synchro hors ligne, sauvegardes restic, gateway). Étude livrée sur `feat/mother-private-cloud-study` — **aucun service modifié avant validation du plan** :
+
+| Lot | Mission | Livrable d'étude | État |
+|---|---|---|---|
+| LOT 1 | Réseau WireGuard hub VPS IONOS | `WIREGUARD-ARCHITECTURE.md` | ✅ étude livrée |
+| LOT 2 | Mother Storage (Pi 5 NVMe) | `MOTHER-STORAGE.md` | ✅ étude livrée |
+| LOT 3 | Migration réversible Google Drive | `GOOGLE-DRIVE-EXIT-PLAN.md` | ✅ étude livrée |
+| LOT 4 | Mode hors ligne (Syncthing vs natif) | `OFFLINE-SYNC.md` | ✅ étude livrée |
+| LOT 5 | Sauvegardes restic (local + IONOS chiffré) | `BACKUP-AND-RESTORE.md` | ✅ étude livrée |
+| LOT 6 | Mother Gateway (HTTPS interne, DNS privé, PWA) | `NETWORK-SECURITY.md` | ✅ étude livrée |
+| LOT 7 | Profils Private Gateway / Storage Server / Mobile Client | extension `INSTALLATION-PROFILES.md` | ✅ planifié (build après validation) |
+
+Synthèse : `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md`. Ordre de build proposé : LOT 1 (labo puis hub IONOS) → LOT 7 → LOT 2 → LOT 5 → LOT 4 → LOT 3 (bascule uniquement après validation opérateur) → LOT 6. Règles maintenues : aucun port interne exposé, mTLS au-dessus de WireGuard, inférence 100 % locale, Google Drive conservé comme référence jusqu'à validation complète, aucune suppression Drive, un seul moteur de synchro, VPN/synchro ≠ sauvegarde.
+
+**RC2 (2026-12-01, branche `integration/mother-os-v2-rc2`)** : convergence Knowledge Studio + ThinkPad, Sonic Studio autonome dans Desktop (route `/sonic`, CSP dédiée `unsafe-eval` scoping, recette Chromium 12/12), Vault Doctor corrigé (cycle backup→clean→restore 12/12), installateur dual mode (systemd sudo + utilisateur sans sudo), distributions RC2 re-signées avec Sonic embarqué, suite **363/363 PASS**. LOT 6/7 RC2 (mise à jour 3230, publication/tag rc.2) en pause au profit de l'étude private cloud.
+
+## Convergence Cloud session 6 (ThinkPad, 2026-12-01) — branche integration/mother-cloud-rc2
+
+- Base : `integration/mother-os-v2-rc2` (tag v2.0.0-rc.2). Travaux récupérés de `feat/mother-private-cloud-study` (études CLOUD, stack RC3, support `MOTHER_ALLOW_NON_LOOPBACK`/`MOTHER_ALLOWED_HOSTS`, Sonic dans le Desktop, correctifs vault-doctor/installer) et de `feat/mother-cloud-coolify` (briques relay/backup + tests locaux + docs mother-cloud).
+- **Une seule stack Compose officielle** : `components/mother-cloud/docker-compose.yml` (voir LOT 1 de convergence). Le gateway Caddy dédié est abandonné au profit du proxy Coolify + allowlist Host du core (pas deux systèmes Gateway).
+- Briques retenues : app (core+desktop+sonic derrière proxy), mother-relay (WireGuard sortant), restic-backup. Stockage : voir LOT 4 (IONOS autorité d'écriture du coffre documentaire).
