@@ -31,6 +31,9 @@ import { VaultManager } from "./vault-manager.js";
 import { handleVaultsRoute } from "./routes/vaults.js";
 import { handleReadingRoute } from "./routes/reading.js";
 import { ReadingState } from "./reading-state.js";
+import { AssetService } from "../creative/asset-service.js";
+import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
+import { handleAssetsRoute } from "./routes/assets.js";
 import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
@@ -685,6 +688,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // Knowledge Studio : favoris/historique/annotations par coffre, stockés hors coffre.
   let readingPromise: Promise<ReadingState> | undefined;
   const reading = () => readingPromise ??= ReadingState.open(options.controlHome ?? resolveSuperIaHome());
+  // V14 : Asset Store — moteur métier sur backend de stockage (SSD local par défaut,
+  // racine explicite MOTHER_ASSET_ROOT ou <home>/assets-store, hors coffre documentaire).
+  let assetsPromise: Promise<AssetService> | undefined;
+  const assets = () => assetsPromise ??= LocalSsdBackend.open(AssetService.resolveRoot(options.controlHome ?? resolveSuperIaHome()))
+    .then((backend) => AssetService.open(backend, options.controlHome ?? resolveSuperIaHome()));
   // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
   let connectPromise: Promise<ConnectService> | undefined;
   const connect = () => connectPromise ??= (async () => {
@@ -749,6 +757,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V06B : Mother Connect — appairage et supervision des machines (loopback).
       if (url.pathname.startsWith("/api/connect")) {
         if (await handleConnectRoute(await connect(), request, url, sendJson, response)) return;
+      }
+
+      // V14 : Asset Store — originaux immuables SHA256, métadonnées versionnées, dérivés, sauvegarde.
+      if (url.pathname.startsWith("/api/assets")) {
+        if (await handleAssetsRoute(await assets(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).

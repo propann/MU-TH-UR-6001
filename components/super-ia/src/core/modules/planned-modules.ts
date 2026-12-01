@@ -7,7 +7,10 @@ import type { ModuleDescriptor, ModuleRegistry } from "./types.js";
  */
 export function registerPlannedModules(registry: ModuleRegistry): void {
   const planned: ModuleDescriptor[] = [
-    { id: "asset-store", version: "0.0.0", state: "planned", capabilities: [], dependencies: [], permissions: ["asset-read", "asset-import", "asset-transform", "asset-export"], health: () => ({ ok: true, detail: "planned (V14)" }) },
+    // V14 : Asset Store — backend local SSD actif (originaux immuables SHA256, métadonnées,
+    // versions, recherche, jobs de dérivés, manifeste de sauvegarde). Backends distants futurs
+    // via la même interface StorageBackend (Mother Cloud RC3), non implémentés ici.
+    { id: "asset-store", version: "0.1.0", state: "active", capabilities: [{ id: "assets", description: "Originaux immuables SHA256, métadonnées versionnées, recherche, dérivés, sauvegarde", permissions: ["asset-read", "asset-import", "asset-transform", "asset-export"] }], dependencies: ["mother-core"], permissions: ["asset-read", "asset-import", "asset-transform", "asset-export"], health: () => ({ ok: true, detail: "backend local-ssd /api/assets" }) },
     // V08 : Mother Memory est fonctionnel dans Mother Desktop (coffre documentaire local).
     { id: "mother-memory", version: "0.1.0", state: "active", capabilities: [{ id: "docs", description: "Coffre documentaire Markdown local : édition, recherche, corbeille, journal", permissions: ["vault-read", "vault-draft"] }], dependencies: ["asset-store"], permissions: ["vault-read", "vault-draft", "memory-write"], health: () => ({ ok: true, detail: "coffre local /api/docs" }) },
     { id: "photo-lab", version: "0.0.0", state: "planned", capabilities: [], dependencies: ["asset-store"], permissions: ["photo-read", "photo-write", "asset-transform"], health: () => ({ ok: true, detail: "planned (V15)" }) },

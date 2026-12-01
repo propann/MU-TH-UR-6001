@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiGet, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
+import { apiGet, apiPost, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
 import WatchSpace from './Watch';
 import ConnectSpace from './Connect';
@@ -108,6 +108,71 @@ function SonicSpace() {
         sandbox="allow-scripts allow-same-origin allow-forms"
         style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
       />
+    </div>
+  );
+}
+
+// V14 — Asset Store : originaux immuables SHA256 (backend local SSD), recherche,
+// import de fichiers locaux. Aucun contenu personnel transmis ailleurs.
+interface AssetDescriptor {
+  id: string; logicalPath: string; size: number; mime: string; sha256: string;
+  createdAt: string; metadata: Record<string, unknown>; tags: string[]; project?: string;
+}
+
+function AssetSpace() {
+  const [assets, setAssets] = useState<AssetDescriptor[]>([]);
+  const [q, setQ] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    apiGet<{ assets: AssetDescriptor[] }>('/api/assets').then((r) => setAssets(r.assets)).catch((e) => setError(String(e.message || e)));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const search = async () => {
+    try { setError(''); const r = await apiGet<{ assets: AssetDescriptor[] }>(`/api/assets/search?q=${encodeURIComponent(q)}`); setAssets(r.assets); }
+    catch (e) { setError(String((e as Error).message || e)); }
+  };
+  const importFile = async (file: File) => {
+    setBusy(true); setError('');
+    try {
+      const buf = await file.arrayBuffer();
+      let bin = ''; const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const d = await apiPost<AssetDescriptor>('/api/assets/import', {
+        logicalPath: `imports/${file.name}`, contentBase64: btoa(bin), mime: file.type || 'application/octet-stream',
+        tags: ['import'], source: 'mother-desktop',
+      });
+      setAssets((prev) => [d, ...prev.filter((a) => a.id !== d.id)]);
+    } catch (e) { setError(String((e as Error).message || e)); } finally { setBusy(false); }
+  };
+  const total = assets.reduce((n, a) => n + a.size, 0);
+  return (
+    <div>
+      <h1>Asset Store</h1>
+      <p className="muted">Originaux immuables adressés par SHA256 — backend local SSD, hors du coffre documentaire. {assets.length} asset(s), {(total / 1048576).toFixed(2)} Mo.</p>
+      {error && <p className="error">Erreur réelle : {error}</p>}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <input placeholder="Rechercher (chemin, tag, projet)…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search()} style={{ flex: 1 }} />
+        <button onClick={() => void search()}>Rechercher</button>
+        <button onClick={load}>↻ Actualiser</button>
+        <label className="button-like" style={{ opacity: busy ? 0.6 : 1 }}>
+          Importer un fichier…
+          <input type="file" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
+        </label>
+      </div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead><tr><th style={{ textAlign: 'left' }}>Chemin logique</th><th>Type</th><th>Taille</th><th>SHA256</th><th>Tags</th><th>Projet</th></tr></thead>
+        <tbody>
+          {assets.map((a) => (
+            <tr key={a.id}>
+              <td>{a.logicalPath}</td><td>{a.mime}</td><td>{a.size}</td>
+              <td><code title={a.sha256}>{a.sha256.slice(0, 12)}…</code></td>
+              <td>{a.tags.join(', ')}</td><td>{a.project ?? '—'}</td>
+            </tr>
+          ))}
+          {!assets.length && <tr><td colSpan={6} className="muted">Aucun asset. Importez un fichier local (test synthétique).</td></tr>}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -330,13 +395,15 @@ export default function App() {
         {space === 'canvas' && currentState === 'active' && <CanvasWrapper />}
         {space === 'canvas' && currentState !== 'active' && <Planned label="Canvas" state={currentState} />}
         {space === 'sonic' && <SonicSpace />}
+        {space === 'assets' && currentState === 'active' && <AssetSpace />}
+        {space === 'assets' && currentState !== 'active' && <Planned label="Asset Store" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );
