@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateReleaseKey, signReleaseWith } from '../dist/link/install/installer.js';
@@ -63,6 +64,11 @@ for (const { arch, goos, goarch, linkBin } of ARCHES) {
       await cp(join(superia, 'scripts', 'mother-installer.mjs'), join(root, 'bin', 'mother-installer.mjs'));
       await cp(join(superia, 'scripts', 'mother-first-run.mjs'), join(root, 'bin', 'mother-first-run.mjs')); run('chmod', ['0755', join(root, 'bin', 'mother-first-run.mjs'), join(root, 'bin', 'mother-installer.mjs')]);
       await cp(join(superia, 'install', 'mother-os.manifest.json'), join(root, 'etc', 'mother-os.manifest.json'));
+      // Sonic Studio autonome (V4) — moteur Strudel buildé, servi par Core sur /sonic
+      const sonicDist = join(superia, 'integrations', 'sonic-repl', 'dist');
+      if (existsSync(join(sonicDist, 'sonic-engine.html'))) {
+        await cp(sonicDist, join(root, 'lib', 'integrations', 'sonic-repl', 'dist'), { recursive: true });
+      }
       // service Core
       await writeFile(join(root, 'etc', 'mother-core.service'), `[Unit]\nDescription=Mother Core (Super IA local)\nAfter=network-online.target\n[Service]\nType=simple\nExecStart=/usr/bin/node /opt/mother/${profile}/lib/dist/index.js web serve --host 127.0.0.1\nRestart=on-failure\nNoNewPrivileges=true\nPrivateTmp=true\nUMask=0077\n[Install]\nWantedBy=multi-user.target\n`);
     }
