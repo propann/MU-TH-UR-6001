@@ -65,3 +65,10 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - Centre de contrôle Diagnostics : `/api/system/overview` mesures réelles + export JSON local.
 - ExifTool 13.11 installé en utilisateur et embarqué ; garde-fou scan FUSE repris du ThinkPad.
 - 390/390 tests, recette Chromium 23/23 PASS, Go OK. Coffre GoogleDrive monté read-only par défaut sur 3230.
+
+## V16 Darkroom — 2026-12-01 (`feat/mother-v2-darkroom`)
+
+- Mother Darkroom fonctionnel : pellicules (24x36/18x24), import scan, détection de cadres, N&B (inversion, niveaux, contraste, densité, gamma, histogramme), exports JPEG/PNG/TIFF16, planches-contact, diptyques demi-format. Masque orange = expérimental.
+- RAW pleine taille qualifiés (CR2 5D II/5DS, CR3 M50, ORF E-M5, DNG) : décodage réel wasm + comparaison natif (~5-7x plus rapide).
+- Liens cassés du coffre : 235 -> 3 (résolveur : pièces jointes, ancres internes, URL-decoding, placeholders).
+- 397/397 tests ; recette API 10/10 + UI 9/9 sur 3220 ; 3230 mis à jour avec sauvegardes.
