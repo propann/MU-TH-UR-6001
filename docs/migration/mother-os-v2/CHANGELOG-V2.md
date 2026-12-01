@@ -39,3 +39,12 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - API `/api/assets/*` (loopback) + espace Asset Store dans Mother Desktop ; module `asset-store` actif dans `/api/modules`.
 - Qualification : 7 nouveaux tests (370/370 PASS), API live OK sur 3220, recette Chromium UI 5/5, perf documentaire < 10 ms.
 - Dérivés images délibérément non simulés (worker V15 Photo Lab requis) ; préparation Photo Lab documentée (MOTHER-PHOTO-LAB-PREP.md).
+
+## V15 Photo Lab — 2026-12-01 (`feat/mother-v2-photo-lab`)
+
+- Moteurs réels : sharp 0.35.6/libvips 8.18.8 (optionnel), parseur EXIF pur TS ; benchmark (6000×4000 : thumb 19 ms, preview 66 ms, export 220 ms).
+- Import non destructif (formats par octets magiques : jpeg/png/webp/tiff/dng/cr2/orf), dédup SHA256, EXIF (appareil/objectif/ISO/ouverture/vitesse/focale/date/copyright/ICC), batch.
+- Worker jobs réels : metadata-extract, thumbnail, preview, image-export, contact-sheet ; raw-develop explicitement indisponible sans LibRaw.
+- UI Photo Lab (3 colonnes + pellicule + barre haute, zoom/clavier/note/favori/comparaison/histogramme), réglages non destructifs en recettes versionnées ; recette Chromium 8/8.
+- Audit Asset Store (LOT 0) : bug de concurrence corrigé + 4 tests. **381/381 tests PASS**.
+- Docs : MOTHER-PHOTO-LAB.md, PHOTO-PROCESSING-ENGINE.md, RAW-IMPORT.md, PHOTO-RECIPE.md, COLOR-MANAGEMENT.md, FILM-DARKROOM-PREP.md, rapports/V15-PHOTO-LAB.md.

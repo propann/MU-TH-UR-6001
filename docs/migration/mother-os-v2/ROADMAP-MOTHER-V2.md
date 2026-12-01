@@ -37,3 +37,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 
 
 **V14 Asset Store (2026-12-01, `feat/mother-v2-asset-store`)** : première livraison — backend local SSD + contrats V05B + API + UI Desktop, 370/370 tests, recette 5/5. Photo Lab (V15) préparé (audit LibRaw/ExifTool/libvips, import RAW/EXIF non destructif). Voir MOTHER-ASSET-STORE.md et MOTHER-PHOTO-LAB-PREP.md.
+
+**V15 Photo Lab (2026-12-01, `feat/mother-v2-photo-lab`)** : première livraison réelle — import non destructif + EXIF + worker sharp/libvips + UI + recettes non destructives, 381/381 tests, recette Chromium 8/8, perfs mesurées. V16 Darkroom préparé (FilmRoll). Voir MOTHER-PHOTO-LAB.md et rapports/V15-PHOTO-LAB.md. RC6 du plan Cloud.
