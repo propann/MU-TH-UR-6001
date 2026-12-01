@@ -71,6 +71,9 @@ Paquet staging **testé hors dépôt** : extrait dans `/home/azoth/mother-stage-
 | A6 | Routage distant des modèles (node-002) côté ThinkPad non actif : cibles `SUPERIA_MOTHER_LINK_TARGETS` (mTLS, certs) non configurées, en attente d'appairage | info | normal à ce stade ; appairage préparé (invitation créée) |
 | A7 | `sudo` interactif indisponible pour l'agent | info | commandes sudo exactes fournies (install-thinkpad.sh) ; aucun mot de passe demandé/stocké. En attendant : install utilisateur permanente `~/.local/mother-thinkpad` + autostart `~/.config/autostart/mother-thinkpad.desktop` |
 | A8 | `/usr/bin/node` = v20 (sans `node:sqlite`) → le service échouait avec `ERR_UNKNOWN_BUILTIN_MODULE` | **corrigé** | unité/install résolvent le binaire node effectif (nvm v22.23.2) ; lanceur `~/.local/bin/mother-thinkpad-start.sh` aussi |
+| A9 | **Scan lancé pendant que le FUSE était démonté → index vidé** (répertoire vide = tout « removed »), contraire à la garantie « index jamais vidé » | **corrigé sur `workstation/thinkpad-v2`** | garde-fou dans `vault-manager.scan()` (balayage vide + index non vide → 503, index conservé) + `isAvailable` exige un readdir réel + test de régression → 354/354 PASS. Proposition agent principal : reprendre ce patch |
+| A10 | 843 vs 685 : 134 fichiers sous répertoires dot exclus du parcours + ~24 lstat FUSE échoués au scan à froid (`.md.docx`…) | documenté | rescan à chaud pour les récupérer ; voir THINKPAD-LIVE-STATUS §Memory |
+| A11 | 8766 sur .132 = nginx/FreqUI (console Quant RO), PAS mTLS mother-link | documenté | appairage node-002 par empreintes hors bande → THINKPAD-PAIRING-NODE002.md |
 
 ## Détection des modifications externes / résistance rclone
 

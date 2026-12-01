@@ -1,6 +1,6 @@
 # THINKPAD — statut live Mother V2
 
-Date : 2026-12-01, ~05:50 (session 2). Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche : `workstation/thinkpad-v2` (depuis `origin/feat/mother-v2-first-contact` @ `1490cef`, tag `v2.0.0-rc.1`).
+Date : 2026-12-01, ~07:45 (session 3). Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche : `workstation/thinkpad-v2` (base `origin/feat/mother-v2-first-contact` @ `1490cef`, tag `v2.0.0-rc.1` ; **aucun RC2 publié à ce jour**).
 
 ## Services réels
 
@@ -29,7 +29,8 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 ## Mother Memory (coffre réel, lecture seule)
 
 - Montage : `/api/vaults/mount` → `vault-61ae6cd3639e` (mode `read-only`), défini par défaut (`/api/vaults/default`).
-- Scan : **685 fichiers indexés** le 2026-11-30 à 21:27:44 (843 objets au total incluant répertoires dot; conforme à l'inventaire de référence 428 notes / 843 fichiers / ~33,9 Mio).
+- Scan initial : **685 fichiers indexés** le 2026-11-30 à 21:27:44. **Explication 843 → 685** : 843 = total des objets Drive ; 134 sont sous répertoires dot (`.obsidian` 31, `.rss-dashboard-data` 102, etc.) exclus du parcours documentaire par design ; sur les 709 fichiers visibles, 685 ont été indexés au premier scan — les ~24 restants (doublons `.md.docx` de synchro Docs, etc.) avaient échoué en lstat FUSE pendant le balayage à froid. Rescan à chaud en cours pour les récupérer (détection des changements externes).
+- **Stabilité au redémarrage vérifiée** (session 3) : restart de Mother → coffre toujours monté/défaut, index conservé ; unmount/remount du FUSE → rescan incrémental OK. **Bug trouvé et corrigé** : un scan lancé alors que le FUSE était démonté vidait l'index (répertoire vide = tout « removed ») → garde-fou ajouté (scan vide suspect = 503, index jamais vidé) + test de régression : **354/354 tests PASS**.
 - Vérifiés sur données réelles : arbre racine, frontmatter (`Accueil SuperIA.md` : cssclasses, tags), backlinks (wikilinks résolus), recherche plein texte (`Freqtrade` → 12 résultats dont `Projets/Quant Core — console de trading Freqtrade.md`), pièce jointe PNG → 200 `image/png` 59 000 o.
 - Intégrité : sha256 identiques entre montage rw historique et montage RO (échantillon + plugin 1.16.0 162 315 o, mtime 2026-11-29 16:47:50 identique). **Aucune modification des originaux.**
 
@@ -42,7 +43,7 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 ## IA
 
 - Local (`/api/chat/models`) : qwen2.5:3b, gemma2:9b, deepseek-r1:14b, qwen2.5-coder:14b.
-- Chat SSE testé (qwen2.5:3b) : statut → sources → deltas → done, ~9,5–35 s selon charge, **11,59 tok/s**, usage rapporté, nœud `pop-os`.
+- Chat SSE testé : qwen2.5:3b ~9,5 s / **11,59 tok/s** ; gemma2:9b (sélection modèle OK, 2ᵉ modèle qualifié) 4,06 tok/s en génération, 76 s total au 1ᵉʳ appel (chargement 5,4 Go en RAM), nœud `pop-os`, usage rapporté.
 - Erreurs : question vide → 400 ; fournisseur distant → 403 « Politique IA locale » ; modèle inconnu → erreur Ollama claire. Aucune fuite.
 - Distant : 15 modèles via `192.168.2.132:8765/ia/api/chat/models` (7 sur Pop!_OS, 9 sur node-002 transport `mother-link`, routeur `mother-link`, RAG lexical 5000 ms, 9 outils quant). Routage distant côté ThinkPad **en attente d'appairage Mother Connect** (cibles mTLS non encore configurées — voir THINKPAD-DIAGNOSTICS).
 - Aucun nouveau modèle téléchargé. Aucun document transmis à une IA cloud (policy locale confirmée par le 403).
@@ -51,7 +52,7 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 
 - Identité persistante créée : id `mother-core`, empreinte `f23d6f59c501…99cbc` (ECDSA P-256, clé privée 0600 dans `~/.mother-thinkpad/connect/`, jamais exposée par l'API).
 - Machines appairées : aucune pour l'instant. Invitation créée (jeton 24 o, TTL 10 min) pour préparer le premier appairage.
-- Audit LAN (session 2) : `192.168.2.132` répond sur **8765** (HTTP, mode obsidian) et **8766** (TCP ouvert, aucune réponse HTTP sans certificat client → très probablement l'agent **mother-link en mTLS**). node-002 annoncé en `mother-link` via 8765. Aucun port Internet ouvert ; VPS non touché ; WireGuard seulement préparé (doc), non configuré.
+- Audit LAN (session 3, corrigé) : `.132` répond sur **8765** (HTTP SuperIA mode obsidian) et **8766 = nginx/FreqUI, console Quant en lecture seule** (`/healthz` → `frequi-azoth`) — **8766 n'est PAS du mTLS**. Aucun port mTLS mother-link joignable depuis le ThinkPad dans la plage scannée ; l'enrollment de node-002 se fera par échange d'empreintes hors bande (voir `THINKPAD-PAIRING-NODE002.md`). Identité client `thinkpad-core` générée localement (empreinte `db87b0a9…d0298`, clé 0600, jamais copiée). Aucun port Internet ouvert ; VPS non touché ; WireGuard préparé seulement.
 
 ## Quant
 
@@ -62,8 +63,9 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 
 - Node Mother : ~0,2–0,8 % CPU, ~75–98 Mo RAM au repos.
 - Scan FUSE complet : ~32 min (froid) ; recherche documentaire : secondes (cache chaud) à ~90 s (froid) — voir recommandations.
-- Captures headless OK — Chromium snap 1366×768 + 1920×1080, Chromium flatpak 158, et `/sonic` 1366×768 (`~/.mother-thinkpad/captures/`, sans données personnelles). Brave headless non concluant ici (sandbox/dbus) ; même moteur Chromium que les builds testés.
+- Captures headless OK — Chromium snap 1366×768 + 1920×1080, Chromium flatpak 158, `/sonic` 1366×768 (`~/.mother-thinkpad/captures/`, sans données personnelles). Brave headless non concluant ici (sandbox/dbus) ; même moteur Chromium.
+- **Sonic Studio qualifié physiquement (session 3, sonde CDP sur `/sonic` live)** : PLAY → peak **0,048** « Audio running · code évalué » ; UPDATE → peak **0,057** (nouveau code appliqué) ; STOP → peak **0,000** après 4,5 s, statut « STOP ». La recette bundle de la branche (`browser-audio.mjs`) confirme un signal non nul en iframe isolée.
 
 ## Tests
 
-`node --test tests/*.test.mjs` : **353 tests, 352 pass, 1 fail** — le failing est `V18B : contenu des distributions produites`, qui exige le binaire `mother-link` compilé (Go absent du ThinkPad) : limitation d'environnement, pas une régression (à rejouer sur une machine avec Go).
+`node --test tests/*.test.mjs` : session 2 = 352/353 (échec V18B : `distributions/` non généré car **Go absent** — cause racine identifiée précisément). Session 3 : Go 1.23.4 installé en user-level (`~/go/bin`), `scripts/build-distributions.mjs` exécuté → `.deb` amd64 26 Mo + arm64 + release signé, binaire `mother-link` 9,7 Mo OK → **354/354 PASS** (353 + régression anti-vidage de l'index).
