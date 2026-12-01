@@ -1,11 +1,43 @@
-# components/mother-cloud — paquet déployable Coolify (Mother Cloud)
+# components/mother-cloud — paquet Coolify Mother Cloud (FIX-CLOUD-01)
 
-Plan présenté, **non appliqué** : voir `docs/mother-cloud/COOLIFY-DEPLOYMENT.md`.
+Branche : `feat/mother-cloud-coolify`. Plan qualifié localement (simulation Coolify,
+données synthétiques) — voir `docs/mother-cloud/rapports/FIX-CLOUD-01.md`.
 
-- `docker-compose.yml` — stack complète (gateway Caddy, mother-core, WireGuard, restic) sur réseau privé interne.
-- `Dockerfile` — image autonome de Mother Core depuis le dépôt (Node 22, multi-stage).
-- `gateway/Caddyfile` — TLS interne, 401 sans session, en-têtes de sécurité.
-- `coolify-app.yml` — fiche de configuration de l'app Coolify (source GitHub, branche, domaine, secrets requis).
-- `.env.example` — **noms** de variables uniquement.
+## Config Coolify exacte
 
-Règles : ne pas modifier les apps Coolify existantes (seve-gateway, n8n x2) ; ne pas toucher au pare-feu VPS sans validation (51820/udp commenté) ; aucun secret en clair.
+- Type : **Docker Compose**, source `github.com/propann/MU-TH-UR-6001`, branche `feat/mother-cloud-coolify`
+- **Base Directory** : `/components/mother-cloud`
+- **Docker Compose Location** : `/docker-compose.yml`
+- Domaine : `mu-th-ur-6001.duckdns.org` (A → 87.106.53.52), TLS Let's Encrypt via Traefik
+
+## Architecture
+
+```
+Internet ──HTTPS──▶ Traefik/Coolify ──▶ mother-gateway (Caddy :8443, basic auth, bind 127.0.0.1:8443)
+                                          │ réseau mother-private (internal)
+                                          ▼
+                              mother-core :3230 (0.0.0.0 conteneur, AUCUN port hôte, allowlist Host)
+                              mother-storage (volume mother-vault, ro)
+                              [profil vpn]  mother-relay (WireGuard)
+                              [profil backup] restic-backup
+```
+
+Corrections vs f73274c : plus de `network_mode: service:mother-gateway` (cause du
+`PID from pipe: EOF` de runc), Caddyfile embarqué dans l'image gateway, plus de
+`${VAR:?...}` sur les secrets (build-time.env sans secrets suffit), WG/backup en profils.
+
+## Fichiers
+
+- `docker-compose.yml` — stack officielle
+- `Dockerfile` — image core (multi-stage, node:22-bookworm-slim, USER node)
+- `gateway/` — image gateway reproductible (Dockerfile + Caddyfile + entrypoint.sh)
+- `coolify-app.yml` — fiche Coolify + matrice des variables (buildtime/runtime/secret)
+- `.env.example` — noms de variables uniquement
+
+## Règles
+
+- Secrets runtime uniquement (`MOTHER_GATEWAY_BASIC_HASH`, `RESTIC_PASSWORD`), jamais
+  en build-time, jamais en clair. Échapper `$$` si transit par fichier .env.
+- Aucun port UDP publié (pare-feu IONOS inchangé). Ne pas toucher aux autres apps Coolify.
+- `docker compose down` sans `-v` uniquement (jamais de suppression de volumes).
+- Coffre documentaire en lecture seule pendant la recette Cloud.
