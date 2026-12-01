@@ -28,11 +28,26 @@ Machine : PC fixe Pop!_OS (session). Ne pas toucher à `workstation/thinkpad-v2`
 
 Règle : aucune nouvelle fonctionnalité spécifique à Obsidian ; les services historiques restent tant que les remplaçants ne sont pas qualifiés.
 
-## Lots suivants (plan)
+## Mise à jour LOT 8 (2026-11-30, Knowledge Studio Phase 2)
 
-- LOT 2 Mother Reader (Markdown complet, tableaux, code, sommaire, PDF, plein écran, favoris, historique, annotations séparées, recherche dans le document).
-- LOT 3 Mother Writer (éditeur propre, un moteur cohérent, IA locale facultative soumise à validation).
-- LOT 4 Mother Canvas (Excalidraw local, .excalidraw.md, JSON Canvas, Mermaid).
-- LOT 5 Mother Graph (graphe documentaire utile, filtres, orphelins/liens cassés).
-- LOT 6 Mother Library (explorateur de ressources, contrats Asset Store V05B).
-- LOT 7 Nettoyage du coffre (inventaire, corbeille, archivage — après qualification).
+| Capacité | Remplacement Mother V2 | État |
+|---|---|---|
+| Lecture documents | Mother Reader (Markdown complet, sommaire, PDF, recherche, annotations) | ✅ qualifié (smoke Chromium) |
+| Écriture | Mother Writer (barre d'outils, autosave, versions, modèles) | ✅ qualifié — IA locale facultative **non activée** (validation requise) |
+| Dessin | Mother Canvas (SVG local, .canvas/.excalidraw.md read-only, export SVG/PNG) | ✅ qualifié |
+| Graphe | Mother Graph (428 notes, 1817 arêtes sur le coffre réel) | ✅ qualifié |
+| Recherche | `/api/docs/search` + recherche dans le document (Reader) | ✅ |
+| Veille RSS | Mother Watch (100 flux importés depuis `.rss-dashboard-data`) | ✅ |
+| Ressources | Mother Library (267 ressources, miniatures, favoris) | ✅ |
+| IA | chat local Ollama + `vault_search` lecture seule | ✅ (100 % local) |
+| Sonic | Sonic Studio V2 (convergé FIX-07) | ✅ |
+| Quant | Quant Studio read-only | ✅ (inchangé) |
+| Connexions distantes | Mother Connect (mTLS, appairage) | ✅ |
+
+**Encore dépendants d'Obsidian (temporaire)** : entrée LAN 8765 + bridge superia-bridge (autres machines), service historique 3210/8765 (non arrêté), `.obsidian/` configs, `.docx` (lecture seule), Inbox historique.
+
+**Plan final de retrait** : (1) arrêter le bridge quand plus aucune machine n'y dépend ; (2) récupérer les données plugins restantes (RSS fait) ; (3) ne PAS désinstaller Obsidian à ce stade ; (4) nettoyer le coffre selon `VAULT-CLEANUP-PLAN.md` après validation.
+
+## Lots Knowledge Studio
+
+- LOT 2 Reader ✅ · LOT 3 Writer ✅ · LOT 4 Canvas ✅ · LOT 5 Graph ✅ · LOT 6 Library ✅ · LOT 7 Vault Doctor ✅ (plan seul pour le vrai coffre) · LOT 8 ✅ (ce document) · LOT 9 qualification en cours.
