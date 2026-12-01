@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
+import PhotoLabSpace from './PhotoLab';
 import WatchSpace from './Watch';
 import ConnectSpace from './Connect';
 import GraphSpace from './Graph';
@@ -397,13 +398,15 @@ export default function App() {
         {space === 'sonic' && <SonicSpace />}
         {space === 'assets' && currentState === 'active' && <AssetSpace />}
         {space === 'assets' && currentState !== 'active' && <Planned label="Asset Store" state={currentState} />}
+        {space === 'photo' && currentState === 'active' && <PhotoLabSpace />}
+        {space === 'photo' && currentState !== 'active' && <Planned label="Photo Lab" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

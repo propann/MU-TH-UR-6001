@@ -37,6 +37,7 @@ const RECIPE_OPS: Record<RecipeOp["op"], (op: Record<string, unknown>) => void> 
   grayscale: () => {},
   brightness: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("brightness.factor hors 0..2"); },
   contrast: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("contrast.factor hors 0..2"); },
+  saturation: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("saturation.factor hors 0..2"); },
   negate: () => {},
   colorBalance: (o) => { for (const k of ["red", "green", "blue"] as const) { if (!Number.isFinite(o[k]) || Number(o[k]) < -1 || Number(o[k]) > 1) throw new Error(`colorBalance.${k} hors -1..1`); } },
   iccp: (o) => { if (typeof o.profile !== "string" || !/^[a-z0-9-]{1,64}$/i.test(o.profile)) throw new Error("iccp.profile invalide"); },

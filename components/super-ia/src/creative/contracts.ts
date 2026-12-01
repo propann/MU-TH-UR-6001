@@ -84,6 +84,7 @@ export type RecipeOp =
   | { op: "grayscale" }
   | { op: "brightness"; factor: number } // 0..2
   | { op: "contrast"; factor: number } // 0..2
+  | { op: "saturation"; factor: number } // 0..2 (V15 Photo Lab)
   | { op: "negate" } // inversion négatif (Darkroom)
   | { op: "colorBalance"; red: number; green: number; blue: number } // -1..1
   | { op: "iccp"; profile: string } // profil ICC nommé, local uniquement

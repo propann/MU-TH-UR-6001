@@ -77,6 +77,8 @@ function applyOp(pipeline: any, op: RecipeOp): any {
       const f = clamp(op.factor, 0, 2);
       return pipeline.linear(f, -(0.5 * f) + 0.5);
     }
+    case "saturation":
+      return pipeline.modulate({ saturation: clamp(op.factor, 0, 2) });
     case "negate":
       return pipeline.negate();
     case "colorBalance": {
