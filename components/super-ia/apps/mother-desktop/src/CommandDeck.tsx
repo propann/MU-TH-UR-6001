@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiGet, apiPost } from './api';
-import { derivePresence, type PresenceSnapshot } from './presence';
-import { StatusDot, Sparkline, Gauge } from './vector/Nostromo';
+import { derivePresence, intensityFor, type PresenceMode, type PresenceSnapshot } from './presence';
+import { PresenceIndicator, StatusDot, Sparkline, Gauge } from './vector/Nostromo';
 import type { Health, ModuleInventory } from './api';
 
 /**
@@ -30,16 +30,19 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
   const [connections, setConnections] = useState<{ machines: number } | null>(null);
   const [ollama, setOllama] = useState<boolean | undefined>(undefined);
   const [load, setLoad] = useState<number[]>([]);
+  const [sysInfo, setSysInfo] = useState<{ version?: string; gitSha?: string | null; installMode?: string; runtime?: { node: string; uptimeSec: number }; ollama?: { reachable: boolean; models?: string[] } } | null>(null);
+  const [presenceMode, setPresenceMode] = useState<import('./presence').PresenceMode>((localStorage.getItem('mother-presence-mode') as import('./presence').PresenceMode) || 'discret');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteIdx, setPaletteIdx] = useState(0);
 
   const refresh = useCallback(() => {
-    apiGet<{ recent?: unknown }>('/api/docs/recent?limit=6').then((r) => setRecent(Array.isArray(r.recent) ? r.recent.map((x) => (typeof x === 'string' ? x : String((x as { path?: string }).path ?? ''))) : [])).catch(() => {});
-    apiGet<{ projects: typeof projects }>('/api/creative-lab/projects').then((r) => setProjects(r.projects.slice(0, 5))).catch(() => {});
+    apiGet<{ recent?: unknown }>('/api/docs/recent?limit=10').then((r) => setRecent(Array.isArray(r.recent) ? r.recent.map((x) => (typeof x === 'string' ? x : String((x as { path?: string }).path ?? ''))) : [])).catch(() => {});
+    apiGet<{ projects: typeof projects }>('/api/creative-lab/projects').then((r) => setProjects(r.projects.slice(0, 8))).catch(() => {});
     apiGet<{ machines: unknown }>('/api/connect/status').then((r) => setConnections({ machines: Array.isArray(r.machines) ? r.machines.length : Number(r.machines) || 0 })).catch(() => {});
-    apiGet<{ ollama?: { reachable: boolean }; cpu?: { loadavg: number[] } }>('/api/system/overview').then((r) => {
+    apiGet<{ ollama?: { reachable: boolean; models?: string[] }; cpu?: { loadavg: number[] }; mother?: { version: string; gitSha: string | null; installMode: string }; runtime?: { node: string; uptimeSec: number } }>('/api/system/overview').then((r) => {
       setOllama(r.ollama?.reachable);
+      setSysInfo({ version: r.mother?.version, gitSha: r.mother?.gitSha, installMode: r.mother?.installMode, runtime: r.runtime, ollama: r.ollama });
       if (r.cpu?.loadavg) setLoad((l) => [...l.slice(-59), r.cpu.loadavg[0] / (navigator.hardwareConcurrency || 8)]);
     }).catch(() => {});
   }, []);
@@ -92,22 +95,32 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
     <div>
       <div className="row" style={{ alignItems: 'center', gap: 10, marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>MOTHER</h1>
-        {presence && <StatusDot state={presence.state} label={presence.label} />}
+        {presence && <PresenceIndicator state={presence.state} label={presence.label} intensity={intensityFor('neutre', presenceMode)} mode={presenceMode} />}
         <span className="muted" style={{ fontSize: 11 }}>{presence?.detail}</span>
+        <select
+          value={presenceMode}
+          onChange={(e) => { const m = e.target.value as import('./presence').PresenceMode; setPresenceMode(m); localStorage.setItem('mother-presence-mode', m); }}
+          style={{ fontSize: 10 }}
+          aria-label="Mode de présence"
+          title="Mode de présence : immersif / discret / statique / silence"
+        >
+          <option value="immersif">immersif</option><option value="discret">discret</option><option value="statique">statique</option><option value="silence">silence</option>
+        </select>
         <span style={{ marginLeft: 'auto' }} className="muted"><Sparkline data={load} width={90} height={22} label="charge" /></span>
       </div>
 
       <div className="panel" style={{ marginBottom: 12 }}>
-        <div className="row" style={{ gap: 8 }}>
-          <input
-            style={{ flex: 1 }}
+        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+          <textarea
+            rows={2}
+            style={{ flex: 1, fontSize: 15, padding: 10 }}
             placeholder="Communiquer avec Mother… (Entrée)"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void send(); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
             aria-label="Message à Mother"
           />
-          <button className="primary" disabled={busy || !prompt.trim()} onClick={() => void send()}>Envoyer</button>
+          <button className="primary" style={{ padding: '10px 18px', fontSize: 15 }} disabled={busy || !prompt.trim()} onClick={() => void send()}>Envoyer ⏎</button>
         </div>
         {error && <p className="error">{error}</p>}
         <div className="row" style={{ gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
@@ -146,6 +159,15 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
           <p className="muted" style={{ fontSize: 11, marginTop: 8 }}>Diagnostics détaillés → espace <button className="linklike" onClick={() => onNavigate('home')}>Diagnostics</button>.</p>
         </div>
       </div>
+
+      {sysInfo && (
+        <div className="panel" style={{ marginTop: 12, fontSize: 11 }}>
+          <span className="muted">SYSTÈME · </span>
+          v{sysInfo.version}{sysInfo.gitSha ? ` · ${sysInfo.gitSha.slice(0, 8)}` : ` · ${sysInfo.installMode ?? ''}`}
+          {sysInfo.runtime && <span className="muted"> · Node {sysInfo.runtime.node} · uptime {Math.floor(sysInfo.runtime.uptimeSec / 3600)} h</span>}
+          {sysInfo.ollama && <span className="muted"> · {sysInfo.ollama.reachable ? `${sysInfo.ollama.models?.length ?? 0} modèles locaux` : 'Ollama KO'}</span>}
+        </div>
+      )}
 
       {paletteOpen && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '12vh', zIndex: 50 }}

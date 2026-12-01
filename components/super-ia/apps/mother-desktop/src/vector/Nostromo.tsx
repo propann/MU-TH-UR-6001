@@ -23,15 +23,34 @@ export const PRESENCE_COLOR: Record<string, string> = {
 };
 
 /** Pastille d'état + libellé textuel (couleur jamais seule). */
-export function StatusDot({ state, label, demo = false, size = 10 }: { state: string; label?: string; demo?: boolean; size?: number }) {
+export function StatusDot({ state, label, demo = false, size = 10, intensity = 1, pulse = false }: { state: string; label?: string; demo?: boolean; size?: number; intensity?: number; pulse?: boolean }) {
   const color = PRESENCE_COLOR[state] ?? C.phosphore;
+  // intensité lumineuse modulée (Presence V2) ; pas d'animation en mode statique/reduced-motion
+  const glow = Math.max(0, Math.min(1, intensity));
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const style: React.CSSProperties = pulse && !reduced
+    ? { animation: `nostromo-pulse ${1.6 / Math.max(0.3, glow)}s ease-in-out infinite` }
+    : {};
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
-      <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden="true">
+      <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden="true" style={{ filter: `drop-shadow(0 0 ${2 + 6 * glow}px ${color})`, opacity: 0.55 + 0.45 * glow, ...style }}>
         <circle cx="5" cy="5" r="4" fill="none" stroke={color} strokeWidth="1.2" />
         <circle cx="5" cy="5" r="2.4" fill={color} />
       </svg>
-      {label && <span style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color }}>{label}</span>}
+      {label && <span style={{ fontSize: 10, letterSpacing: '.08em', textTransform: 'uppercase', color, opacity: 0.6 + 0.4 * glow }}>{label}</span>}
+    </span>
+  );
+}
+
+/** Indicateur de présence complet : état backend + intensité modulée + curseur de streaming. */
+export function PresenceIndicator({ state, label, intensity = 0.6, streaming = false, mode = 'immersif' }: { state: string; label: string; intensity?: number; streaming?: boolean; mode?: 'immersif' | 'discret' | 'statique' | 'silence' }) {
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const anim = mode === 'immersif' && !reduced;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <StatusDot state={state} label={label} intensity={intensity} pulse={anim && streaming} />
+      {streaming && anim && <span aria-hidden="true" style={{ color: C.cyan, animation: 'nostromo-pulse 0.9s ease-in-out infinite' }}>▌</span>}
+      {streaming && !anim && <span aria-hidden="true" style={{ color: C.cyan }}>▌</span>}
     </span>
   );
 }

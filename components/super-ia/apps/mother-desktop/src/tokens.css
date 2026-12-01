@@ -78,3 +78,9 @@
 
 /* La couleur n'est jamais le seul vecteur : états aussi textuels/iconiques */
 .badge { font-family: var(--font); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* NOSTROMO-03 — animation de présence (désactivée en reduced-motion / .no-motion) */
+@keyframes nostromo-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

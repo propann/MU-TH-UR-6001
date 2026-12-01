@@ -9,6 +9,8 @@ import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
 import CommandDeck from './CommandDeck';
+import VoiceLab from './VoiceLab';
+import { speak as voiceSpeak, stopVoice, type VoicePreset } from './voice';
 import CreativeLabSpace from './CreativeLab';
 
 type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
@@ -327,18 +329,24 @@ function ChatSpace() {
   const [error, setError] = useState('');
   const [log, setLog] = useState<{ role: string; text: string; meta?: string }[]>([]);
   const [abort, setAbort] = useState<AbortController | null>(null);
-  // NOSTROMO-01 LOT 7 : voix optionnelle, OFF par défaut. Web Speech API (navigateur),
-  // aucun micro, aucune transmission externe, arrêt réel via speechSynthesis.cancel().
+  // NOSTROMO-03 LOT 4 : voix locale réelle (Piper via /api/speech + chaîne Web Audio),
+  // preset NOSTROMO/OPERATOR/SILENT choisi dans Settings > VoiceLab, OFF par défaut.
+  // Repli navigateur (Web Speech) UNIQUEMENT si Piper indisponible. Aucun micro, rien d'externe.
   const [voiceOn, setVoiceOn] = useState(false);
   const speak = useCallback((text: string) => {
-    if (!voiceOn || !('speechSynthesis' in window) || !text.trim()) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*_`>#-]/g, ' '));
-    u.lang = 'fr-FR';
-    u.rate = 1.0;
-    window.speechSynthesis.speak(u);
+    if (!voiceOn || !text.trim()) return;
+    const preset = (localStorage.getItem('mother-voice-preset') as VoicePreset) || 'NOSTROMO';
+    if (preset === 'SILENT') return;
+    void voiceSpeak(text, preset).catch(() => {
+      // repli navigateur si le moteur local est indisponible
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text.replace(/[*_`>#-]/g, ' '));
+        u.lang = 'fr-FR';
+        window.speechSynthesis.speak(u);
+      }
+    });
   }, [voiceOn]);
-  const stopVoice = useCallback(() => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }, []);
 
   const loadModels = useCallback(async () => {
     try {
@@ -396,9 +404,9 @@ function ChatSpace() {
         <button onClick={() => void loadModels()}>↻ Modèles</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
         <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle via Web Speech API (navigateur, hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
-          <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) stopVoice(); }} /> 🔊 voix (optionnel)
+          <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } }} /> 🔊 voix (optionnel)
         </label>
-        {voiceOn && <button onClick={stopVoice} title="Arrêter la voix">■ Stop voix</button>}
+        {voiceOn && <button onClick={() => { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }} title="Arrêter la voix immédiatement">■ Stop voix</button>}
       </div>
       <div className="messages">
         {log.length === 0 && <p className="muted">Conversation locale. Les réponses proviennent exclusivement d'un modèle local.</p>}
@@ -458,6 +466,9 @@ function SettingsSpace() {
           <button onClick={() => { setBearerToken(tokenInput); setSaved(true); setTokenInput(''); }}>Appliquer</button>
         </div>
         {saved && <p className="muted">Jeton appliqué pour cette session (mémoire uniquement).</p>}
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <VoiceLab />
       </div>
     </div>
   );

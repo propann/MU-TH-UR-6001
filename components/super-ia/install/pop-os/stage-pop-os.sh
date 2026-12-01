@@ -30,6 +30,9 @@ if [ -d "$SUPERIA/integrations/sonic-repl/dist" ]; then
 fi
 # Entrées utiles hors dépôt
 cp "$SUPERIA/scripts/mother-installer.mjs" "$SUPERIA/scripts/mother-first-run.mjs" "$STAGE/opt/mother-pop-os/bin/" 2>/dev/null || true
+# worker de synthèse vocale locale (Piper) — requis par /api/speech dans le paquet
+mkdir -p "$STAGE/opt/mother-pop-os/lib/scripts"
+cp "$SUPERIA/scripts/piper-worker.py" "$STAGE/opt/mother-pop-os/lib/scripts/" 2>/dev/null || true
 # ExifTool (si installé en utilisateur sur la machine de build) : embarqué pour lecture métadonnées RAW
 EXIFTOOL_SRC="${EXIFTOOL_SRC:-$HOME/.local/share/mother-pop-os/opt/exiftool}"
 if [ -x "$EXIFTOOL_SRC/exiftool" ]; then

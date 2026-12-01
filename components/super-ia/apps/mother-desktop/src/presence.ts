@@ -28,6 +28,31 @@ export function derivePresence(health: { ok: boolean } | null, modules: { id: st
 /** États expressifs de session (registre), séparés de l'état système. */
 export type ExpressiveRegister = 'neutre' | 'analyse' | 'creation' | 'alerte';
 
+/** Modes de présence (contrat PRESENCE-VECTOR-VOICE). */
+export type PresenceMode = 'immersif' | 'discret' | 'statique' | 'silence';
+
+/**
+ * Modulation contrôlée de l'intensité lumineuse (0..1) selon le registre expressif.
+ * En mode 'statique'/'silence', ou avec prefers-reduced-motion : intensité fixe 0.6, sans animation.
+ */
+export function intensityFor(register: ExpressiveRegister, mode: PresenceMode): number {
+  if (mode === 'statique' || mode === 'silence') return 0.6;
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 0.6;
+  if (mode === 'discret') return 0.45;
+  switch (register) {
+    case 'analyse': return 0.75;
+    case 'creation': return 0.85;
+    case 'alerte': return 1.0;
+    default: return 0.6;
+  }
+}
+
+/** Curseur discret de streaming : affiché tant que le flux SSE est actif. Le texte reste immédiatement accessible. */
+export function streamingCursor(active: boolean, mode: PresenceMode): string {
+  if (!active || mode === 'statique' || mode === 'silence') return '';
+  return '▌';
+}
+
 /** Vitesse de streaming : l'utilisateur contrôle ; le texte reste accessible immédiatement. */
 export interface StreamOptions { charsPerTick?: number; tickMs?: number; enabled?: boolean }
 
