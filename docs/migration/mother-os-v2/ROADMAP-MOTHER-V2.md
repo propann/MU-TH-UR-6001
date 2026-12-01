@@ -32,3 +32,10 @@ Création de nouveaux ateliers suspendue temporairement ; consolidation accès d
 
 ## Jalons de validation
 Chaque mission : PLAN (étude) → validation architecturale opérateur → BUILD sur branche dédiée → qualification (tests + recette physique) → revue. Aucun déploiement, aucune exposition Internet avant V12.
+
+## Ajout session 5 ThinkPad (2026-12-01) — Mother Cloud foundation
+
+- Branche dédiée `feat/mother-cloud-coolify` (base `workstation/thinkpad-v2` @ `fcd916e`) : paquet `components/mother-cloud/` (3 briques : gateway / storage / relay), testé localement en Docker (données synthétiques), docs `docs/mother-cloud/` (8 fichiers).
+- **Coordination** : le PC fixe reste responsable de RC2 (`integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`) et Knowledge Studio (`feat/mother-v2-knowledge-studio`) — non modifiés ici. `feat/mother-private-cloud-study` existe côté dépôt — à fusionner/coordonner par l'agent principal.
+- Cloud V1 = gateway basic-auth + volume + restic + WireGuard (sortant). **Aucun déploiement IONOS avant validation opérateur** ; apps Coolify existantes et pare-feu VPS inchangés.
+- Sortie Google Drive : plan 7 étapes (`docs/mother-cloud/GOOGLE-DRIVE-EXIT-PLAN.md`), autorité d'écriture unique, aucune synchro de SQLite active, Drive intact pendant la transition.

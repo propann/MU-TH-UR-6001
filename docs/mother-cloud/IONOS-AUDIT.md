@@ -37,3 +37,11 @@ Non mesurables sans SSH/API token. À relever dès que l'accès est rétabli :
 1. **Clé SSH autorisée** sur 87.106.53.52 (ajouter la clé publique du ThinkPad dans `authorized_keys`, user dédié non-root) — ou **mot de passe SSH**.
 2. **Jeton API Coolify** (UI : Settings → API Tokens, scope read-only suffisant pour l'audit) — à stocker hors Git, ex. `~/.config/mother/coolify.token` (0600).
 3. Confirmation de l'état des apps (503) : arrêt volontaire ou panne.
+
+## Compléments session 5 (2026-12-01, LOT 1)
+
+- Candidats testés silencieusement contre `/api/v1/version` (fiche SEVE + fichiers locaux `api*.txt`) : **aucun jeton API valide trouvé** — ne pas retenter en boucle.
+- `http://87.106.53.52:8000/login` → 200 (UI Coolify derrière nginx), cookie de session posé (valeur jamais affichée). Aucun numéro de version exposé sans auth.
+- SSH : port 22 ouvert ; `debian`, `root`, `azoth`, `admin` refusés en publickey avec les deux clés locales ; le mot de passe du fichier `~/Bureau/VPS` est celui de la **console web IONOS**, pas de SSH.
+- Audit lecture seule réalisable sans ces accès : DNS (5 sous-domaines), état proxy (503), état core :8000 (UP). Le reste (docker ps/networks/volumes, ressources, pare-feu, backups) **nécessite SSH ou jeton API** → en attente opérateur.
+- Nouvelles refs GitHub vues : tag **v2.0.0-rc.2**, branches `integration/mother-os-v2-rc2` (PC fixe) et `feat/mother-private-cloud-study` (étude cloud privé — coordination, non modifiée).

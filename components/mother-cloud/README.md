@@ -1,4 +1,4 @@
-# deploy/mother-cloud — paquet déployable Coolify (Mother Cloud)
+# components/mother-cloud — paquet déployable Coolify (Mother Cloud)
 
 Plan présenté, **non appliqué** : voir `docs/mother-cloud/COOLIFY-DEPLOYMENT.md`.
 

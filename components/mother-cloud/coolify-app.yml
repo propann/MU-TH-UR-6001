@@ -7,7 +7,7 @@ resource:
   type: docker-compose
   source: github.com/propann/MU-TH-UR-6001
   branch: feat/mother-cloud-coolify
-  compose_file: deploy/mother-cloud/docker-compose.yml
+  compose_file: components/mother-cloud/docker-compose.yml
 
 domains:
   - mother.azoth.cloud        # DNS A -> 87.106.53.52, proxy Traefik Coolify, TLS automatique

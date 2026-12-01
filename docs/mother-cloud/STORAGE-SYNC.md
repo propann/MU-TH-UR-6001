@@ -29,3 +29,12 @@ Chaque poste (ThinkPad, PC fixe, node-002) conserve une copie locale complète d
 
 - SHA256 de référence du coffre (685→706 fichiers indexés ; manifeste taille+mtime) calculé avant toute migration ; re-vérifié après.
 - restic vérifie l'intégrité à chaque backup (`restic check`).
+
+## Règles de synchronisation (LOT 4)
+
+- **Une seule autorité d'écriture** à la fois : postes (Obsidian/Mother) pendant la transition ; le cloud est read-only sur le coffre. Jamais de double écriture.
+- **Ne jamais synchroniser directement les bases SQLite actives** (`control.sqlite`, `watch.sqlite`) : snapshot à froid ou exclusion des backups applicatifs.
+- Indexation rapide sur SSD : l'index documentaire (vault-index) vit côté poste (NVMe local), pas dans le stockage cloud.
+- Copies locales hors ligne : chaque poste garde une copie complète (ThinkPad : montage rclone + index 706 fichiers).
+- Gestion des conflits : manifest sha256+mtime comparé à chaque rescan ; divergence → alerte opérateur, jamais d'écrasement automatique.
+- Petites pièces jointes : servies par l'API documentaire (PNG/PDF testés) ; MinIO envisagé uniquement si volumétrie PJ élevée.
