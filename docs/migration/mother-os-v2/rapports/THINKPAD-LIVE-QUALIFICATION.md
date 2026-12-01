@@ -26,9 +26,16 @@ Date : 2026-11-30, 20:45–22:30. Branche : `workstation/thinkpad-v2` (créée d
 
 ## 3. Corrections effectuées localement (branche dédiée)
 
-- `components/super-ia/install/thinkpad/` : `stage-thinkpad.sh`, `install-thinkpad.sh` (sudo exacts), `mother-thinkpad.service`, `mother-thinkpad.desktop` (+ README ci-dessous).
-- Correction runtime : relance de l'instance avec `AZOTH_VAULT_PATH=/home/azoth/SuperIA-Vault-RO` (A1).
+Session 1 :
+- `components/super-ia/install/thinkpad/` : `stage-thinkpad.sh`, `install-thinkpad.sh` (sudo exacts), `mother-thinkpad.service`, `mother-thinkpad.desktop` (+ README).
+- Correction runtime : instance relancée avec `AZOTH_VAULT_PATH=/home/azoth/SuperIA-Vault-RO` (A1).
 - Raccourci `~/.local/share/applications/mother-thinkpad.desktop` posé.
+
+Session 2 (2026-12-01) :
+- **Install utilisateur permanente** : paquet staging extrait dans `~/.local/mother-thinkpad/`, lanceur `~/.local/bin/mother-thinkpad-start.sh`, **autostart** `~/.config/autostart/mother-thinkpad.desktop` (no-op si 3230 pris). Instance live désormais servie par cette install (indépendance Git prouvée), identité + coffre + veille persistés au redémarrage.
+- **Correction A8** : `/usr/bin/node` v20 sans `node:sqlite` → install/unit/launcher résolvent le node effectif (nvm v22.23.2).
+- **Route `/sonic`** (correction locale code, commit séparé) : Sonic Studio V4 servi sur http://127.0.0.1:3230/sonic (200, 480 Ko), assets OK, traversal 404 ; moteur embarqué dans le paquet staging.
+- Watch : refresh réel testé (CERT-FR, 40 items, 1,8 s). LAN : port 8766 ouvert sur .132 (mTLS mother-link probable).
 - Docs : THINKPAD-LIVE-STATUS.md, THINKPAD-DIAGNOSTICS.md, THINKPAD-COMPATIBILITY.md, ce rapport.
 
 ## 4. Propositions pour l'agent principal (code commun — PAS modifié ici)

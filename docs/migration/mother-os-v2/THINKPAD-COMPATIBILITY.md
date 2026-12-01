@@ -39,7 +39,7 @@ Date : 2026-11-30. Branche `workstation/thinkpad-v2`. Comparaisons effectuées e
 
 **Corrections / travaux à préparer pour l'agent principal (liste) :**
 
-1. Câbler l'espace `sonic` du Desktop : servir `sonic-repl/dist/sonic-engine.html` (ou build Vite) depuis le cockpit V2 (route type `/sonic`), sans iframe Obsidian — cf. FIX-07 Phase D. Le moteur est autonome ; seul le bridge reste couplé à Obsidian.
+1. Câbler l'espace `sonic` du Desktop : servir `sonic-repl/dist/sonic-engine.html` (ou build Vite) depuis le cockpit V2, sans iframe Obsidian — cf. FIX-07 Phase D. **Fait localement sur `workstation/thinkpad-v2`** : route `/sonic` dans `src/web/server.ts` (200, traversal bloqué) + moteur embarqué dans le paquet staging → http://127.0.0.1:3230/sonic. Reste à faire côté agent principal : remplacer l'espace « planned » du Desktop par une vue embarquant `/sonic` (iframe sandboxée comme dans le bridge).
 2. Conserver la posture de sécurité du moteur : iframe `sandbox="allow-scripts"`, CSP `default-src 'none'`, postMessage `origin === 'null'` canal `sonic-v2`, STOP complet.
 3. Ne **pas** réimporter le bridge 1.16.0 complet dans Git (contient des parcours privés) ; récupérer seulement les correctifs utiles (métadonnées projet `redige_par`, garde « 1 bloc projet / 30 000 o », snippets Strudel validés) — revue faite, voir CONVERGENCE-THINKPAD.md §2.
 4. Corpus/samples : dépendre de `~/.superia/sonic-lab` (présent sur le poste principal) ; prévoir un chemin configurable côté ThinkPad + audit `scripts/audit-sonic-vault.mjs`.

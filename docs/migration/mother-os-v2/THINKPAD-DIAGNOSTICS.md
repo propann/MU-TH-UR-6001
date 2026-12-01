@@ -31,9 +31,13 @@ curl -s http://127.0.0.1:3230/api/connect/machines
 curl -s http://192.168.2.132:8765/ia/api/trading/status | python3 -c "import json,sys;d=json.load(sys.stdin)['data'];print(d['dry_run'], d['open_trades'], d['bot_state'])"
 
 # Processus / ressources
-ps aux | grep '[n]ode dist/index.js'
+ps aux | grep '[m]other-thinkpad/lib/dist/index.js'
 ss -tlnp | grep -E '3230|11434'
 tail -20 ~/.mother-thinkpad/server.log
+
+# Relancer l'instance installée (utilisateur) :
+~/.local/bin/mother-thinkpad-start.sh        # no-op si 3230 déjà pris
+# Mise à jour : re-générer le tar.gz (stage-thinkpad.sh), réextraire dans ~/.local/mother-thinkpad, relancer
 
 # Montage RO du coffre
 mount | grep SuperIA-Vault-RO
@@ -65,7 +69,8 @@ Paquet staging **testé hors dépôt** : extrait dans `/home/azoth/mother-stage-
 | A4 | Test `V18B distributions` en échec : binaire `mother-link` absent (Go non installé sur le ThinkPad) | faible | limitation d'environnement ; à rejouer avec Go (`sudo apt install golang-go` puis `node scripts/build-distributions.mjs`) |
 | A5 | Espace « Sonic Studio » du Desktop encore `planned` (moteur V4 autonome présent dans `integrations/sonic-repl`, non câblé) | moyenne | voir THINKPAD-COMPATIBILITY.md §Sonic — liste de corrections pour l'agent principal |
 | A6 | Routage distant des modèles (node-002) côté ThinkPad non actif : cibles `SUPERIA_MOTHER_LINK_TARGETS` (mTLS, certs) non configurées, en attente d'appairage | info | normal à ce stade ; appairage préparé (invitation créée) |
-| A7 | `sudo` interactif indisponible pour l'agent | info | commandes sudo exactes fournies (install-thinkpad.sh) ; aucun mot de passe demandé/stocké |
+| A7 | `sudo` interactif indisponible pour l'agent | info | commandes sudo exactes fournies (install-thinkpad.sh) ; aucun mot de passe demandé/stocké. En attendant : install utilisateur permanente `~/.local/mother-thinkpad` + autostart `~/.config/autostart/mother-thinkpad.desktop` |
+| A8 | `/usr/bin/node` = v20 (sans `node:sqlite`) → le service échouait avec `ERR_UNKNOWN_BUILTIN_MODULE` | **corrigé** | unité/install résolvent le binaire node effectif (nvm v22.23.2) ; lanceur `~/.local/bin/mother-thinkpad-start.sh` aussi |
 
 ## Détection des modifications externes / résistance rclone
 
