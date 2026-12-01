@@ -46,7 +46,7 @@ services:
       - MOTHER_ALLOWED_HOSTS=${MOTHER_ALLOWED_HOSTS:?domaine public exact requis, ex. mother.azoth.cloud}
       - MOTHER_GATEWAY_DOMAIN=${MOTHER_GATEWAY_DOMAIN:-}
       - SUPERIA_HOME=/data
-      - MOTHER_VAULT_PATH=/vault
+      - AZOTH_VAULT_PATH=/vault
       - MOTHER_RAG_LEXICAL_ONLY=${MOTHER_RAG_LEXICAL_ONLY:-1}
     volumes:
       - mother_cloud_data:/data

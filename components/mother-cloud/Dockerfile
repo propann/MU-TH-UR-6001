@@ -9,7 +9,11 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /src
 COPY components/super-ia/package*.json components/super-ia/tsconfig.json ./components/super-ia/
-COPY components/super-ia/apps/mother-desktop/package*.json components/super-ia/apps/mother-desktop/tsconfig.json components/super-ia/apps/mother-desktop/vite.config.ts ./components/super-ia/apps/mother-desktop/
+COPY components/super-ia/src ./components/super-ia/src
+COPY components/super-ia/server.ts ./components/super-ia/server.ts
+COPY components/super-ia/scripts ./components/super-ia/scripts
+COPY components/super-ia/apps/mother-desktop/package*.json components/super-ia/apps/mother-desktop/tsconfig.json components/super-ia/apps/mother-desktop/vite.config.ts components/super-ia/apps/mother-desktop/index.html ./components/super-ia/apps/mother-desktop/
+COPY components/super-ia/apps/mother-desktop/src ./components/super-ia/apps/mother-desktop/src
 RUN cd components/super-ia && npm ci --ignore-scripts && npm run build \
  && cd apps/mother-desktop && npm ci --ignore-scripts && npm run build
 COPY components/super-ia/integrations/sonic-repl ./components/super-ia/integrations/sonic-repl
