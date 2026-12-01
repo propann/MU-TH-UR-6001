@@ -85,6 +85,20 @@ export type RecipeOp =
   | { op: "brightness"; factor: number } // 0..2
   | { op: "contrast"; factor: number } // 0..2
   | { op: "saturation"; factor: number } // 0..2 (V15 Photo Lab)
+  // V15B — réglages photographiques (LOT 4). Appliqués au stade RAW (LibRaw)
+  // ou post-développement (libvips) selon l'op ; les non qualifiés restent absents.
+  | { op: "exposure"; ev: number } // -3..+3 EV, échelle linéaire 2^EV (LibRaw expShift)
+  | { op: "temperature"; kelvin: number } // 2000..12000 K (balance des blancs manuelle)
+  | { op: "tint"; value: number } // -100..+100 (magenta/vert)
+  | { op: "highlights"; value: number } // -100..+100 (LibRaw expPreser/highlight)
+  | { op: "shadows"; value: number } // -100..+100 (relèvement des ombres, linéaire)
+  | { op: "blackPoint"; percent: number } // 0..50 %
+  | { op: "whitePoint"; percent: number } // 50..100 %
+  | { op: "sharpen"; amount: number } // 0..3 (libvips)
+  | { op: "denoise"; threshold: number } // 0..100 (wavelet LibRaw)
+  // Ops internes générées par le moteur à partir de blackPoint/whitePoint/shadows (V15B)
+  | { op: "linearAdjust"; gain: number; offset: number } // normalisation point noir/blanc
+  | { op: "shadowsLift"; value: number } // 0..1, gamma doux d'approximation (documenté)
   | { op: "negate" } // inversion négatif (Darkroom)
   | { op: "colorBalance"; red: number; green: number; blue: number } // -1..1
   | { op: "iccp"; profile: string } // profil ICC nommé, local uniquement

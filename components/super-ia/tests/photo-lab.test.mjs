@@ -144,8 +144,10 @@ test("V15 worker : metadata-extract, thumbnail, preview, image-export, contact-s
       assert.equal(res.status, "done", `${type}: ${res.error ?? ""}`);
       assert.ok(res.derivativeKey, type);
     }
-    // raw-develop explicitement indisponible (pas de LibRaw) — jamais simulé
-    await assert.rejects(() => photos.runJob(r.descriptor.id, "raw-develop"), /LibRaw/);
+    // V15B : raw-develop disponible (libraw-wasm) mais échoue explicitement sur un JPEG (pas un RAW) — jamais simulé
+    const rawOnJpeg = await photos.runJob(r.descriptor.id, "raw-develop");
+    assert.equal(rawOnJpeg.status, "failed");
+    assert.match(rawOnJpeg.error ?? "", /exige un RAW/);
     // dérivé thumbnail lisible et plus petit que l'original
     const keys = await photos.listDerivativeKeys(r.descriptor.id);
     assert.ok(keys.length >= 4);

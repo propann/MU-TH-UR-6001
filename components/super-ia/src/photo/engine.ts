@@ -45,14 +45,24 @@ export async function applyRecipe(input: Uint8Array, recipe: CreativeRecipe): Pr
   for (const op of recipe.ops) {
     pipeline = applyOp(pipeline, op);
   }
-  const exportOp = [...recipe.ops].reverse().find((o) => o.op === "export") as Extract<RecipeOp, { op: "export" }> | undefined;
+  return finishExport(pipeline, recipe.ops);
+}
+
+/** Applique des ops sur un pipeline existant puis exporte (chemin RAW 16 bits -> 8 bits). */
+export async function applyRecipePost(pipeline: any, ops: RecipeOp[], exportOp?: Extract<RecipeOp, { op: "export" }>): Promise<{ bytes: Uint8Array; mime: string }> {
+  for (const op of ops) pipeline = applyOp(pipeline, op);
+  return finishExport(pipeline, exportOp ? [exportOp] : []);
+}
+
+async function finishExport(pipeline: any, ops: RecipeOp[]): Promise<{ bytes: Uint8Array; mime: string }> {
+  const exportOp = [...ops].reverse().find((o) => o.op === "export") as Extract<RecipeOp, { op: "export" }> | undefined;
   const format = exportOp?.format ?? "jpeg";
   const quality = clamp(exportOp?.quality ?? 85, 1, 100);
   // Confidentialité : les dérivés embarquent le profil ICC de l'entrée (keepIccProfile)
   // mais pas les métadonnées EXIF (GPS, etc.) ; l'original les conserve, intact, dans l'Asset Store.
   if (typeof pipeline.keepIccProfile === "function") pipeline = pipeline.keepIccProfile();
-  const out = await pipeline.toFormat(format, { quality }).toBuffer();
-  return { bytes: new Uint8Array(out), mime: `image/${format === "jpeg" ? "jpeg" : format}` };
+  const out = await pipeline.toFormat(format as "jpeg", { quality }).toBuffer();
+  return { bytes: new Uint8Array(out), mime: (format as string) === "tiff" ? "image/tiff" : `image/${format === "jpeg" ? "jpeg" : format}` };
 }
 
 function applyOp(pipeline: any, op: RecipeOp): any {
@@ -96,6 +106,17 @@ function applyOp(pipeline: any, op: RecipeOp): any {
     }
     case "export":
       return pipeline; // appliqué en sortie
+    case "sharpen" as never:
+      return pipeline.sharpen({ sigma: clamp((op as unknown as { amount: number }).amount, 0, 3) });
+    case "linearAdjust" as never: {
+      const { gain, offset } = op as unknown as { gain: number; offset: number };
+      return pipeline.linear(gain, offset);
+    }
+    case "shadowsLift" as never: {
+      // Relèvement des ombres : gamma doux (approximation documentée, pas une courbe pro)
+      const v = clamp((op as unknown as { value: number }).value, 0, 1);
+      return pipeline.gamma(1 + v);
+    }
     default:
       throw new Error(`Op non supportée par le moteur image: ${(op as RecipeOp).op}`);
   }

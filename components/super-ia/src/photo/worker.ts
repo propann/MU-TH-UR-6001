@@ -8,22 +8,71 @@
  * processus isolé (le worker tourne dans son propre processus fils via runJob),
  * aucune exécution de commande depuis une recette (ops whitelistées uniquement).
  */
-import type { AssetDescriptor, CreativeRecipe, DerivativeJob } from "../creative/contracts.js";
+import type { AssetDescriptor, CreativeRecipe, DerivativeJob, RecipeOp } from "../creative/contracts.js";
 import { validateRecipe, recipeHash } from "../creative/asset-service.js";
-import { applyRecipe, contactSheet, imageWorkerAvailable, loadSharp } from "./engine.js";
+import { applyRecipe, applyRecipePost, contactSheet, imageWorkerAvailable, loadSharp, toBuffer } from "./engine.js";
 import { extractExif } from "./exif.js";
-import { detectFormat } from "./formats.js";
+import { detectFormat, isRawFormat } from "./formats.js";
+import { rawEngineAvailable, type RawSettings } from "./raw-engine.js";
+import { runRawDevelopIsolated } from "./raw-isolated.js";
+import { kelvinToRgb, writeTiff16 } from "./tiff16.js";
 
 export type PhotoJobType = "metadata-extract" | "thumbnail" | "preview" | "image-export" | "contact-sheet" | "raw-develop";
 
-export const PHOTO_JOB_TYPES: Record<PhotoJobType, { available: boolean; reason?: string }> = {
-  "metadata-extract": { available: true },
-  thumbnail: { available: true },
-  preview: { available: true },
-  "image-export": { available: true },
-  "contact-sheet": { available: true },
-  "raw-develop": { available: false, reason: "LibRaw non disponible dans cet environnement — décodage RAW non simulé (V15+ paquet libraw)." },
-};
+let rawAvailable: boolean | undefined;
+export async function photoJobTypes(): Promise<Record<PhotoJobType, { available: boolean; reason?: string }>> {
+  if (rawAvailable === undefined) rawAvailable = await rawEngineAvailable();
+  return {
+    "metadata-extract": { available: true },
+    thumbnail: { available: true },
+    preview: { available: true },
+    "image-export": { available: true },
+    "contact-sheet": { available: true },
+    "raw-develop": rawAvailable
+      ? { available: true }
+      : { available: false, reason: "Moteur RAW (libraw-wasm) non installé — décodage RAW non simulé." },
+  };
+}
+
+/** Traduit les ops "stade RAW" d'une recette en réglages LibRaw. */
+export function rawSettingsFromRecipe(recipe: CreativeRecipe): RawSettings {
+  const s: RawSettings = { outputBps: 16, useCameraWb: true };
+  for (const op of recipe.ops) {
+    switch (op.op) {
+      case "exposure": s.expShift = Math.pow(2, op.ev); s.expCorrec = true; break;
+      case "highlights": s.expPreser = Math.max(0, Math.min(1, (100 + op.value) / 200)); s.highlight = op.value < 0 ? 2 : 0; break;
+      case "temperature": { const [r, g, b] = kelvinToRgb(op.kelvin); s.userMul = [r, g, b, g]; s.useCameraWb = false; break; }
+      case "tint": { const f = 1 + op.value / 100; s.userMul = s.userMul ? [s.userMul[0], s.userMul[1] * f, s.userMul[2], s.userMul[3] * f] : [1, f, 1, f]; s.useCameraWb = false; break; }
+      case "denoise": s.threshold = op.threshold; break;
+      case "blackPoint": s.userBlack = Math.round((op.percent / 100) * 65535); break;
+      default: break; // ops post-développement gérées par sharp
+    }
+  }
+  return s;
+}
+
+/** Ops post-développement (libvips) : ombres, points blanc/noir, netteté, etc. */
+function postOpsFromRecipe(recipe: CreativeRecipe): RecipeOp[] {
+  const out: RecipeOp[] = [];
+  let shadowLift = 0, black = 0, white = 1, sharpen = 0;
+  for (const op of recipe.ops) {
+    if (op.op === "shadows") shadowLift = op.value / 100;
+    if (op.op === "blackPoint") black = op.percent / 100;
+    if (op.op === "whitePoint") white = op.percent / 100;
+    if (op.op === "sharpen") sharpen = op.amount;
+  }
+  if (black > 0 || white < 1) {
+    const gain = 1 / Math.max(0.01, white - black);
+    out.push({ op: "linearAdjust", gain, offset: -black * gain } as unknown as RecipeOp);
+  }
+  if (shadowLift > 0) out.push({ op: "shadowsLift", value: shadowLift } as unknown as RecipeOp);
+  if (sharpen > 0) out.push({ op: "sharpen", amount: sharpen });
+  // les ops déjà supportées par le moteur image passent telles quelles
+  for (const op of recipe.ops) {
+    if (["resize", "crop", "rotate", "grayscale", "brightness", "contrast", "saturation", "negate", "colorBalance", "watermark", "export"].includes(op.op)) out.push(op);
+  }
+  return out;
+}
 
 export interface JobResult {
   status: "done" | "failed";
@@ -43,9 +92,36 @@ export async function runPhotoJob(
   extraInputs?: Uint8Array[],
 ): Promise<JobResult> {
   const start = Date.now();
-  const spec = PHOTO_JOB_TYPES[type];
+  const types = await photoJobTypes();
+  const spec = types[type];
   if (!spec) return { status: "failed", error: `Type de job inconnu: ${type}`, durationMs: 0 };
   if (!spec.available) return { status: "failed", error: spec.reason ?? "Job indisponible.", durationMs: Date.now() - start };
+  // V15B : raw-develop réel — décodage LibRaw en processus fils isolé, jamais de JPEG embarqué
+  if (type === "raw-develop") {
+    const format = detectFormat(input);
+    if (!isRawFormat(format.format) && format.format !== "tiff") {
+      return { status: "failed", error: `raw-develop exige un RAW (cr2/cr3/orf/rw2/nef/dng), pas ${format.format}.`, durationMs: Date.now() - start };
+    }
+    const recipe = (arguments[2] as CreativeRecipe | undefined) ?? { schemaVersion: 1, name: type, version: "1.0.0", ops: [] };
+    const settings = rawSettingsFromRecipe(recipe);
+    const res = await runRawDevelopIsolated(input, settings, { bits: 16, timeoutMs: JOB_TIMEOUT_MS * 4 });
+    if (!res.ok || !res.data || !res.width || !res.height) return { status: "failed", error: res.error ?? "Décodage RAW échoué.", durationMs: Date.now() - start };
+    if (!(await imageWorkerAvailable())) return { status: "failed", error: "Worker image indisponible pour la conversion de sortie.", durationMs: Date.now() - start };
+    const sharp = await loadSharp();
+    const post = postOpsFromRecipe(recipe);
+    const exportOp = [...recipe.ops].reverse().find((o) => o.op === "export");
+    const wantTiff16 = exportOp && (exportOp as { format?: string }).format === "tiff";
+    if (wantTiff16) {
+      // TIFF 16 bits non compressé, précision conservée (writer maison)
+      const px = new Uint16Array(res.data.buffer, res.data.byteOffset, res.data.byteLength / 2);
+      const tiff = writeTiff16(res.width, res.height, px);
+      return { status: "done", output: tiff, mime: "image/tiff", durationMs: (Date.now() - start) + (res.durationMs ?? 0) };
+    }
+    // Aperçu/export 8 bits via libvips depuis les pixels 16 bits (pas de JPEG embarqué)
+    const pipeline = sharp(toBuffer(new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength)), { raw: { width: res.width, height: res.height, channels: 3, depth: "uint16" } });
+    const { bytes, mime } = await applyRecipePost(pipeline, post, exportOp as Extract<RecipeOp, { op: "export" }> | undefined);
+    return { status: "done", output: bytes, mime, durationMs: (Date.now() - start) + (res.durationMs ?? 0) };
+  }
   if (input.length > MAX_JOB_INPUT) return { status: "failed", error: "Entrée trop volumineuse pour le worker.", durationMs: Date.now() - start };
   const timer = setTimeout(() => {}, JOB_TIMEOUT_MS); // borne de veille ; le timeout réel est géré par l'appelant
   try {
@@ -56,7 +132,6 @@ export async function runPhotoJob(
       return { status: "done", output: payload, mime: "application/json", durationMs: Date.now() - start };
     }
     if (!(await imageWorkerAvailable())) return { status: "failed", error: "Worker image indisponible (sharp/libvips non installé) — job non simulé.", durationMs: Date.now() - start };
-    if (type === "raw-develop") return { status: "failed", error: PHOTO_JOB_TYPES["raw-develop"].reason, durationMs: Date.now() - start };
     const sharp = await loadSharp();
     void sharp;
     const valid = recipe ? validateRecipe(recipe) : { schemaVersion: 1, name: type, version: "1.0.0", ops: [] } as CreativeRecipe;

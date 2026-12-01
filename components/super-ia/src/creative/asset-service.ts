@@ -38,11 +38,22 @@ const RECIPE_OPS: Record<RecipeOp["op"], (op: Record<string, unknown>) => void> 
   brightness: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("brightness.factor hors 0..2"); },
   contrast: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("contrast.factor hors 0..2"); },
   saturation: (o) => { if (!Number.isFinite(o.factor) || Number(o.factor) < 0 || Number(o.factor) > 2) throw new Error("saturation.factor hors 0..2"); },
+  exposure: (o) => { if (!Number.isFinite(o.ev) || Number(o.ev) < -3 || Number(o.ev) > 3) throw new Error("exposure.ev hors -3..+3"); },
+  temperature: (o) => { if (!Number.isFinite(o.kelvin) || Number(o.kelvin) < 2000 || Number(o.kelvin) > 12000) throw new Error("temperature.kelvin hors 2000..12000"); },
+  tint: (o) => { if (!Number.isFinite(o.value) || Math.abs(Number(o.value)) > 100) throw new Error("tint.value hors -100..100"); },
+  highlights: (o) => { if (!Number.isFinite(o.value) || Math.abs(Number(o.value)) > 100) throw new Error("highlights.value hors -100..100"); },
+  shadows: (o) => { if (!Number.isFinite(o.value) || Math.abs(Number(o.value)) > 100) throw new Error("shadows.value hors -100..100"); },
+  blackPoint: (o) => { if (!Number.isFinite(o.percent) || Number(o.percent) < 0 || Number(o.percent) > 50) throw new Error("blackPoint.percent hors 0..50"); },
+  whitePoint: (o) => { if (!Number.isFinite(o.percent) || Number(o.percent) < 50 || Number(o.percent) > 100) throw new Error("whitePoint.percent hors 50..100"); },
+  sharpen: (o) => { if (!Number.isFinite(o.amount) || Number(o.amount) < 0 || Number(o.amount) > 3) throw new Error("sharpen.amount hors 0..3"); },
+  denoise: (o) => { if (!Number.isFinite(o.threshold) || Number(o.threshold) < 0 || Number(o.threshold) > 100) throw new Error("denoise.threshold hors 0..100"); },
+  linearAdjust: (o) => { if (!Number.isFinite(o.gain) || Number(o.gain) <= 0 || Number(o.gain) > 100 || !Number.isFinite(o.offset)) throw new Error("linearAdjust invalide"); },
+  shadowsLift: (o) => { if (!Number.isFinite(o.value) || Number(o.value) < 0 || Number(o.value) > 1) throw new Error("shadowsLift.value hors 0..1"); },
   negate: () => {},
   colorBalance: (o) => { for (const k of ["red", "green", "blue"] as const) { if (!Number.isFinite(o[k]) || Number(o[k]) < -1 || Number(o[k]) > 1) throw new Error(`colorBalance.${k} hors -1..1`); } },
   iccp: (o) => { if (typeof o.profile !== "string" || !/^[a-z0-9-]{1,64}$/i.test(o.profile)) throw new Error("iccp.profile invalide"); },
   watermark: (o) => { if (typeof o.text !== "string" || o.text.length > 200) throw new Error("watermark.text invalide"); },
-  export: (o) => { if (!["jpeg", "png", "webp"].includes(String(o.format))) throw new Error("export.format invalide"); if (!Number.isInteger(o.quality) || (o.quality as number) < 1 || (o.quality as number) > 100) throw new Error("export.quality hors 1..100"); },
+  export: (o) => { if (!["jpeg", "png", "webp", "tiff"].includes(String(o.format))) throw new Error("export.format invalide"); if (!Number.isInteger(o.quality) || (o.quality as number) < 1 || (o.quality as number) > 100) throw new Error("export.quality hors 1..100"); },
 };
 
 export function validateRecipe(recipe: unknown): CreativeRecipe {

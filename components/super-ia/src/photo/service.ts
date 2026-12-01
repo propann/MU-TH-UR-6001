@@ -9,7 +9,7 @@ import type { AssetDescriptor, AssetId, CreativeRecipe } from "../creative/contr
 import { AssetService, recipeHash, validateRecipe } from "../creative/asset-service.js";
 import { extractExif, type PhotoMetadata } from "./exif.js";
 import { detectFormat, type DetectedFormat, SUPPORTED_FORMATS } from "./formats.js";
-import { PHOTO_JOB_TYPES, runDerivativeJob, type PhotoJobType } from "./worker.js";
+import { photoJobTypes, runDerivativeJob, type PhotoJobType } from "./worker.js";
 
 export interface PhotoImportResult {
   descriptor: AssetDescriptor;
@@ -76,7 +76,7 @@ export class PhotoService {
   /** File un job photo réel et stocke le dérivé avec provenance (recipeHash). */
   async runJob(id: AssetId, type: string, recipe?: unknown): Promise<{ jobId: string; status: string; derivativeKey?: string; error?: string }> {
     const jobType = type as PhotoJobType;
-    const spec = PHOTO_JOB_TYPES[jobType];
+    const spec = (await photoJobTypes())[jobType];
     if (!spec) throw new Error(`Type de job inconnu: ${type}`);
     if (!spec.available) throw new Error(spec.reason ?? "Job indisponible.");
     const d = await this.getPhoto(id);
@@ -109,7 +109,7 @@ export class PhotoService {
   }
 
   async jobTypes() {
-    return PHOTO_JOB_TYPES;
+    return photoJobTypes();
   }
 
   async listDerivativeKeys(id: AssetId): Promise<string[]> {
