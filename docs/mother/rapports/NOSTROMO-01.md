@@ -30,3 +30,11 @@ Branche : `feat/mother-nostromo-foundation` (base `feat/mother-v2-creative-lab` 
 - Voix « semi-robotique » : rate 1.0 + nettoyage markdown seulement ; traitement Web Audio (EQ/compression) non livré.
 
 SHA branche : voir `git log origin/feat/mother-nostromo-foundation -1`. Aucun trading, aucune suppression, IONOS non touché.
+
+## Suite référentiel docs/nostromo-foundation (commit 3baf8e5)
+
+- Audit élargi : docker Quant 8766/8787/8790, `superia-web.service` (user, 3210/8765), mother-link 8767, autostart, staging /tmp — LEGACY-DECOMMISSION (propositions réversibles uniquement, pid 1168083 candidat).
+- INSTALLED-VERSIONS : Node 22.23.4, Go 1.27.4, ExifTool 13.11, Ollama 0.40.16, bundle 3230 `index-BLaeB3gC.js`.
+- Recette HIG 3220 : **16/16 PASS** à 800×600 / 1366×768 / 1920×1080 / 2560×1440 + captures PNG, ~4,2 s, heap 2 Mo, aucun débordement horizontal.
+- 3230 : arrêt propre, **rollback depuis `.bak-*` testé (200 OK) puis restauration** ; données préservées (719 docs).
+- Docs référentiel complétées : COMPONENT-INVENTORY, INTERACTION-PATTERNS, KEYBOARD-SHORTCUTS, ACCESSIBILITY, USABILITY-TESTS ; AGENTS.md intègre le référentiel NOSTROMO.
