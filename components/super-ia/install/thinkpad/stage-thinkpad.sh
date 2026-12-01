@@ -19,6 +19,11 @@ rm -rf "$STAGE/opt/mother-thinkpad/lib/dist/artifacts" "$STAGE/opt/mother-thinkp
 # Desktop buildé (Vite)
 mkdir -p "$STAGE/opt/mother-thinkpad/lib/apps/mother-desktop"
 cp -r "$SUPERIA/apps/mother-desktop/dist" "$STAGE/opt/mother-thinkpad/lib/apps/mother-desktop/dist"
+# Sonic Studio autonome (V4) — moteur Strudel buildé, servi sur /sonic
+if [ -d "$SUPERIA/integrations/sonic-repl/dist" ]; then
+  mkdir -p "$STAGE/opt/mother-thinkpad/lib/integrations/sonic-repl"
+  cp -r "$SUPERIA/integrations/sonic-repl/dist" "$STAGE/opt/mother-thinkpad/lib/integrations/sonic-repl/dist"
+fi
 # Entrées utiles hors dépôt
 cp "$SUPERIA/scripts/mother-installer.mjs" "$SUPERIA/scripts/mother-first-run.mjs" "$STAGE/opt/mother-thinkpad/bin/" 2>/dev/null || true
 chmod 0755 "$STAGE/opt/mother-thinkpad/bin/"* 2>/dev/null || true

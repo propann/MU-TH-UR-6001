@@ -32,7 +32,11 @@ chmod 0755 "$TARGET/bin/"* 2>/dev/null || true
 chmod 0755 "$TARGET"
 
 # 2. Service systemd durci (loopback 3230, données dans var/)
-cp "$TARGET/etc/mother-thinkpad.service" /etc/systemd/system/mother-thinkpad.service
+#    Node >= 22.5 requis (node:sqlite) : on résout le binaire node effectif (nvm, etc.)
+NODE_BIN="$(sudo -u "${SUDO_USER:-azoth}" bash -lc 'command -v node' 2>/dev/null || command -v node)"
+[ -x "$NODE_BIN" ] || { echo "node introuvable" >&2; exit 1; }
+"$NODE_BIN" --version
+sed "s|@NODE_BIN@|$NODE_BIN|" "$TARGET/etc/mother-thinkpad.service" > /etc/systemd/system/mother-thinkpad.service
 systemctl daemon-reload
 systemctl enable --now mother-thinkpad.service
 

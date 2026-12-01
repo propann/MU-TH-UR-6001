@@ -7,7 +7,8 @@ Wants=network-online.target
 Type=simple
 Environment=SUPERIA_HOME=/opt/mother-thinkpad/var/lib/mother
 Environment=SUPERIA_DOCS_ROOT=/opt/mother-thinkpad/var/lib/mother/docs
-ExecStart=/usr/bin/node /opt/mother-thinkpad/lib/dist/index.js web serve --host 127.0.0.1 --port 3230
+# NODE_BIN est résolu par install-thinkpad.sh (node >= 22.5 requis, ex. nvm) :
+ExecStart=@NODE_BIN@ /opt/mother-thinkpad/lib/dist/index.js web serve --host 127.0.0.1 --port 3230
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=15
