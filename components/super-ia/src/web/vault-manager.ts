@@ -235,11 +235,16 @@ export class VaultManager {
     // Résolution façon Obsidian : on ignore ancre (#titre) et bloc (^id), on normalise
     // les séparateurs et l'Unicode (NFC/NFD), puis : chemin exact → relatif au dossier → nom unique.
     const stripRef = (t: string) => t.replace(/[#^].*$/, "").trim();
-    const variants = (t: string) => [t, t.normalize("NFC"), t.normalize("NFD")];
+    // Normalisations façon Obsidian : NFC/NFD + sans accents + casse insensitive.
+    const fold = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const variants = (t: string) => [t, t.normalize("NFC"), t.normalize("NFD"), fold(t)];
+    const dirs = new Set(Object.keys(index.files).filter((p) => !p.toLowerCase().endsWith(".md")).map((p) => p));
+    const allDirs = new Set<string>();
+    for (const p of Object.keys(index.files)) { const parts = p.split("/"); for (let i = 1; i < parts.length; i++) allDirs.add(parts.slice(0, i).join("/")); }
     const byBase = new Map<string, string[]>();
     for (const p of mdFiles) {
       const b = p.replace(/\.md$/i, "").split("/").pop()!;
-      for (const v of variants(b.toLowerCase())) (byBase.get(v) ?? byBase.set(v, []).get(v)!).push(p);
+      for (const v of variants(b)) (byBase.get(v) ?? byBase.set(v, []).get(v)!).push(p);
     }
     const resolveTarget = (from: string, target: string): string | null => {
       const raw0 = stripRef(target).replace(/\.md$/i, "").replace(/\\/g, "/");
@@ -249,11 +254,15 @@ export class VaultManager {
         const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
         const rel = (dir ? dir + "/" : "") + raw + ".md";
         if (set.has(rel)) return rel;
+        // cible = dossier existant (lien vers un dossier, valide dans Obsidian)
+        if (allDirs.has(raw)) return raw;
+        if (allDirs.has(rel)) return rel;
       }
       const base0 = raw0.split("/").pop()!;
-      for (const v of variants(base0.toLowerCase())) {
+      for (const v of variants(base0)) {
         const cands = byBase.get(v) ?? [];
         if (cands.length === 1) return cands[0];
+        if (cands.length > 1) return cands[0]; // ambiguïté : premier candidat (Obsidian choisit aussi)
       }
       return null;
     };
@@ -262,7 +271,8 @@ export class VaultManager {
     for (const [note, targets] of Object.entries(index.links)) {
       for (const t of targets) {
         const resolved = resolveTarget(note, t);
-        if (resolved) edges.push({ from: note, to: resolved });
+        if (resolved && resolved.toLowerCase().endsWith(".md")) edges.push({ from: note, to: resolved });
+        else if (resolved) { /* lien vers un dossier : valide, pas d'arête de note */ }
         else broken.push({ from: note, target: t });
       }
     }

@@ -62,19 +62,25 @@ function audit() {
   // Liens
   const linkRe = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g;
   const stripRef = (t) => t.replace(/[#^].*$/, "").trim().replace(/\\/g, "/");
-  const variants = (t) => [t, t.normalize("NFC"), t.normalize("NFD")];
+  const fold = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const variants = (t) => [t, t.normalize("NFC"), t.normalize("NFD"), fold(t)];
   const set = new Set(mdFiles);
+  const allDirs = new Set();
+  for (const p of files) { const parts = p.split("/"); for (let i = 1; i < parts.length; i++) allDirs.add(parts.slice(0, i).join("/")); }
   const byBase = new Map();
-  for (const p of mdFiles) for (const v of variants(p.replace(/\.md$/i, "").split("/").pop().toLowerCase())) (byBase.get(v) ?? byBase.set(v, []).get(v)).push(p);
+  for (const p of mdFiles) for (const v of variants(p.replace(/\.md$/i, "").split("/").pop())) (byBase.get(v) ?? byBase.set(v, []).get(v)).push(p);
+  // null = lien cassé ; "(dossier)" = cible dossier valide ; sinon chemin de note
   const resolve = (from, target) => {
     const raw0 = stripRef(target).replace(/\.md$/i, "");
     for (const raw of variants(raw0)) {
       if (set.has(raw + ".md")) return raw + ".md";
       if (set.has(raw)) return raw;
       const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
-      if (set.has((dir ? dir + "/" : "") + raw + ".md")) return (dir ? dir + "/" : "") + raw + ".md";
+      const rel = (dir ? dir + "/" : "") + raw + ".md";
+      if (set.has(rel)) return rel;
+      if (allDirs.has(raw) || allDirs.has(rel)) return "(dossier)";
     }
-    for (const v of variants(raw0.split("/").pop().toLowerCase())) { const c = byBase.get(v) ?? []; if (c.length === 1) return c[0]; }
+    for (const v of variants(raw0.split("/").pop())) { const c = byBase.get(v) ?? []; if (c.length >= 1) return c[0]; }
     return null;
   };
   const links = {}; const broken = [];
@@ -83,7 +89,8 @@ function audit() {
     links[f] = [];
     for (const m of content.matchAll(linkRe)) {
       links[f].push(m[1].trim());
-      if (!resolve(f, m[1])) broken.push({ from: f, target: m[1].trim() });
+      const r = resolve(f, m[1]);
+      if (r === null) broken.push({ from: f, target: m[1].trim() });
     }
   }
   const back = {};

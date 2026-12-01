@@ -35,11 +35,11 @@ export function parseCanvasJson(raw: string): CanvasDoc {
  * Décompression LZ-string base64 (blocs `compressed-json` Excalidraw).
  * Dépendence embarquée localement (lz-string, MIT) — aucun CDN ni service externe.
  */
-import LZString from "lz-string";
+import LZString from "../vendor/lz-string.js";
 
 export function lzDecompressFromBase64(input: string): string {
   if (!input) return "";
-  return LZString.decompressFromBase64(input);
+  return LZString.decompressFromBase64(input) ?? "";
 }
 
 export function parseExcalidrawMd(raw: string): CanvasDoc {

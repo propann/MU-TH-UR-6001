@@ -8,7 +8,7 @@ import { parseMarkdown, inlineTokens, tableOfContents, highlightCode } from "../
 import { wrapSelection, linePrefix, insertBlock, searchReplace, countOccurrences, wikilink, renderTemplate } from "../dist/web/writer-ops.js";
 import { ReadingState } from "../dist/web/reading-state.js";
 import { parseCanvasJson, parseExcalidrawMd, detectCanvasFormat, lzDecompressFromBase64 } from "../dist/web/canvas-formats.js";
-import LZString from "lz-string";
+import LZString from "../dist/vendor/lz-string.js";
 
 // Knowledge Studio — LOT 2 Reader : parseur Markdown sûr (aucun HTML brut),
 // état de lecture stocké hors coffre (favoris, historique, annotations).
