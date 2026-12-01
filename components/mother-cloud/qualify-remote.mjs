@@ -91,17 +91,14 @@ async function main() {
     } catch (e) { ok("/api/chat → flux SSE", false, String(e.message).slice(0, 80)); }
   }
 
-  // 10. Host forgé → pas de route (503 Traefik). fetch interdit l'en-tête Host → https.request brut.
+  // 10. Host forgé → pas de route (503 Traefik). fetch interdit l'en-tête Host → curl.
   {
-    const { request } = await import("node:https");
-    const u = new URL(BASE);
-    const status = await new Promise((res) => {
-      const req = request({ hostname: u.hostname, port: u.port || 443, path: "/healthz", method: "GET", headers: { Host: "evil.example.com" }, timeout: 6000 }, (r) => { r.resume(); res(r.statusCode); });
-      req.on("timeout", () => { req.destroy(); res(0); });
-      req.on("error", () => res(0));
-      req.end();
-    });
-    ok("Host forgé → 503 (pas de route)", status === 503, `status=${status}`);
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    try {
+      const { stdout } = await promisify(execFile)("curl", ["-s", "-m", "8", "-o", "/dev/null", "-w", "%{http_code}", "-H", "Host: evil.example.com", BASE + "/healthz"], { timeout: 10000 });
+      ok("Host forgé → 503 (pas de route)", stdout.trim() === "503", `status=${stdout.trim()}`);
+    } catch (e) { ok("Host forgé → 503 (pas de route)", false, String(e.message).slice(0, 80)); }
   }
 
   // 11. Pas d'accès direct au core : port 3230 sur le domaine et sur l'IP doivent échouer
