@@ -34,3 +34,9 @@ commandes opérateur fournies, qualification à faire sur place.
 ## LOT 7 — Docs
 docs/mother/ : WINDOWS-WORKER-INSTALLATION.md, WINDOWS-GPU-CAPABILITIES.md,
 SECURE-ENROLLMENT.md, CLOUD-REMOTE-QUALIFICATION.md + ce rapport.
+
+## Observation réseau (2026-12-01 ~20:30 UTC)
+Cloud temporairement non répondant en HTTPS (443 : TCP ouvert, handshake en timeout) tandis que
+Coolify core :8000 = 200 et Traefik :80 répond (404) — compatible avec un redéploiement opérateur
+en cours (feat/fix-cloud-02). À re-vérifier : `node components/mother-cloud/qualify-remote.mjs`.
+Aucun service IONOS modifié depuis le ThinkPad.
