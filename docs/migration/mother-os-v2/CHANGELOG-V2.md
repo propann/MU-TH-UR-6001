@@ -78,3 +78,11 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - Creative Lab fonctionnel : projets multimédias (V05B étendu), composition graphique (calques, A4/A3, rendu PNG réel), photobook multipage + export PDF réel, liaison Sonic (lecture synchronisée, pas d'export vidéo fictif), suggestions IA 100 % locales et validées.
 - RAW : priorité au moteur natif LibRaw (MOTHER_LIBRAW_BIN, helper libraw-ppm.cpp) — natif ~3x plus rapide que le WASM en test réel ; WASM en repli.
 - 402/402 tests ; recette API 9/9 + UI Chromium 13/13 sur 3220 ; 3230 mis à jour (données préservées).
+
+## NOSTROMO-01 Design Foundation — 2026-12-01 (`feat/mother-nostromo-foundation`)
+
+- Tokens source unique (palette phosphore NOSTROMO, thème neutre photo, reduced-motion), contrastes WCAG testés automatiquement.
+- Bibliothèque SVG native data-driven (10 composants, démo explicitement marquée).
+- Command Deck comme page d'entrée (Ctrl+K, présence vectorielle réelle, derniers docs/projets/connexions).
+- Moteur Presence : états dérivés du backend uniquement, aucun faux indicateur. Voix Web Speech opt-in OFF par défaut.
+- 405/405 tests ; recette Chromium 3220 25/25 (3 résolutions + reduced-motion, ~4 s, heap 2 Mo) ; 3230 maj.

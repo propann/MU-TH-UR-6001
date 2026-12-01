@@ -47,3 +47,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **V16 Darkroom (2026-12-01, `feat/mother-v2-darkroom`)** : laboratoire argentique fonctionnel (pellicules, négatifs N&B, exports, diptyques), RAW pleine taille qualifiés, liens cassés 235→3, 397/397 tests. Expérimental : masque orange. Voir rapports/V16-DARKROOM.md.
 
 **V17 Creative Lab (2026-12-01, `feat/mother-v2-creative-lab`)** : projets, composition, photobook+PDF, liaison Sonic, IA locale facultative, RAW natif prioritaire. 402/402 tests, UI 13/13. Voir rapports/V17-CREATIVE-LAB.md.
+
+**NOSTROMO-01 (2026-12-01, `feat/mother-nostromo-foundation`)** : fondation design (tokens WCAG, SVG natif, Command Deck, Presence backend-only, voix optionnelle). 405/405 tests, recette 25/25. Voir docs/mother/rapports/NOSTROMO-01.md.
