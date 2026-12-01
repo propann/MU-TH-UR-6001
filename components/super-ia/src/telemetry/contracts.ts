@@ -128,6 +128,11 @@ export function validateTelemetry(raw: unknown, opts: { stalenessMs?: number; au
     if (t.trustLevel === "unverified") errors.push("SecurityEvent non authentifié refusé (un LLM ne peut pas émettre de SecurityEvent)");
     if (t.value?.origin !== "system") errors.push("SecurityEvent: origine doit être system");
   }
+  // NOSTROMO-04B/EXPANSION-02 : une source de modèle (llm/chat/assistant) ne peut JAMAIS
+  // émettre un événement de fait (système/connexion/sécurité/tâche/stockage).
+  if (/llm|chat|assistant|model/i.test(String(t.source)) && t.kind !== "MessageEvent") {
+    errors.push(`source de modèle (${t.source}) interdite pour ${t.kind} — seul MessageEvent est permis`);
+  }
   if (opts.authenticated === false && t.trustLevel === "verified") errors.push("émetteur non authentifié ne peut pas déclarer verified");
   return errors;
 }

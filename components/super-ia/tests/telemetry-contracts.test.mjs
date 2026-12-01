@@ -88,3 +88,10 @@ test("API télémétrie réelle : statuts mesurés + événement validé puis do
     await server.close();
   }
 });
+
+test("durcissement NOSTROMO-04B : source LLM interdite hors MessageEvent", () => {
+  const llmBase = { ...base, id: "llm-1", source: "llm:qwen2.5@thinkpad", kind: "SystemEvent" };
+  assert.ok(validateTelemetry(llmBase).some((e) => /source de modèle/.test(e)));
+  const okMsg = { ...llmBase, kind: "MessageEvent", value: { role: "assistant", note: "llm-text", length: 42 } };
+  assert.deepEqual(validateTelemetry(okMsg), []);
+});
