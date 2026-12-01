@@ -5,6 +5,13 @@ L’interface quotidienne est **Obsidian + SuperIA Bridge** : chat Ollama,
 notes et mémoire, voix Piper et suivi Quant Core en lecture seule.
 Les flux RSS sont gérés par le plugin Obsidian rss-dashboard.
 
+> **Mother OS V2 — RC2 (2026-12-01)** : branche `integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`.
+> Convergence Knowledge Studio + ThinkPad : Sonic Studio **autonome** dans Mother Desktop (route `/sonic`,
+> CSP dédiée, recette Chromium 12/12), Vault Doctor corrigé (cycle backup→clean→restore 12/12), installateur
+> **dual mode** (systemd sudo + utilisateur sans sudo), distributions re-signées avec Sonic embarqué,
+> instance permanente 3230 mise à jour avec sauvegarde/rollback (coffre réel read-only préservé), **363/363 tests**.
+> Voir [rapports/RC2-OBSIDIAN-INDEPENDENCE.md](docs/migration/mother-os-v2/rapports/RC2-OBSIDIAN-INDEPENDENCE.md).
+>
 > **Mother OS V2 — RC1 (2026-11-30)** : branche `integration/mother-os-v2`, tag `v2.0.0-rc.1`.
 > Nouvelle interface autonome **Mother Desktop** (http://127.0.0.1:3230/desktop en local ThinkPad)
 > avec Mother Memory (coffre SuperIA-Vault monté en lecture seule), Mother Watch (100 flux RSS importés),

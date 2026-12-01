@@ -32,3 +32,6 @@ Création de nouveaux ateliers suspendue temporairement ; consolidation accès d
 
 ## Jalons de validation
 Chaque mission : PLAN (étude) → validation architecturale opérateur → BUILD sur branche dédiée → qualification (tests + recette physique) → revue. Aucun déploiement, aucune exposition Internet avant V12.
+
+**RC2 (2026-12-01)** : branche `integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`. Convergence Knowledge Studio + ThinkPad, Sonic Studio autonome (recette Chromium 12/12, CSP `/sonic` dédiée), Vault Doctor corrigé (cycle 12/12), installateur dual mode (systemd + utilisateur sans sudo), distributions re-signées avec Sonic embarqué, staging 3230 mis à jour avec backup/rollback (coffre réel read-only préservé). **363/363 tests**. Voir `rapports/RC2-OBSIDIAN-INDEPENDENCE.md`.
+

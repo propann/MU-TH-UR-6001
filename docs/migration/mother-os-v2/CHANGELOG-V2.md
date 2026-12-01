@@ -1,5 +1,16 @@
 # CHANGELOG — Mother OS V2
 
+## v2.0.0-rc.2 — 2026-12-01 (`integration/mother-os-v2-rc2`, tag `v2.0.0-rc.2`)
+
+### Convergence RC2 (Knowledge Studio + ThinkPad)
+- 5 commits ThinkPad intégrés sans conflit (kit install, route `/sonic`, Node ≥ 22.5, Sonic embarqué) ; routes Knowledge Studio préservées. 363/363 tests.
+- **Sonic Studio autonome** dans Mother Desktop : iframe `/sonic` sandboxée, CSP dédiée (`unsafe-eval` scoping Strudel, `frame-ancestors 'self'`), recette Chromium **12/12** (ready, PLAY/UPDATE/STOP, 0 exception, 0 ressource externe, traversée 404).
+- **Vault Doctor** : 3 bugs corrigés (ENOENT `clean-done.json`, empreinte manifeste non vérifiée, restore trop strict) ; cycle backup→clean→restore **12/12** sur coffre synthétique ; plan de nettoyage du coffre réel non destructif.
+- **Installateur dual mode** : systemd (sudo ponctuel) + **utilisateur sans sudo** (`install-user.sh`, autostart, réinstall idempotente avec backup, uninstall conservant les données) — testé en bac à sable.
+- **Distributions RC2 re-signées** (amd64 `7270e44b…`, arm64 `1fc46587…`) avec moteur Sonic embarqué dans tous les profils Core.
+- **Staging 3230 mis à jour** avec sauvegarde complète + rollback ; identité, coffre réel read-only (685 fichiers) et veille préservés. Services 3210/8765/3220 untouchés.
+- Rapport : `rapports/RC2-OBSIDIAN-INDEPENDENCE.md`.
+
 ## v2.0.0-rc.1 — 2026-11-30 (`integration/mother-os-v2`, tag `v2.0.0-rc.1`)
 
 ### Fondation sécurité (FIX-01 … FIX-08)
