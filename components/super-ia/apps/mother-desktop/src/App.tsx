@@ -331,20 +331,16 @@ function ChatSpace() {
   const [abort, setAbort] = useState<AbortController | null>(null);
   // NOSTROMO-03 LOT 4 : voix locale réelle (Piper via /api/speech + chaîne Web Audio),
   // preset NOSTROMO/OPERATOR/SILENT choisi dans Settings > VoiceLab, OFF par défaut.
-  // Repli navigateur (Web Speech) UNIQUEMENT si Piper indisponible. Aucun micro, rien d'externe.
+  // NOSTROMO-04A LOT 3 : aucun repli Web Speech — Chromium peut router speechSynthesis
+  // vers des voix réseau externes, aucune garantie "hors ligne" ne peut être donnée.
+  // Voix strictement locale (Piper) ; si le moteur local est indisponible, pas de voix.
   const [voiceOn, setVoiceOn] = useState(false);
   const speak = useCallback((text: string) => {
     if (!voiceOn || !text.trim()) return;
     const preset = (localStorage.getItem('mother-voice-preset') as VoicePreset) || 'NOSTROMO';
     if (preset === 'SILENT') return;
     void voiceSpeak(text, preset).catch(() => {
-      // repli navigateur si le moteur local est indisponible
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text.replace(/[*_`>#-]/g, ' '));
-        u.lang = 'fr-FR';
-        window.speechSynthesis.speak(u);
-      }
+      // Moteur local indisponible : aucune synthèse. Pas de repli navigateur.
     });
   }, [voiceOn]);
 
@@ -403,7 +399,7 @@ function ChatSpace() {
         </select>
         <button onClick={() => void loadModels()}>↻ Modèles</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
-        <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle via Web Speech API (navigateur, hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
+        <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle 100 % locale (Piper via le serveur). Aucun repli Web Speech (pas de garantie hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
           <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } }} /> 🔊 voix (optionnel)
         </label>
         {voiceOn && <button onClick={() => { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }} title="Arrêter la voix immédiatement">■ Stop voix</button>}
