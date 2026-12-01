@@ -45,3 +45,10 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **PC fixe Pop!_OS (2026-12-01, `workstation/pop-os-v2`)** : install permanent 3230 opérationnel (V15B), nav par familles, centre de contrôle réel, 390/390 tests, recette 23/23. V16 Darkroom en attente de revue opérateur du RAW. Voir rapports/POP-OS-LOCAL-QUALIFICATION.md.
 
 **V16 Darkroom (2026-12-01, `feat/mother-v2-darkroom`)** : laboratoire argentique fonctionnel (pellicules, négatifs N&B, exports, diptyques), RAW pleine taille qualifiés, liens cassés 235→3, 397/397 tests. Expérimental : masque orange. Voir rapports/V16-DARKROOM.md.
+
+## LINK-SECURITY-01 (2026-12-01, feat/link-security-01)
+
+- État réel constaté : **Mother Cloud EN LIGNE** (`https://mu-th-ur-6001.duckdns.org/healthz` 200, cert Let's Encrypt valide, routes 401 sans auth, ports VPS 22/80/443/8000 seuls ouverts) ; LAN : PC fixe 8765/8766 joignables, 8767 mTLS peer-only, node-002 .128 injoignable actuellement.
+- Qualification E2E des mTLS/enrôlement/tâches existants : **14/14 PASS** (invitation usage unique, approbation requise, heartbeat 403 avant approbation / cert étranger / après révocation, enqueue idempotent, tâche synthétique done, refus sans machine autorisée, aucun shell dans le worker).
+- Docs : NETWORK-INVENTORY, TRUST-MODEL, DEVICE-ENROLLMENT, CERTIFICATE-LIFECYCLE, TASK-AUTHORIZATION, INCIDENT-RESPONSE, rapports/LINK-SECURITY-01.md.
+- Résiduel : Coolify UI :8000 exposé sur l'IP (restriction proposée, pare-feu non modifié sans validation) ; test Cloud→PC fixe réel en attente des credentials opérateur ; transition basic auth → sessions signées (LOT 8) à implémenter côté core.
