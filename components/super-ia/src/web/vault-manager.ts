@@ -237,11 +237,14 @@ export class VaultManager {
     nodes: { path: string; folder: string; links: number; backlinks: number }[];
     edges: { from: string; to: string }[];
     broken: { from: string; target: string }[];
+    placeholders: { from: string; target: string }[]; // cibles de gabarits (Note Name, …) : non résolubles par conception
     orphans: string[];
   }> {
     const index = await this.readIndex(id);
-    const mdFiles = Object.keys(index.files).filter((p) => p.toLowerCase().endsWith(".md"));
+    const allFiles = Object.keys(index.files);
+    const mdFiles = allFiles.filter((p) => p.toLowerCase().endsWith(".md"));
     const set = new Set(mdFiles);
+    const allSet = new Set(allFiles); // inclut images, PDF, etc. : un lien vers une pièce jointe existante est valide
     // Résolution façon Obsidian : on ignore ancre (#titre) et bloc (^id), on normalise
     // les séparateurs et l'Unicode (NFC/NFD), puis : chemin exact → relatif au dossier → nom unique.
     const stripRef = (t: string) => t.replace(/[#^].*$/, "").trim();
@@ -257,16 +260,23 @@ export class VaultManager {
       for (const v of variants(b)) (byBase.get(v) ?? byBase.set(v, []).get(v)!).push(p);
     }
     const resolveTarget = (from: string, target: string): string | null => {
-      const raw0 = stripRef(target).replace(/\.md$/i, "").replace(/\\/g, "/");
+      let decoded = target;
+      try { decoded = decodeURIComponent(target); } catch { /* cible mal encodée : on garde la version brute */ }
+      // ancre seule ([[#Titre]]) = lien vers soi-même : valide. Échappement Obsidian en fin de cible.
+      const stripped = stripRef(decoded);
+      if (!stripped) return from; // ancre interne à la note source
+      const raw0 = stripped.replace(/\.md$/i, "").replace(/\\+$/g, "").replace(/\\/g, "/");
       for (const raw of variants(raw0)) {
         if (set.has(raw + ".md")) return raw + ".md";
-        if (set.has(raw)) return raw;
+        if (allSet.has(raw)) return raw; // pièce jointe (image, PDF…) existante : lien valide
         const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
         const rel = (dir ? dir + "/" : "") + raw + ".md";
         if (set.has(rel)) return rel;
+        const relAll = (dir ? dir + "/" : "") + raw;
+        if (allSet.has(relAll)) return relAll;
         // cible = dossier existant (lien vers un dossier, valide dans Obsidian)
         if (allDirs.has(raw)) return raw;
-        if (allDirs.has(rel)) return rel;
+        if (allDirs.has(rel)) return raw;
       }
       const base0 = raw0.split("/").pop()!;
       for (const v of variants(base0)) {
@@ -274,15 +284,30 @@ export class VaultManager {
         if (cands.length === 1) return cands[0];
         if (cands.length > 1) return cands[0]; // ambiguïté : premier candidat (Obsidian choisit aussi)
       }
+      // même recherche sur le nom de base des pièces jointes (images, PDF)
+      const byBaseAll = new Map<string, string[]>();
+      for (const p of allFiles) {
+        if (p.toLowerCase().endsWith(".md")) continue;
+        const b = p.split("/").pop()!;
+        for (const v of variants(b)) (byBaseAll.get(v) ?? byBaseAll.set(v, []).get(v)!).push(p);
+      }
+      for (const v of variants(base0)) {
+        const cands = byBaseAll.get(v) ?? [];
+        if (cands.length >= 1) return cands[0];
+      }
       return null;
     };
     const edges: { from: string; to: string }[] = [];
     const broken: { from: string; target: string }[] = [];
+    const placeholders: { from: string; target: string }[] = [];
+    // cibles de gabarits Obsidian (templates) : jamais résolubles, classées à part
+    const PLACEHOLDER_RE = /^(note name|other note|nom de la note|nom du dessin|\.\.\.|nouvelle note|untitled|sans titre|image\.png|document\.pdf|audio\.mp3|video\.mp4|my base\.base|#heading in this note)$/i;
     for (const [note, targets] of Object.entries(index.links)) {
       for (const t of targets) {
         const resolved = resolveTarget(note, t);
         if (resolved && resolved.toLowerCase().endsWith(".md")) edges.push({ from: note, to: resolved });
-        else if (resolved) { /* lien vers un dossier : valide, pas d'arête de note */ }
+        else if (resolved) { /* lien vers un dossier ou une pièce jointe : valide, pas d'arête de note */ }
+        else if (PLACEHOLDER_RE.test(stripRef(t))) placeholders.push({ from: note, target: t });
         else broken.push({ from: note, target: t });
       }
     }
@@ -295,7 +320,7 @@ export class VaultManager {
       backlinks: backCount[p] ?? 0,
     }));
     const orphans = nodes.filter((n) => n.backlinks === 0 && n.links === 0).map((n) => n.path);
-    return { nodes, edges, broken, orphans };
+    return { nodes, edges, broken, placeholders, orphans };
   }
 
   /**
