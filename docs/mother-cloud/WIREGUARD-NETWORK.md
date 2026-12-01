@@ -1,6 +1,6 @@
 # WIREGUARD — réseau sécurisé IONOS ↔ machines domestiques
 
-Date : 2026-12-01. Branche `feat/mother-cloud-coolify`.
+Date : 2026-12-01. Branche `integration/mother-cloud-rc2` (convergence session 6).
 
 ## Modèle : connexion SORTANTE depuis la box Internet
 
@@ -28,3 +28,10 @@ Date : 2026-12-01. Branche `feat/mother-cloud-coolify`.
 ## Test local (2026-12-01)
 
 `wg show wg0` dans le conteneur relay : interface up, port 51820, peers générés (clés masquées). Le port n'était pas publié en local (test).
+
+## Complément session 6 (2026-12-01)
+
+- Brique rebaptisée `mother-relay` dans la stack officielle ; le port UDP 51820 reste
+  **commenté** (pare-feu IONOS inchangé sans validation opérateur).
+- Test local reconduit sur la stack convergée : `wg0` up, port 51820 interne, peers
+  générés, clés masquées, rien de publié côté hôte.

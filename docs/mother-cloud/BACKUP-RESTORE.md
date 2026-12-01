@@ -34,3 +34,10 @@ Procédure complète : 1) arrêter mother-core, 2) restaurer vers un nouveau vol
 
 - Ne jamais synchroniser directement une base SQLite active (control.sqlite, watch.sqlite) : copier à froid ou exclure des backups applicatifs (elles vivent dans `mother-state`, hors du coffre).
 - Le coffre (`mother-vault`) est la seule donnée versionnée par restic ; l'état core est reconstruit (index) au pire.
+
+## Complément session 6 (2026-12-01)
+
+- Test reconduit sur la stack officielle convergée : `restic init || true` + `backup`
+  + `forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune` + `check
+  --read-data-subset=1/10` → « no errors were found » (données synthétiques).
+- Rappel : restic = sauvegarde/restauration, **pas un moteur de synchro live** (voir STORAGE-SYNC.md).

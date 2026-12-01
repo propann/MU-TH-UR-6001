@@ -60,3 +60,13 @@ Synthèse : `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md`. Ordre de build proposé : 
 ## Convergence Cloud session 6 (ThinkPad, 2026-12-01) — branche integration/mother-cloud-rc2
 
 - Travaux récupérés de `feat/mother-private-cloud-study` et de `feat/mother-cloud-coolify`. **Une seule stack Compose officielle** : `components/mother-cloud/docker-compose.yml`. Le gateway Caddy dédié est abandonné au profit du proxy Coolify + allowlist Host du core (`MOTHER_ALLOWED_HOSTS`). Briques : app (core+desktop+sonic), mother-relay (WireGuard sortant), restic-backup.
+
+### Session 6 — avancement (2026-12-01, commit 1672312)
+
+- Branche `integration/mother-cloud-rc2` : merge de `feat/mother-cloud-coolify` + cherry-picks de l'étude private-cloud ; support `MOTHER_ALLOW_NON_LOOPBACK`/`MOTHER_ALLOWED_HOSTS` restauré dans le core après fusion. Suite core : **364/364 PASS**.
+- Stack officielle qualifiée localement (données synthétiques) : build image multi-stage OK, healthz OK, 421 mauvais Host / 200 bon Host, publication 127.0.0.1 uniquement, montage coffre RO + scan + graphe + recherche OK, wg0 up, restic backup/check OK. Corrections : Dockerfile (copie des sources) + `AZOTH_VAULT_PATH` (nom d'env réel).
+- LOT 2 : clé SSH dédiée `~/.ssh/id_ionos_mother` générée (publique à installer par l'opérateur) ; audit IONOS en attente d'accès (cause des 503 documentée : aucune route Traefik vers un conteneur sain). Aucun service modifié.
+- LOT 3 : `docs/mother-cloud/GATEWAY-SECURITY.md` — basic auth = recette uniquement ; Phase 1 accès privé (tunnel SSH/WG), Phase 2 identités + sessions.
+- LOT 4 : `docs/mother-cloud/STORAGE-SYNC.md` — IONOS = autorité d'écriture du coffre documentaire (md/dessins/petits docs), RAW en domestique, écriture versionnée + verrouillage optimiste, restic = sauvegarde (pas synchro), pas de synchro SQLite active.
+- LOT 5 : déploiement dans projet Coolify indépendant `mother-cloud`, domaine `mother.azoth.cloud`, premier accès par tunnel SSH/WG, tests synthétiques uniquement — **plan présenté, non appliqué**.
+- Prochaine étape : audit IONOS dès accès opérateur, puis déploiement recette `mother-cloud` (données synthétiques), puis Phase 2 stockage versionné.

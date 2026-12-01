@@ -1,27 +1,30 @@
-# SECURITY — Mother Cloud
+# SECURITY — Mother Cloud (threat model, session 6, base RC2)
 
-Date : 2026-12-01. Branche `feat/mother-cloud-coolify`.
+Date : 2026-12-01. Branche `integration/mother-cloud-rc2`.
+Revue détaillée de la façade : `GATEWAY-SECURITY.md`.
 
 ## Règles
 
-- **Aucun secret dans Git, Drive, Obsidian ou les logs** : clés WireGuard dans le volume `wg-config` (0600), mots de passe/tokens uniquement dans les secrets Coolify ou fichiers locaux 0600 (`~/.mother-thinkpad/coolify.token`, `candidates.txt`).
-- Ne jamais afficher de secret dans le chat/les rapports (empreintes seulement, ex. `abcd…wxyz`).
-- Clés SSH : ajouter la clé publique du ThinkPad côté VPS plutôt que mot de passe ; sudo par clé, jamais de `PermitRootLogin yes` avec mot de passe.
-- Pare-feu VPS : deny-by-default ; seul 443 (proxy) ouvert ; 51820/udp WireGuard uniquement après validation explicite ; 8000 (Coolify) restreint au loopback/firewall si possible.
+- **Aucun secret dans Git, Drive, Obsidian ou les logs** : clés WireGuard dans le volume
+  `wg-config` (0600), mots de passe/tokens uniquement dans les secrets Coolify ou fichiers
+  locaux 0600. Ne jamais afficher de secret (empreintes seulement).
+- Clé SSH dédiée IONOS : `~/.ssh/id_ionos_mother` (publique à installer par l'opérateur,
+  privée jamais copiée). Pas de `PermitRootLogin` par mot de passe.
+- Pare-feu VPS : deny-by-default ; 443 (proxy) exposé ; 51820/udp WireGuard uniquement
+  après validation explicite ; 8000 (Coolify) restreint si possible.
+- Ne pas exposer Mother publiquement avant la Phase 2 d'authentification (identités
+  individuelles + sessions signées).
 
 ## Menaces couvertes
 
 | Vecteur | Mesure |
 |---|---|
-| Exposition directe des services internes | réseau `mother-private` internal ; seul le gateway publié via proxy |
-| Accès non authentifié | 401 sans cookie session ; TLS ; HSTS ; CSP (Caddyfile) |
-| Fuite de secrets | .env.example sans valeurs ; secrets Coolify ; scan `secret-scanner` du dépôt (super-ia) en CI |
-| Perte de données | restic chiffré + rétention ; snapshots VPS ; copies locales hors ligne chaque poste |
-| Appairage non autorisé | empreintes SHA256 échangées hors bande ; révocation → 403 ; heartbeats signés |
-| Compromission d'un nœud | mTLS mutuel, révocation de certificat, aucun secret transmis par le réseau |
-
-## Audit en cours / à faire
-
-- Jeton API Coolify : à créer en **read-only** pour l'audit, puis révoquer après usage.
-- Apps existantes 503 : à expliquer (arrêt volontaire ?) avant tout déploiement.
-- Scan des dépôts : `node dist/index.js security scan` (super-ia) exécuté en CI ; à relancer sur la branche cloud.
+| Exposition directe des services internes | `mother-private` internal ; port app publié 127.0.0.1 uniquement (vérifié) ; seul Traefik exposé |
+| DNS-rebinding / mauvais Host | `MOTHER_ALLOWED_HOSTS` → 421 (testé localement) |
+| Accès non authentifié (Phase 1) | aucun domaine public ; accès par tunnel SSH/WG uniquement |
+| Accès non authentifié (Phase 2) | sessions cookie signées + identités individuelles + révocation (à construire) |
+| Fuite de secrets | `.env.example` sans valeurs ; secrets Coolify ; scan secrets du dépôt avant push |
+| Perte de données | restic chiffré + rétention + snapshots VPS + copies locales hors ligne par poste |
+| Appairage non autorisé | empreintes SHA256 hors bande ; révocation ; heartbeats (Mother Link, inchangé) |
+| Contournement proxy | test d'accès direct refusé sur l'interface LAN (port non publié) |
+| Logs | json-file 10m x3 ; aucun secret logué |

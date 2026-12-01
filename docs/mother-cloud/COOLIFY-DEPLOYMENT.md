@@ -1,43 +1,61 @@
-# COOLIFY — déploiement Mother Cloud (PLAN PRÉSENTÉ, NON APPLIQUÉ sur IONOS)
+# COOLIFY-DEPLOYMENT — procédure de déploiement Mother Cloud (session 6, base RC2)
 
-Date : 2026-12-01. Branche `feat/mother-cloud-coolify`. **Testé localement en Docker (données synthétiques) — voir MOTHER-CLOUD-ARCHITECTURE.md.**
+Date : 2026-12-01. Branche `integration/mother-cloud-rc2`.
+**PLAN PRÉSENTÉ, NON APPLIQUÉ.** Aucun service IONOS modifié à ce jour
+(arrêt avant modifications — décision opérateur).
 
-## Configuration exacte à saisir dans Coolify
+## Cible
 
-Projet existant `azoth.cloud` → **Nouvelle application** :
+- Projet Coolify **indépendant** `mother-cloud` (ne pas toucher au projet SEVE/azoth.cloud :
+  seve-gateway, n8n x2, postgres, redis inchangés).
+- Ressource : type **Docker Compose**, source `github.com/propann/MU-TH-UR-6001`,
+  branche `integration/mother-cloud-rc2`, fichier `components/mother-cloud/docker-compose.yml`.
+- Domaine cible : `mother.azoth.cloud` (DNS A → 87.106.53.52, **création DNS après validation**).
+- Réseau externe `coolify` requis (réseau du proxy Traefik) — existe déjà sur le VPS.
 
-| Champ | Valeur |
-|---|---|
-| Nom | `mother-cloud` |
-| Type | Docker Compose |
-| Source | `github.com/propann/MU-TH-UR-6001` |
-| Branche | `feat/mother-cloud-coolify` |
-| Fichier compose | `components/mother-cloud/docker-compose.yml` |
-| Domaine | `mother.azoth.cloud` (DNS A → 87.106.53.52) ; TLS auto par le proxy Coolify |
+## Prérequis avant déploiement
 
-**Secrets / variables d'environnement** (Coolify → Settings, jamais en clair) :
-- `MOTHER_GATEWAY_DOMAIN=mother.azoth.cloud`
-- `MOTHER_GATEWAY_BASIC_HASH=<hash bcrypt>` (générer : `caddy hash-password --plaintext <motdepasse>`)
-- `WG_SERVERURL=wg.azoth.cloud`, `WG_SERVERPORT=51820`, `WG_PEERS=thinkpad,node-001,node-002`
-- `RESTIC_PASSWORD=<secret>`
+1. Accès IONOS restaurés (clé SSH `~/.ssh/id_ionos_mother` autorisée par l'opérateur,
+   ou jeton API Coolify read-only) — audit LOT 2 en lecture seule (voir IONOS-AUDIT.md).
+2. Secrets posés dans Coolify (jamais en clair) : `RESTIC_PASSWORD`, `WG_SERVERURL`,
+   `MOTHER_ALLOWED_HOSTS=mother.azoth.cloud`.
+3. Tests locaux reproductibles (faits, voir components/mother-cloud/README.md) :
+   build image, healthz, 421 mauvais Host, montage coffre synthétique RO, scan/graph/
+   recherche, wg0 up, restic backup/check.
 
-**Healthcheck Coolify** : chemin `/healthz` via le domaine, intervalle 30 s.
+## Premier accès : privé uniquement
 
-## Ordre d'application
+- **Tunnel SSH** : `ssh -i ~/.ssh/id_ionos_mother -L 3000:127.0.0.1:3000 <user>@87.106.53.52`
+  puis `curl -H "Host: mother.azoth.cloud" http://127.0.0.1:3000/healthz`.
+- Ou **WireGuard** (`wg.azoth.cloud`) une fois le port UDP 51820 décommenté **avec validation pare-feu**.
+- Ne pas ouvrir le domaine publiquement avant la Phase 2 d'authentification
+  (identités individuelles + sessions — voir GATEWAY-SECURITY.md).
 
-1. DNS `mother.azoth.cloud` → 87.106.53.52 (chez le registrar).
-2. Créer l'app + secrets + domaine dans Coolify.
-3. Déployer (build Dockerfile multi-stage Node 22).
-4. Vérifier : `https://mother.azoth.cloud/healthz` → 200 ; sans auth → 401 ; `docker ps` → 4 services healthy.
-5. Tâche planifiée horaire : lancer le service `restic-backup` (profil `backup`).
+## Données
 
-## Contraintes respectées
+- **Uniquement des documents synthétiques** pour la recette (jamais le vrai coffre Drive).
+- Volume `mother-vault` vide au départ ; le vrai coffre n'y est copié qu'en Phase 2 de
+  GOOGLE-DRIVE-EXIT-PLAN.md, après validation.
 
-- Applications existantes (seve-gateway, n8n x2, postgres, redis) **non modifiées**.
-- Pare-feu VPS **non modifié** : le port UDP 51820 reste commenté dans le compose ; à activer UNIQUEMENT après validation opérateur.
-- Rollback : redeploy branche précédente ou restic restore (BACKUP-RESTORE.md).
+## Procédure (quand validée)
 
-## Prérequis bloquants (à demander à l'opérateur)
+1. Créer le projet `mother-cloud` dans Coolify.
+2. Créer la ressource Docker Compose (source/branche/compose ci-dessus), renseigner env + secrets.
+3. Laisser le domaine vide au premier déploiement (accès par tunnel SSH uniquement).
+4. Vérifier : conteneur healthy (healthcheck `/healthz`), logs sans secret, `wg0` up côté relay,
+   restic init OK (profil `backup`, à la demande).
+5. Ajouter le domaine `mother.azoth.cloud` après validation DNS + test HTTPS via proxy.
+6. Test SSE/WebSocket du chat à travers Traefik (voir GATEWAY-SECURITY.md).
 
-- Explication des **503** actuels sur azoth.cloud / n8n / pedago (apps arrêtées ?).
-- Accès SSH (clé publique ThinkPad) ou jeton API Coolify read-only pour l'audit complet (IONOS-AUDIT.md).
+## Rollback
+
+- Redeploy de la révision Coolify précédente (branche/commit antérieur), ou
+- `restic restore latest --target /vault` (voir BACKUP-RESTORE.md) + rescan du coffre.
+- Jamais de `docker system prune` global ni de redémarrage global de Docker/Coolify.
+
+## Interdictions
+
+- Ne pas modifier les applications Coolify existantes ni le pare-feu VPS sans validation.
+- Ne pas publier de secrets, clés privées, chemins personnels, caches ou documents Drive.
+- Ne pas migrer le vrai coffre Google Drive à ce stade.
+- Aucun port interne (11434, 8765/8766/8767, SQLite) exposé sur Internet.

@@ -1,6 +1,6 @@
 # GOOGLE DRIVE — plan de sortie (sans perte ni interruption)
 
-Date : 2026-12-01. Branche `feat/mother-cloud-coolify`. **Aucune donnée déplacée à ce jour.** Le coffre reste monté read-only ; les originaux Drive ne sont jamais modifiés.
+Date : 2026-12-01. Branche `integration/mother-cloud-rc2` (convergence session 6). **Aucune donnée déplacée à ce jour.** Le coffre reste monté read-only ; les originaux Drive ne sont jamais modifiés.
 
 ## Principes
 
@@ -23,3 +23,12 @@ Date : 2026-12-01. Branche `feat/mother-cloud-coolify`. **Aucune donnée déplac
 ## Rollback
 
 À tout moment avant l'étape 6 : repointer Obsidian/Mother sur le montage Drive (toujours intact), aucune donnée perdue car Drive n'a jamais été modifié en écriture.
+
+## Complément session 6 (2026-12-01)
+
+- Nouvelle autorité d'écriture cible : **Mother Storage sur IONOS** (voir STORAGE-SYNC.md) —
+  le coffre documentaire (md/dessins/petits documents) doit rester accessible machines
+  domestiques éteintes ; RAW/gros médias restent en domestique.
+- L'étape 2 « copie vers la cible » désigne désormais le volume `mother-vault` (VPS),
+  avec écriture versionnée + verrouillage optimiste côté API (Phase 2).
+- Aucune migration réelle effectuée : tests synthétiques uniquement.
