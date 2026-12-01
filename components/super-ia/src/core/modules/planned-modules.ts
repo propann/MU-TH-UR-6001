@@ -19,6 +19,8 @@ export function registerPlannedModules(registry: ModuleRegistry): void {
     { id: "mother-watch", version: "0.1.0", state: "active", capabilities: [{ id: "watch", description: "Veille RSS/Atom locale : flux, filtres, OPML, favoris, archives", permissions: ["watch-read", "watch-write"] }], dependencies: ["mother-memory"], permissions: ["watch-read", "watch-write"], health: () => ({ ok: true, detail: "veille locale /api/watch" }) },
     // V06B : Mother Connect — appairage réel des machines (identités, invitations, heartbeats).
     { id: "mother-connect", version: "0.1.0", state: "active", capabilities: [{ id: "connect", description: "Appairage machines : invitations temporaires, identités vérifiées, heartbeats, supervision", permissions: ["link-inspect"] }], dependencies: ["mother-link"], permissions: ["link-inspect"], health: () => ({ ok: true, detail: "appairage /api/connect" }) },
+    // RC2 : Sonic Studio V4 autonome servi par le cockpit (route /sonic, sans Obsidian).
+    { id: "sonic", version: "4.0.0", state: "active", capabilities: [{ id: "sonic-studio", description: "Moteur Strudel V4 autonome servi localement (iframe sandboxée)", permissions: ["ui-read"] }], dependencies: ["mother-core"], permissions: ["ui-read"], health: () => ({ ok: true, detail: "servi sur /sonic" }) },
   ];
   for (const module of planned) registry.register(module);
 }

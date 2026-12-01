@@ -18,7 +18,7 @@ const SPACES: { id: Space; label: string; module?: string }[] = [
   { id: 'canvas', label: 'Canvas', module: 'mother-memory' },
   { id: 'projects', label: 'Projects' },
   { id: 'watch', label: 'Watch', module: 'mother-watch' },
-  { id: 'sonic', label: 'Sonic Studio', module: 'planned' },
+  { id: 'sonic', label: 'Sonic Studio', module: 'sonic' },
   { id: 'quant', label: 'Quant Studio', module: 'quant-core' },
   { id: 'engineering', label: 'Engineering' },
   { id: 'link', label: 'Mother Link', module: 'mother-link' },
@@ -94,6 +94,22 @@ function moduleState(inventory: ModuleInventory | null, moduleId: string | undef
   if (moduleId === 'planned') return 'planned';
   const m = inventory?.modules.find((x) => x.id === moduleId);
   return m?.state ?? 'unknown';
+}
+
+// Sonic Studio autonome (V4) servi par le cockpit via /sonic, iframe sandboxée (sans Obsidian).
+function SonicSpace() {
+  return (
+    <div>
+      <h1>Sonic Studio</h1>
+      <p className="muted">Moteur Strudel V4 autonome, servi localement par Mother (route <code>/sonic</code>), iframe sandboxée, aucune ressource externe.</p>
+      <iframe
+        src="/sonic"
+        title="Sonic Studio"
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+      />
+    </div>
+  );
 }
 
 function Planned({ label, state }: { label: string; state: string }) {
@@ -313,13 +329,14 @@ export default function App() {
         {space === 'library' && currentState !== 'active' && <Planned label="Library" state={currentState} />}
         {space === 'canvas' && currentState === 'active' && <CanvasWrapper />}
         {space === 'canvas' && currentState !== 'active' && <Planned label="Canvas" state={currentState} />}
+        {space === 'sonic' && <SonicSpace />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );
