@@ -57,3 +57,11 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - TIFF 16 bits (writer maison qualifié) ; mosaïque capteur 16 bits réelle ; originaux SHA256 vérifiés avant/après.
 - UI : presets, copie de réglages, multi-sélection (Maj), export par lot, aperçu en cache.
 - **389/389 tests PASS** ; recette live 3220 OK. Docs : RAW-ENGINE-ARCHITECTURE, LIBRAW-PACKAGING, PHOTO-PIPELINE-PRECISION, PHOTO-FORMAT-COMPATIBILITY, PHOTO-LAB-BENCHMARKS, rapports/V15B-RAW-ENGINE.md.
+
+## PC fixe Pop!_OS — workstation locale (2026-12-01, `workstation/pop-os-v2`)
+
+- Installation permanente remplacée sur 3230 : paquet autonome `~/.local/share/mother-pop-os` (V15B + pop-os), sans sudo, autostart + raccourci menu, sauvegardes `.bak-*`.
+- Navigation par familles (KNOWLEDGE/CREATIVE/ENGINEERING/SYSTEM), navigation clavier ↑/↓, modules non prêts clairement « planned ».
+- Centre de contrôle Diagnostics : `/api/system/overview` mesures réelles + export JSON local.
+- ExifTool 13.11 installé en utilisateur et embarqué ; garde-fou scan FUSE repris du ThinkPad.
+- 390/390 tests, recette Chromium 23/23 PASS, Go OK. Coffre GoogleDrive monté read-only par défaut sur 3230.

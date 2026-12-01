@@ -30,6 +30,13 @@ if [ -d "$SUPERIA/integrations/sonic-repl/dist" ]; then
 fi
 # Entrées utiles hors dépôt
 cp "$SUPERIA/scripts/mother-installer.mjs" "$SUPERIA/scripts/mother-first-run.mjs" "$STAGE/opt/mother-pop-os/bin/" 2>/dev/null || true
+# ExifTool (si installé en utilisateur sur la machine de build) : embarqué pour lecture métadonnées RAW
+EXIFTOOL_SRC="${EXIFTOOL_SRC:-$HOME/.local/share/mother-pop-os/opt/exiftool}"
+if [ -x "$EXIFTOOL_SRC/exiftool" ]; then
+  mkdir -p "$STAGE/opt/mother-pop-os/opt/exiftool"
+  cp -r "$EXIFTOOL_SRC/." "$STAGE/opt/mother-pop-os/opt/exiftool/"
+  ln -sf ../opt/exiftool/exiftool "$STAGE/opt/mother-pop-os/bin/exiftool"
+fi
 chmod 0755 "$STAGE/opt/mother-pop-os/bin/"* 2>/dev/null || true
 cp "$SUPERIA/install/mother-os.manifest.json" "$STAGE/opt/mother-pop-os/etc/"
 cp "$HERE/mother-pop-os.desktop" "$STAGE/opt/mother-pop-os/share/applications/"

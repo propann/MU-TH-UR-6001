@@ -41,3 +41,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **V15 Photo Lab (2026-12-01, `feat/mother-v2-photo-lab`)** : première livraison réelle — import non destructif + EXIF + worker sharp/libvips + UI + recettes non destructives, 381/381 tests, recette Chromium 8/8, perfs mesurées. V16 Darkroom préparé (FilmRoll). Voir MOTHER-PHOTO-LAB.md et rapports/V15-PHOTO-LAB.md. RC6 du plan Cloud.
 
 **V15B RAW Engine (2026-12-01, `feat/mother-v2-photo-raw-engine`)** : LibRaw WASM réel (raw-develop isolé), réglages photo qualifiés, TIFF16, 389/389 tests, benchmarks mesurés. V16 Darkroom reste bloqué tant que le moteur RAW n'est pas revu par l'opérateur. Voir rapports/V15B-RAW-ENGINE.md.
+
+**PC fixe Pop!_OS (2026-12-01, `workstation/pop-os-v2`)** : install permanent 3230 opérationnel (V15B), nav par familles, centre de contrôle réel, 390/390 tests, recette 23/23. V16 Darkroom en attente de revue opérateur du RAW. Voir rapports/POP-OS-LOCAL-QUALIFICATION.md.
