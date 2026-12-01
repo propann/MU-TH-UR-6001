@@ -85,8 +85,10 @@ test("le registre de modules expose les modules planifiés du cockpit", async ()
     for (const attendu of ["mother-desktop", "photo-lab", "darkroom", "creative-lab", "asset-store"]) {
       assert.ok(ids.includes(attendu), `module planifié absent du registre : ${attendu}`);
     }
-    const planned = payload.modules.find((module) => module.id === "photo-lab");
-    assert.equal(planned.state, "planned");
+    const photoLab = payload.modules.find((module) => module.id === "photo-lab");
+    assert.equal(photoLab.state, "active"); // V15 livrée
+    const darkroom = payload.modules.find((module) => module.id === "darkroom");
+    assert.equal(darkroom.state, "planned");
     const desktop = payload.modules.find((module) => module.id === "mother-desktop");
     assert.equal(desktop.state, "active");
   });

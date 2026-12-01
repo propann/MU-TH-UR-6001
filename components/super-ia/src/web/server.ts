@@ -34,6 +34,8 @@ import { ReadingState } from "./reading-state.js";
 import { AssetService } from "../creative/asset-service.js";
 import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
+import { PhotoService } from "../photo/service.js";
+import { handlePhotosRoute } from "./routes/photos.js";
 import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
@@ -693,6 +695,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   let assetsPromise: Promise<AssetService> | undefined;
   const assets = () => assetsPromise ??= LocalSsdBackend.open(AssetService.resolveRoot(options.controlHome ?? resolveSuperIaHome()))
     .then((backend) => AssetService.open(backend, options.controlHome ?? resolveSuperIaHome()));
+  // V15 : Mother Photo Lab — couche photo au-dessus de l'Asset Store (mêmes originaux immuables).
+  let photosPromise: Promise<PhotoService> | undefined;
+  const photos = () => photosPromise ??= assets().then((a) => new PhotoService(a));
   // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
   let connectPromise: Promise<ConnectService> | undefined;
   const connect = () => connectPromise ??= (async () => {
@@ -762,6 +767,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V14 : Asset Store — originaux immuables SHA256, métadonnées versionnées, dérivés, sauvegarde.
       if (url.pathname.startsWith("/api/assets")) {
         if (await handleAssetsRoute(await assets(), request, url, sendJson, response)) return;
+      }
+
+      // V15 : Mother Photo Lab — import non destructif, EXIF, recettes, jobs, export.
+      if (url.pathname.startsWith("/api/photos")) {
+        if (await handlePhotosRoute(await photos(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).

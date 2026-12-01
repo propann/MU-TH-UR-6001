@@ -242,6 +242,23 @@ export class AssetService implements AssetStore {
     return this.backend.stats();
   }
 
+  /** Stocke un dérivé (cache régénérable) : derivatives/<assetId>/<recipeHash>.<ext>. */
+  async storeDerivative(assetId: AssetId, rh: string, ext: string, bytes: Uint8Array): Promise<string> {
+    if (!ID_RE.test(assetId) || !/^[0-9a-f]{64}$/.test(rh) || !/^[a-z0-9]{1,8}$/.test(ext)) throw new Error("Clé de dérivé invalide.");
+    const key = `${assetId}/${rh}.${ext}`;
+    await this.backend.putDerivative(key, bytes);
+    return key;
+  }
+
+  async getDerivative(key: string): Promise<Uint8Array | undefined> {
+    return this.backend.getDerivative(key);
+  }
+
+  async listDerivativeKeys(assetId?: AssetId): Promise<string[]> {
+    const all = await this.backend.listDerivatives();
+    return assetId ? all.filter((k) => k.startsWith(assetId + "/")) : all;
+  }
+
   static resolveRoot(home: string): string {
     const root = process.env.MOTHER_ASSET_ROOT ?? join(home, "assets-store");
     return resolve(root);

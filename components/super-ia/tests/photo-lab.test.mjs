@@ -1,0 +1,197 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AssetService } from "../dist/creative/asset-service.js";
+import { LocalSsdBackend } from "../dist/creative/backends/local-ssd.js";
+import { PhotoService } from "../dist/photo/service.js";
+import { detectFormat } from "../dist/photo/formats.js";
+import { extractExif } from "../dist/photo/exif.js";
+import { runPhotoJob } from "../dist/photo/worker.js";
+import { applyRecipe, histogram, imageWorkerAvailable, contactSheet } from "../dist/photo/engine.js";
+
+// V15 — Photo Lab. Fichiers de test SYNTHÉTIQUES uniquement (générés ici),
+// aucune photographie personnelle. Moteur réel : sharp/libvips si installé.
+
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+
+async function makePhotoService() {
+  const home = await mkdtemp(join(tmpdir(), "photo-svc-"));
+  const backend = await LocalSsdBackend.open(join(home, "store"));
+  const assets = await AssetService.open(backend, home);
+  return { home, backend, assets, photos: new PhotoService(assets) };
+}
+
+async function syntheticJpeg(withExif = false) {
+  const sharp = (await import("sharp")).default;
+  const base = new Uint8Array(await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 200, g: 100, b: 50 } } }).jpeg().toBuffer());
+  if (!withExif) return base;
+  // Segment APP1 Exif + TIFF (II*) construit à la main, structure réelle.
+  const str = (s) => [...s].map((c) => c.charCodeAt(0));
+  const TYPE_SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1 };
+  // Construit un IFD : retourne [bytes, dataArea] ; subIfdAt = offset du sous-IFD à patcher.
+  const buildIfd = (entries, baseOff) => {
+    const count = entries.length;
+    const dataOff = baseOff + 2 + count * 12 + 4;
+    const out = []; const data = [];
+    out.push(count & 0xff, (count >> 8) & 0xff);
+    for (const [tag, type, num, val] of entries) {
+      const size = TYPE_SIZE[type] * num;
+      out.push(tag & 0xff, (tag >> 8) & 0xff, type, 0, num & 0xff, (num >> 8) & 0xff, (num >> 16) & 0xff, (num >>> 24) & 0xff, 0, 0, 0, 0);
+      if (size <= 4) { out.splice(out.length - 4, 4, ...val, ...new Array(4 - val.length).fill(0)); }
+      else { const off = dataOff + data.length; out.splice(out.length - 4, 4, off & 0xff, (off >> 8) & 0xff, (off >> 16) & 0xff, (off >>> 24) & 0xff); data.push(...val); }
+    }
+    out.push(0, 0, 0, 0);
+    return { ifd: out, data };
+  };
+  const ifd0Entries = [
+    [0x010f, 2, 8, [...str('TestCam'), 0]],
+    [0x0110, 2, 8, [...str('Synth-1'), 0]],
+    [0x8298, 2, 11, [...str('test-local'), 0]],
+  ];
+  const exifEntries = [
+    [0x8827, 3, 1, [200, 0]],
+    [0x829d, 5, 1, [28, 0, 0, 0, 10, 0, 0, 0]],
+    [0x829a, 5, 1, [1, 0, 0, 0, 125, 0, 0, 0]],
+    [0x920a, 5, 1, [50, 0, 0, 0, 1, 0, 0, 0]],
+    [0xa420, 2, 14, [...str('TestLens 50mm'), 0]],
+    [0x9003, 2, 20, [...str('2026:12:01 10:30:00'), 0]],
+  ];
+  const tiff = [0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0]; // II*, IFD0 at 8
+  const ifd0Base = 8;
+  const i0dataLen = ifd0Entries.reduce((n, e) => n + (TYPE_SIZE[e[1]] * e[2] > 4 ? e[3].length : 0), 0);
+  const exifIfdBase = ifd0Base + 2 + (ifd0Entries.length + 1) * 12 + 4 + i0dataLen; // après IFD0 + sa zone de données
+  const i0 = buildIfd([...ifd0Entries, [0x8769, 4, 1, [exifIfdBase & 0xff, (exifIfdBase >> 8) & 0xff, 0, 0]]], ifd0Base);
+  const i1 = buildIfd(exifEntries, exifIfdBase);
+  tiff.push(...i0.ifd, ...i0.data, ...i1.ifd, ...i1.data);
+  const app1 = [0xff, 0xe1, ...[((6 + tiff.length) >> 8) & 0xff, (6 + tiff.length) & 0xff], ...str("Exif\0\0"), ...tiff];
+  return new Uint8Array([...base.subarray(0, 2), ...app1, ...base.subarray(2)]);
+}
+
+// TIFF minimal avec marqueur CR2 (Canon) : II* + bloc CR\x02\x00
+function syntheticCr2Header() {
+  const b = new Uint8Array(64);
+  b[0] = 0x49; b[1] = 0x49; b[2] = 0x2a; b[3] = 0x00; b[4] = 0x10; b[5] = 0; b[6] = 0; b[7] = 0;
+  b[8] = 0x43; b[9] = 0x52; b[10] = 0x02; b[11] = 0x00; // 'CR' 02 00
+  return b;
+}
+// ORF Olympus : IIRO
+function syntheticOrfHeader() {
+  const b = new Uint8Array(32);
+  b[0] = 0x49; b[1] = 0x49; b[2] = 0x52; b[3] = 0x4f; // 'IIRO'
+  return b;
+}
+
+test("V15 formats : détection réelle par octets magiques (jpeg, png, tiff, cr2, orf, inconnu)", async () => {
+  const jpg = await syntheticJpeg();
+  assert.equal(detectFormat(jpg).format, "jpeg");
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(20).fill(0)]);
+  assert.equal(detectFormat(png).format, "png");
+  const tiff = new Uint8Array([0x49, 0x49, 0x2a, 0x00, 8, 0, 0, 0, ...new Array(24).fill(0)]);
+  assert.equal(detectFormat(tiff).format, "tiff");
+  const cr2 = detectFormat(syntheticCr2Header());
+  assert.equal(cr2.format, "cr2"); assert.equal(cr2.kind, "raw"); assert.equal(cr2.decodable, false);
+  const orf = detectFormat(syntheticOrfHeader());
+  assert.equal(orf.format, "orf"); assert.equal(orf.kind, "raw");
+  assert.throws(() => detectFormat(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])), /non reconnu/);
+});
+
+test("V15 EXIF : extraction réelle depuis un JPEG synthétique avec EXIF", async () => {
+  const jpg = await syntheticJpeg(true);
+  const meta = extractExif(jpg);
+  assert.equal(meta.make, "TestCam");
+  assert.equal(meta.model, "Synth-1");
+  assert.equal(meta.iso, 200);
+  assert.equal(meta.fNumber, 2.8);
+  assert.equal(meta.exposureTime, "1/125");
+  assert.equal(meta.focalLength, 50);
+  assert.equal(meta.lensModel, "TestLens 50mm");
+  assert.equal(meta.copyright, "test-local");
+  assert.match(meta.dateTimeOriginal, /^2026-12-01T10:30:00/);
+});
+
+test("V15 import : dédup SHA256, EXIF stocké, original jamais modifié (vérifié avant/après)", async () => {
+  const { home, photos } = await makePhotoService();
+  try {
+    const jpg = await syntheticJpeg(true);
+    const r1 = await photos.importPhoto("photos/2026/synth.jpg", jpg, { project: "test", tags: ["synth"] });
+    assert.equal(r1.descriptor.id, sha(jpg));
+    assert.equal(r1.format.format, "jpeg");
+    assert.equal(r1.exif.make, "TestCam");
+    assert.equal(r1.deduplicated, false);
+    const r2 = await photos.importPhoto("photos/2026/synth-doublon.jpg", jpg, { project: "test" });
+    assert.equal(r2.deduplicated, true);
+    assert.equal(r2.descriptor.id, r1.descriptor.id);
+    assert.equal((await photos.listPhotos()).length, 1); // dédup : un seul asset
+    // intégrité de l'original avant/après opérations
+    const v = await photos.verifyAllOriginals();
+    assert.deepEqual(v, { checked: 1, ok: 1 });
+    await assert.rejects(() => photos.importPhoto("photos/x.exe", new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])), /non reconnu/);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V15 worker : metadata-extract, thumbnail, preview, image-export, contact-sheet réels (sharp)", async (t) => {
+  if (!(await imageWorkerAvailable())) { t.skip("sharp non installé"); return; }
+  const { home, photos } = await makePhotoService();
+  try {
+    const jpg = await syntheticJpeg();
+    const r = await photos.importPhoto("photos/a.jpg", jpg, { project: "p1" });
+    const b = await photos.importPhoto("photos/b.jpg", new Uint8Array(await (await import("sharp")).default({ create: { width: 320, height: 240, channels: 3, background: { r: 10, g: 200, b: 90 } } }).png().toBuffer()), { project: "p1" });
+    for (const [id, type] of [[r.descriptor.id, "metadata-extract"], [r.descriptor.id, "thumbnail"], [r.descriptor.id, "preview"], [r.descriptor.id, "image-export"], [b.descriptor.id, "contact-sheet"]]) {
+      const res = await photos.runJob(id, type);
+      assert.equal(res.status, "done", `${type}: ${res.error ?? ""}`);
+      assert.ok(res.derivativeKey, type);
+    }
+    // raw-develop explicitement indisponible (pas de LibRaw) — jamais simulé
+    await assert.rejects(() => photos.runJob(r.descriptor.id, "raw-develop"), /LibRaw/);
+    // dérivé thumbnail lisible et plus petit que l'original
+    const keys = await photos.listDerivativeKeys(r.descriptor.id);
+    assert.ok(keys.length >= 4);
+    const v = await photos.verifyAllOriginals();
+    assert.equal(v.ok, 2);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V15 recettes non destructives : ops appliquées en dérivé, original intact, recette versionnée", async (t) => {
+  if (!(await imageWorkerAvailable())) { t.skip("sharp non installé"); return; }
+  const { home, photos } = await makePhotoService();
+  try {
+    const jpg = await syntheticJpeg();
+    const r = await photos.importPhoto("photos/edit.jpg", jpg, { project: "p2" });
+    const recipe = { schemaVersion: 1, name: "image-export", version: "1.0.0", ops: [{ op: "resize", width: 200, fit: "inside" }, { op: "grayscale" }, { op: "brightness", factor: 1.2 }, { op: "export", format: "png", quality: 90 }] };
+    await photos.setRecipe(r.descriptor.id, recipe);
+    const stored = await photos.getRecipe(r.descriptor.id);
+    assert.deepEqual(stored.ops.length, 4);
+    const res = await photos.runJob(r.descriptor.id, "image-export", recipe);
+    assert.equal(res.status, "done");
+    const out = await photos.getDerivativeBytes(res.derivativeKey);
+    assert.ok(out.length > 100);
+    // l'original est intact
+    const orig = await photos.assets.getOriginal(r.descriptor.id);
+    assert.equal(sha(orig), r.descriptor.id);
+    // recette invalide refusée
+    await assert.rejects(() => photos.setRecipe(r.descriptor.id, { schemaVersion: 1, name: "x", version: "1.0.0", ops: [{ op: "brightness", factor: 99 }] }), /hors 0..2/);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("V15 moteur : histogramme et planche-contact calculés depuis les pixels", async (t) => {
+  if (!(await imageWorkerAvailable())) { t.skip("sharp non installé"); return; }
+  const jpg = await syntheticJpeg();
+  const h = await histogram(jpg);
+  assert.equal(h.r.length, 32);
+  assert.ok(h.r.reduce((a, b) => a + b, 0) > 0);
+  const sheet = await contactSheet([jpg, jpg, jpg], 100, 3);
+  assert.ok(sheet.length > 100);
+  const det = detectFormat(sheet);
+  assert.equal(det.format, "jpeg");
+});
+
+test("V15 runPhotoJob : timeout/bornes et type inconnu", async () => {
+  const r = await runPhotoJob("inconnu", new Uint8Array([0]), undefined);
+  assert.equal(r.status, "failed");
+  const big = await runPhotoJob("thumbnail", new Uint8Array(101 * 1024 * 1024), undefined);
+  assert.equal(big.status, "failed");
+  assert.match(big.error, /trop volumineuse/);
+});

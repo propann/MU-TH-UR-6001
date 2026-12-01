@@ -43,13 +43,16 @@ test('modules planned déclarés dans /api/modules sans fonctionnalités annonc�
     server = await startWebServer({ port: 0, controlHome: home, embedding: null });
     const res = await transport.request(`http://127.0.0.1:${server.port}/api/modules`);
     const body = await res.json();
-    // V14 : asset-store est désormais actif (backend local-ssd réel, /api/assets).
+    // V14/V15 : asset-store et photo-lab sont désormais actifs (backends réels).
+    const photoLab = body.modules.find((x) => x.id === 'photo-lab');
+    assert.ok(photoLab);
+    assert.equal(photoLab.state, 'active');
     const assetStore = body.modules.find((x) => x.id === 'asset-store');
     assert.ok(assetStore);
     assert.equal(assetStore.state, 'active');
     assert.ok(assetStore.capabilities.length > 0);
     // Les ateliers non implémentés restent planned, sans fonctionnalités fictives.
-    for (const id of ['photo-lab', 'darkroom', 'creative-lab']) {
+    for (const id of ['darkroom', 'creative-lab']) {
       const m = body.modules.find((x) => x.id === id);
       assert.ok(m, id);
       assert.equal(m.state, 'planned');
