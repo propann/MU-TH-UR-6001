@@ -36,6 +36,8 @@ import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
 import { PhotoService } from "../photo/service.js";
 import { handlePhotosRoute } from "./routes/photos.js";
+import { handleDarkroomRoute } from "./routes/darkroom.js";
+import { DarkroomService } from "../darkroom/service.js";
 import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
@@ -698,6 +700,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   // V15 : Mother Photo Lab — couche photo au-dessus de l'Asset Store (mêmes originaux immuables).
   let photosPromise: Promise<PhotoService> | undefined;
   const photos = () => photosPromise ??= assets().then((a) => new PhotoService(a));
+
+  let darkroomPromise: Promise<DarkroomService> | undefined;
+  const darkroom = () => darkroomPromise ??= photos().then((p) => DarkroomService.open(options.controlHome ?? resolveSuperIaHome(), p));
   // V06B : Mother Connect — identité machine + registre persistant + service d'appairage.
   let connectPromise: Promise<ConnectService> | undefined;
   const connect = () => connectPromise ??= (async () => {
@@ -772,6 +777,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V15 : Mother Photo Lab — import non destructif, EXIF, recettes, jobs, export.
       if (url.pathname.startsWith("/api/photos")) {
         if (await handlePhotosRoute(await photos(), request, url, sendJson, response)) return;
+      }
+
+      // V16 : Mother Darkroom — pellicules, négatifs, planches-contact, diptyques.
+      if (url.pathname.startsWith("/api/darkroom")) {
+        if (await handleDarkroomRoute(await darkroom(), request, url, sendJson, response)) return;
       }
 
       // V09 : Mother Watch — API de veille (loopback uniquement, hors entrée LAN Obsidian).

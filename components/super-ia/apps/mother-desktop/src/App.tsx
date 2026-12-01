@@ -7,6 +7,7 @@ import ConnectSpace from './Connect';
 import GraphSpace from './Graph';
 import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
+import DarkroomSpace from './Darkroom';
 
 type Space = 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
@@ -514,13 +515,15 @@ export default function App() {
         {space === 'assets' && currentState !== 'active' && <Planned label="Asset Store" state={currentState} />}
         {space === 'photo' && currentState === 'active' && <PhotoLabSpace />}
         {space === 'photo' && currentState !== 'active' && <Planned label="Photo Lab" state={currentState} />}
+        {space === 'darkroom' && currentState === 'active' && <DarkroomSpace />}
+        {space === 'darkroom' && currentState !== 'active' && <Planned label="Darkroom" state={currentState} />}
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

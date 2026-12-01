@@ -51,8 +51,12 @@ test('modules planned déclarés dans /api/modules sans fonctionnalités annonc�
     assert.ok(assetStore);
     assert.equal(assetStore.state, 'active');
     assert.ok(assetStore.capabilities.length > 0);
-    // Les ateliers non implémentés restent planned, sans fonctionnalités fictives.
-    for (const id of ['darkroom', 'creative-lab']) {
+    // V16 : darkroom est livré (active). Les ateliers non implémentés restent planned, sans fictif.
+    const darkroom = body.modules.find((x) => x.id === 'darkroom');
+    assert.ok(darkroom);
+    assert.equal(darkroom.state, 'active');
+    assert.ok(darkroom.capabilities.length > 0);
+    for (const id of ['creative-lab']) {
       const m = body.modules.find((x) => x.id === id);
       assert.ok(m, id);
       assert.equal(m.state, 'planned');

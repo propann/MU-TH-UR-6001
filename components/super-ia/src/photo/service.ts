@@ -120,5 +120,10 @@ export class PhotoService {
     if (!/^[0-9a-f]{64}\/[0-9a-f]{64}\.[a-z0-9]{1,8}$/.test(key)) throw new Error("Clé de dérivé invalide.");
     return this.assets.getDerivative(key);
   }
+
+  /** V16 Darkroom : lecture de l'original immuable (jamais modifié). */
+  async getOriginalBytes(id: AssetId): Promise<Uint8Array | undefined> {
+    return this.assets.getOriginal(id);
+  }
 }
 

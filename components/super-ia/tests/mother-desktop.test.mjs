@@ -88,7 +88,7 @@ test("le registre de modules expose les modules planifiés du cockpit", async ()
     const photoLab = payload.modules.find((module) => module.id === "photo-lab");
     assert.equal(photoLab.state, "active"); // V15 livrée
     const darkroom = payload.modules.find((module) => module.id === "darkroom");
-    assert.equal(darkroom.state, "planned");
+    assert.equal(darkroom.state, "active"); // V16 livrée
     const desktop = payload.modules.find((module) => module.id === "mother-desktop");
     assert.equal(desktop.state, "active");
   });
