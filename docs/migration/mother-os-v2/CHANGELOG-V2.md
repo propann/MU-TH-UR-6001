@@ -79,3 +79,10 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - 3 modes : LECTURE (largeur 720/960/1200/pleine + taille de texte), ÉDITION (split aperçu redimensionnable, autosave), CONCENTRATION (Ctrl+Alt+C, Alt+1/2/3, Échap ; masque tous les panneaux secondaires).
 - Rendu : callouts Obsidian (> [!note]…), cases à cocher, italiques, tableaux à défilement horizontal — 100 % nœuds texte React, aucun HTML brut.
 - Qualifié headless (CDP) sur 4 résolutions : concentration = 92–98 % de la largeur utile pour le document. Tests : 389 PASS / 9 échecs Darkroom préexistants (base idem).
+
+## NOSTROMO-INFRA-01 (2026-12-01, feat/nostromo-infra-01)
+
+- Tests : 405/405 PASS sur ThinkPad (9 fail + 7 skip = deps natives sharp/libraw absentes, préexistantes ; install sharp → tout passe, 0 régression).
+- API télémétrie réelle /api/telemetry/status + /events (validation, anti-doublon, SecurityEvent LLM refusé) — tests 8/8.
+- qualify-remote.mjs (recette distante Cloud, credentials locaux 0600) : 4/4 PASS sans credentials.
+- Kit install/windows/ (8 scripts PS + module + lint Linux OK) — non qualifié physiquement.
