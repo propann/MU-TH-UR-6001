@@ -23,3 +23,13 @@
 - Voix « semi-robotique » obtenue par rate=1.0 + nettoyage des balises markdown ; traitement Web Audio (EQ/compression) à brancher derrière le même interrupteur, non livré dans cette fondation.
 - **Aucun microphone actif par défaut. Aucune transmission audio externe.** Aucune dépendance ajoutée au Core (Desktop uniquement).
 - Phrases courtes, interruption possible à tout moment, silences conservés (pas de lecture si le texte est vide).
+
+## V2 livrée (NOSTROMO-03, 2026-12-01) — chaîne locale réelle
+
+- **Moteur** : piper1-gpl 1.8.0 (GPL, wheel officiel) en venv user-local + voix `fr_FR-siwis-medium` (63 Mo). WAV RIFF vérifié via `/api/speech` (200, ~130-180 Ko par phrase). Latence mesurée : synthèse d'une phrase courte en ~2-4 s sur ce Xeon.
+- **Web Speech non retenu pour la lecture principale** : ne fournit pas de flux PCM exploitable par Web Audio → repli navigateur uniquement si Piper indisponible.
+- **Presets** : NOSTROMO (rate 0,85 + EQ + résonance métallique 1,8 kHz Q9 + modulation anneau 5,5 Hz), OPERATOR (rate 1,0, compression légère), SILENT (aucune synthèse).
+- **Chaîne Web Audio** : low/high-shelf EQ → DynamicsCompressor → (résonance passe-bande) → (modulation anneau) → master → analyseur → destination.
+- **Préécoute** : VoiceLab (Settings) avec sliders, bouton ▶, ■ STOP (interrompt immédiatement, vide la file), oscilloscope vectoriel synchronisé sur l'analyseur réel.
+- **Chat** : « 🔊 lire » par réponse via la chaîne preset ; case voix OFF par défaut ; ■ Stop voix.
+- Aucune transmission externe, aucun micro actif, aucune dépendance Core ajoutée (venv hors Core).

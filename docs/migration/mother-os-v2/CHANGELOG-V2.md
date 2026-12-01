@@ -86,3 +86,10 @@ Inférence 100 % locale · Quant read-only/dry-run · mTLS Mother Link · auth L
 - Command Deck comme page d'entrée (Ctrl+K, présence vectorielle réelle, derniers docs/projets/connexions).
 - Moteur Presence : états dérivés du backend uniquement, aucun faux indicateur. Voix Web Speech opt-in OFF par défaut.
 - 405/405 tests ; recette Chromium 3220 25/25 (3 résolutions + reduced-motion, ~4 s, heap 2 Mo) ; 3230 maj.
+
+## NOSTROMO-03 Presence & Voix V2 — 2026-12-01 (`feat/mother-nostromo-foundation`)
+
+- Presence V2 : 4 modes persistés, intensité modulée, curseur de streaming, texte jamais bloqué, sécurité backend-only.
+- Voice V2 : chaîne locale réelle piper1-gpl 1.8.0 + fr_FR-siwis (WAV vérifié), Web Audio (EQ/compression/résonance/modulation), presets NOSTROMO/OPERATOR/SILENT, VoiceLab + STOP immédiat + Scope réel.
+- Command Deck V2 : communication dominante, bandeau système réel. Port 3000 identifié (quantapex, non touché), doublon 1168083 arrêté réversiblement, test V18B stabilisé (ports éphémères).
+- 405/405 tests ; scénarios 15/15 sur 3220 ; 3230 maj (voix OK, 719 docs).

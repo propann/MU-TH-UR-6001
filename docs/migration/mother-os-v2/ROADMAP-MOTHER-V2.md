@@ -49,3 +49,5 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **V17 Creative Lab (2026-12-01, `feat/mother-v2-creative-lab`)** : projets, composition, photobook+PDF, liaison Sonic, IA locale facultative, RAW natif prioritaire. 402/402 tests, UI 13/13. Voir rapports/V17-CREATIVE-LAB.md.
 
 **NOSTROMO-01 (2026-12-01, `feat/mother-nostromo-foundation`)** : fondation design (tokens WCAG, SVG natif, Command Deck, Presence backend-only, voix optionnelle). 405/405 tests, recette 25/25. Voir docs/mother/rapports/NOSTROMO-01.md.
+
+**NOSTROMO-03 (2026-12-01)** : Presence V2 + Voice V2 (Piper local réel) + Command Deck V2 ; scénarios 15/15, 405/405 tests. Voir docs/mother/rapports/NOSTROMO-03.md.

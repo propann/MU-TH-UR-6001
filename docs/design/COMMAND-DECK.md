@@ -16,3 +16,11 @@ Page d'entrée de Mother Desktop (`CommandDeck.tsx`, espace **MOTHER → Command
 - Diagnostics détaillés restent dans **SYSTEM → Diagnostics**.
 
 Aucun faux indicateur, aucun écran bloquant.
+
+## V2 (NOSTROMO-03)
+
+- Champ de communication dominant (textarea 2 lignes, Entrée = envoyer) ; boutons Reprendre / Rechercher / Créer / Ateliers (Ctrl+K).
+- 10 derniers documents, 8 derniers projets, état des connexions réel + jauge charge CPU + sparkline.
+- Bandeau système réel en bas : version, SHA/mode paquet, Node, uptime, nb de modèles locaux.
+- Sélecteur de mode de présence (immersif/discret/statique/silence) + `PresenceIndicator` vectoriel.
+- Recette HIG : 16/16 (4 résolutions) ; scénarios : 15/15 (ouverture 4,2 s, heap 2,9 Mo).
