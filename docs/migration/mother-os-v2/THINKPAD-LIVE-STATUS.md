@@ -1,14 +1,17 @@
 # THINKPAD — statut live Mother V2
 
-Date : 2026-11-30, ~22:30. Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche de travail : `workstation/thinkpad-v2` (depuis `origin/feat/mother-v2-first-contact` @ `1490cef`).
+Date : 2026-12-01, ~05:50 (session 2). Machine : ThinkPad E14 Gen 6, Pop!_OS 24.04, `pop-os` / 192.168.2.59. Branche : `workstation/thinkpad-v2` (depuis `origin/feat/mother-v2-first-contact` @ `1490cef`, tag `v2.0.0-rc.1`).
 
 ## Services réels
 
 | Service | État | Détail |
 |---|---|---|
-| Mother V2 (niveau utilisateur) | **ACTIF** | `node dist/index.js web serve --host 127.0.0.1 --port 3230`, pid 604010, `SUPERIA_HOME=/home/azoth/.mother-thinkpad`, `AZOTH_VAULT_PATH=/home/azoth/SuperIA-Vault-RO` |
+| Mother V2 install **utilisateur permanente** | **ACTIF** | `~/.local/mother-thinkpad/` (paquet staging extrait, indépendant du dépôt Git), lancé par `~/.local/bin/mother-thinkpad-start.sh` → `127.0.0.1:3230`, `SUPERIA_HOME=/home/azoth/.mother-thinkpad`, `AZOTH_VAULT_PATH=/home/azoth/SuperIA-Vault-RO` |
+| Démarrage automatique | **posé** | `~/.config/autostart/mother-thinkpad.desktop` (ne démarre que si 3230 libre — coexiste avec le futur service systemd) |
+| `/opt/mother-thinkpad` + `mother-thinkpad.service` | en attente sudo opérateur | `install-thinkpad.sh` (résout maintenant le binaire node effectif, >= 22.5 requis) |
 | `/healthz` | OK | `{"ok":true,"localOnly":true}` |
 | `/desktop` | **200** | cockpit React servi (build Vite local, sans CDN) → http://127.0.0.1:3230/desktop |
+| `/sonic` | **200** | Sonic Studio autonome V4 servi localement (`sonic-engine.html` 480 Ko + assets), sans Obsidian ; traversal bloqué (404) |
 | rclone montage coffre RO | **ACTIF** | `google-drive:SuperIA-Vault` sur `/home/azoth/SuperIA-Vault-RO`, FUSE **ro** (écriture → EROFS vérifié) |
 | rclone montage Drive historique | inchangé | `google-drive:` rw sur `/home/azoth/GoogleDrive` (ne pas toucher) |
 | Ollama | actif | `127.0.0.1:11434`, 4 modèles, aucun chargé |
@@ -33,7 +36,8 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 ## Mother Watch
 
 - Import : `POST /api/watch/import/vault-rss` → **100 flux, 15 catégories** depuis `.rss-dashboard-data/data.json` du coffre (lecture seule ; repli OPML racine non nécessaire).
-- Réglages : `preferFrench: true`, plafond 30/jour, refresh 120 min, `summaryEnabled: false` (aucune IA systématique sur les articles), mots exclus (reddit, sponsored, promo, crypto, rumeur), budgets par catégorie. **Aucun article téléchargé** (refresh non lancé sans validation réseau).
+- Réglages : `preferFrench: true`, plafond 30/jour, refresh 120 min, `summaryEnabled: false` (aucune IA systématique sur les articles), mots exclus (reddit, sponsored, promo, crypto, rumeur), budgets par catégorie.
+- **Refresh testé** (session 2) : `POST /api/watch/refresh {"id":1}` (CERT-FR Alertes) → 40 items lus en 1,8 s, 0 ajoutés (rétention 7 j), 40 ignorés ; 60 articles déjà en base. Pipeline réseau OK.
 
 ## IA
 
@@ -47,7 +51,7 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 
 - Identité persistante créée : id `mother-core`, empreinte `f23d6f59c501…99cbc` (ECDSA P-256, clé privée 0600 dans `~/.mother-thinkpad/connect/`, jamais exposée par l'API).
 - Machines appairées : aucune pour l'instant. Invitation créée (jeton 24 o, TTL 10 min) pour préparer le premier appairage.
-- Audit LAN : seul `192.168.2.132:8765` répond ; node-002 y est annoncé en `mother-link`. Aucun port Internet ouvert ; VPS non touché ; WireGuard seulement préparé (doc), non configuré.
+- Audit LAN (session 2) : `192.168.2.132` répond sur **8765** (HTTP, mode obsidian) et **8766** (TCP ouvert, aucune réponse HTTP sans certificat client → très probablement l'agent **mother-link en mTLS**). node-002 annoncé en `mother-link` via 8765. Aucun port Internet ouvert ; VPS non touché ; WireGuard seulement préparé (doc), non configuré.
 
 ## Quant
 
@@ -58,7 +62,7 @@ Planned (non simulés) : asset-store, photo-lab, darkroom, creative-lab. Espace 
 
 - Node Mother : ~0,2–0,8 % CPU, ~75–98 Mo RAM au repos.
 - Scan FUSE complet : ~32 min (froid) ; recherche documentaire : secondes (cache chaud) à ~90 s (froid) — voir recommandations.
-- Captures headless Chromium 1366×768 et 1920×1080 OK (`~/.mother-thinkpad/captures/`, sans données personnelles).
+- Captures headless OK — Chromium snap 1366×768 + 1920×1080, Chromium flatpak 158, et `/sonic` 1366×768 (`~/.mother-thinkpad/captures/`, sans données personnelles). Brave headless non concluant ici (sandbox/dbus) ; même moteur Chromium que les builds testés.
 
 ## Tests
 
