@@ -1,0 +1,107 @@
+# Mother Cloud — STACK OFFICIELLE UNIQUE (convergence session 6, base RC2)
+# Source de vérité Coolify : dépôt GitHub + ce fichier.
+# Conventions RC3 (feat/mother-private-cloud-study) :
+#   - ports publiés UNIQUEMENT sur 127.0.0.1 côté hôte (jamais 0.0.0.0),
+#   - le proxy Coolify (Traefik) fait le TLS public — PAS de second gateway Caddy,
+#   - secrets via variables d'environnement requises (:?), jamais en clair,
+#   - données dans des volumes nommés dédiés, jamais dans l'image,
+#   - limites de ressources + rotation des logs.
+# Briques : app (Mother Core + Desktop + Sonic), mother-relay (WireGuard sortant),
+# restic-backup (sauvegardes versionnées chiffrées).
+# ÉTAT : testé localement (données synthétiques) — NE PAS DÉPLOYER sans validation opérateur.
+
+name: mother-cloud
+
+networks:
+  mother-private:
+    internal: true        # relay + backup : jamais exposés
+  coolify:                # réseau proxy Coolify existant sur le VPS (créé localement pour les tests)
+    external: true
+
+volumes:
+  mother_cloud_data:      # état Mother (identités, index, sessions) — volume nommé dédié
+    name: mother_cloud_data
+  mother-vault:           # Mother Storage : coffre documentaire (voir docs/mother-cloud/STORAGE-SYNC.md)
+  mother-backups:         # sauvegardes restic chiffrées
+  wg-config:              # clés WireGuard (0600, jamais versionnées)
+
+services:
+  # ── Brique applicative : Mother Core + Desktop + Sonic ─────────────────────
+  # Écoute 0.0.0.0 DANS le conteneur (opt-in MOTHER_ALLOW_NON_LOOPBACK=1) mais le
+  # port n'est publié que sur 127.0.0.1 côté hôte ; le trafic public passe par le
+  # proxy Coolify (TLS, domaine allowlisté via MOTHER_ALLOWED_HOSTS).
+  mother-cloud:
+    build:
+      context: ../..
+      dockerfile: components/mother-cloud/Dockerfile
+    image: mother-cloud:local
+    container_name: mother-cloud
+    restart: unless-stopped
+    networks: [mother-private, coolify]
+    ports:
+      - "${MOTHER_BIND:-127.0.0.1}:${MOTHER_CLOUD_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - MOTHER_ALLOW_NON_LOOPBACK=1
+      - MOTHER_ALLOWED_HOSTS=${MOTHER_ALLOWED_HOSTS:?domaine public exact requis, ex. mother.azoth.cloud}
+      - MOTHER_GATEWAY_DOMAIN=${MOTHER_GATEWAY_DOMAIN:-}
+      - SUPERIA_HOME=/data
+      - MOTHER_VAULT_PATH=/vault
+      - MOTHER_RAG_LEXICAL_ONLY=${MOTHER_RAG_LEXICAL_ONLY:-1}
+    volumes:
+      - mother_cloud_data:/data
+      - mother-vault:/vault
+    cpus: ${MOTHER_CLOUD_CPU:-1.0}
+    mem_limit: ${MOTHER_CLOUD_MEMORY:-512m}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
+  # ── Brique relay : WireGuard serveur (connexions SORTANTES des machines domestiques) ──
+  mother-relay:
+    image: linuxserver/wireguard:1.0.20250521
+    restart: unless-stopped
+    networks: [mother-private]
+    cap_add: [NET_ADMIN, SYS_MODULE]
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - wg-config:/config
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - SERVERURL=${WG_SERVERURL:?ex. wg.azoth.cloud}
+      - SERVERPORT=${WG_SERVERPORT:-51820}
+      - PEERS=${WG_PEERS:-thinkpad,node-001,node-002}
+    cpus: "0.5"
+    mem_limit: 128m
+    # Port UDP 51820 intentionnellement NON publié : pare-feu IONOS non modifié
+    # sans validation opérateur. Décommenter UNIQUEMENT après validation :
+    # ports:
+    #   - "51820:51820/udp"
+    healthcheck:
+      test: ["CMD", "wg", "show", "wg0"]
+      interval: 60s
+      timeout: 5s
+      retries: 2
+
+  # ── Brique sauvegarde : restic chiffré (profil "backup", à la demande ou planifié) ──
+  restic-backup:
+    image: restic/restic:0.17.0
+    restart: "no"
+    networks: [mother-private]
+    volumes:
+      - mother-vault:/data:ro
+      - mother-backups:/backups
+    environment:
+      - RESTIC_REPOSITORY=/backups/mother.restic
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:?mot de passe restic requis (secret Coolify)}
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["restic -r /backups/mother.restic init --quiet 2>/dev/null || true; restic -r /backups/mother.restic backup /data --tag mother-cloud && restic -r /backups/mother.restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune && restic -r /backups/mother.restic check --read-data-subset=1/10"]
+    profiles: ["backup"]

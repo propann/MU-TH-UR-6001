@@ -103,3 +103,33 @@ test("FUSE : le coffre par défaut est persisté au redémarrage", async () => {
     await rm(vault, { recursive: true, force: true });
   }
 });
+
+test("FUSE mort mais répertoire présent (démonté) : scan 503 et index JAMAIS vidé", async () => {
+  // Régression ThinkPad 2026-12-01 : unmount FUSE laisse un répertoire vide ;
+  // l'ancien code voyait un balayage "vide" et marquait tous les fichiers removed.
+  const home = await mkdtemp(join(tmpdir(), "fuse-home-"));
+  const vault = await makeVault();
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b ?? {}) });
+    const mounted = await (await post("/api/vaults/mount", { path: vault })).json();
+    const vid = mounted.vault.id;
+    const scan1 = await (await post(`/api/vaults/${vid}/scan`)).json();
+    assert.equal(scan1.files, 2);
+    // Le contenu disparaît mais le répertoire reste (FUSE démonté).
+    await rm(join(vault, "Accueil.md"));
+    await rm(join(vault, "Docs", "Note.md"));
+    await rm(join(vault, "Docs"), { recursive: true });
+    const scanResp = await post(`/api/vaults/${vid}/scan`);
+    assert.equal(scanResp.status, 503, "balayage vide suspect doit être refusé");
+    const list = await (await fetch(`${base}/api/vaults`)).json();
+    const v = list.vaults.find((x) => x.id === vid);
+    assert.equal(v.files, 2, "index local conservé malgré le balayage vide");
+    assert.equal(v.scannedAt, scan1.scannedAt);
+  } finally {
+    await server.close();
+    await rm(home, { recursive: true, force: true });
+    await rm(vault, { recursive: true, force: true });
+  }
+});

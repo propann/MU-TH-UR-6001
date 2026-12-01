@@ -8,7 +8,7 @@
  * - Anti-traversée et anti-lien symbolique délégués à DocumentStore.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, readdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { DocumentStore, extractLinks, parseFrontmatter } from "./document-store.js";
@@ -75,9 +75,13 @@ export class VaultManager {
     await writeFile(this.file, JSON.stringify({ vaults: list, defaultVault: this.defaultVault }, null, 2), { encoding: "utf8", mode: 0o600 });
   }
 
-  /** Disponibilité réelle d'une racine (vivante même si le montage FUSE est mort). */
+  /** Disponibilité réelle d'une racine : répertoire lisible (readdir) requis. */
   private isAvailable(root: string): boolean {
-    try { return statSync(root).isDirectory(); } catch { return false; }
+    try {
+      statSync(root);
+      readdirSync(root);
+      return true;
+    } catch { return false; }
   }
 
   /** Lecture du cache d'index local (hors coffre) : jamais un parcours du coffre ici. */
@@ -189,6 +193,12 @@ export class VaultManager {
       }
     };
     await walk(mount.root, "", 0);
+    // Garde-fou anti-vidage : un balayage qui aboutirait à 0 fichier alors que
+    // l'index précédent en contenait est refusé (FUSE mort, vidage, etc.).
+    const previousCount = Object.keys(previous.files ?? {}).length;
+    if (previousCount > 0 && Object.keys(files).length === 0) {
+      throw Object.assign(new Error("Balayage vide suspect (montage illisible ?) : index local conservé."), { status: 503 });
+    }
     const backlinks: VaultIndex["backlinks"] = {};
     for (const [note, targets] of Object.entries(links)) {
       for (const target of targets) {

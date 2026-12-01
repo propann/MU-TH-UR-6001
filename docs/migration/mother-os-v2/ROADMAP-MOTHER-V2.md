@@ -56,3 +56,7 @@ Synthèse : `ETUDE-PROFONDE-MOTHER-PRIVATE-CLOUD.md`. Ordre de build proposé : 
 - Base : `integration/mother-os-v2-rc2` (tag v2.0.0-rc.2). Travaux récupérés de `feat/mother-private-cloud-study` (études CLOUD, stack RC3, support `MOTHER_ALLOW_NON_LOOPBACK`/`MOTHER_ALLOWED_HOSTS`, Sonic dans le Desktop, correctifs vault-doctor/installer) et de `feat/mother-cloud-coolify` (briques relay/backup + tests locaux + docs mother-cloud).
 - **Une seule stack Compose officielle** : `components/mother-cloud/docker-compose.yml` (voir LOT 1 de convergence). Le gateway Caddy dédié est abandonné au profit du proxy Coolify + allowlist Host du core (pas deux systèmes Gateway).
 - Briques retenues : app (core+desktop+sonic derrière proxy), mother-relay (WireGuard sortant), restic-backup. Stockage : voir LOT 4 (IONOS autorité d'écriture du coffre documentaire).
+
+## Convergence Cloud session 6 (ThinkPad, 2026-12-01) — branche integration/mother-cloud-rc2
+
+- Travaux récupérés de `feat/mother-private-cloud-study` et de `feat/mother-cloud-coolify`. **Une seule stack Compose officielle** : `components/mother-cloud/docker-compose.yml`. Le gateway Caddy dédié est abandonné au profit du proxy Coolify + allowlist Host du core (`MOTHER_ALLOWED_HOSTS`). Briques : app (core+desktop+sonic), mother-relay (WireGuard sortant), restic-backup.
