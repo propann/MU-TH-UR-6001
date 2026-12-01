@@ -1,0 +1,27 @@
+# Configuration de l'application Coolify « mother-cloud » (type : Docker Compose)
+# À renseigner dans l'UI Coolify (projet existant azoth.cloud) — AUCUN secret ici.
+# Plan présenté, non appliqué : voir docs/mother-cloud/COOLIFY-DEPLOYMENT.md
+
+resource:
+  name: mother-cloud
+  type: docker-compose
+  source: github.com/propann/MU-TH-UR-6001
+  branch: feat/mother-cloud-coolify
+  compose_file: deploy/mother-cloud/docker-compose.yml
+
+domains:
+  - mother.azoth.cloud        # DNS A -> 87.106.53.52, proxy Traefik Coolify, TLS automatique
+
+healthcheck:
+  path: /healthz               # via gateway
+  interval_seconds: 30
+
+secrets_required:              # valeurs à poser dans Coolify (Settings > Environment), jamais en clair
+  - MOTHER_GATEWAY_DOMAIN
+  - WG_SERVERURL
+  - restic_password            # monté en /run/secrets/restic_password
+
+notes:
+  - Ne pas modifier les applications existantes (seve-gateway, n8n x2, postgres, redis).
+  - Ne pas modifier le pare-feu du VPS sans validation (le port UDP 51820 reste commenté par défaut).
+  - Rollback : branche précédente + redeploy, ou restic restore (voir COOLIFY-DEPLOYMENT.md).

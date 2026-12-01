@@ -1,0 +1,31 @@
+# Gateway Mother Cloud — TLS interne, auth par session, aucune exposition directe des services internes.
+# Le domaine public (mother.azoth.cloud) est routé ici par le proxy Coolify (Traefik) en HTTPS.
+{
+	auto_https off            # TLS terminé par le proxy Coolify ; Caddy sert en clair interne
+	admin off
+}
+
+:8443 {
+	# healthcheck public (ne révèle rien)
+	handle /healthz {
+		respond "OK" 200
+	}
+
+	# tout le reste : session requise (jeton émis par mother-core, cookie HttpOnly SameSite)
+	handle {
+		@noauth not header Cookie *mother_session*
+		handle @noauth {
+			respond "Authentification requise" 401
+		}
+		handle {
+			reverse_proxy mother-core:3230
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'self'"
+	}
+}
