@@ -1,0 +1,10 @@
+# NOSTROMO VECTOR / MOTHER PRESENCE / MOTHER VOICE
+
+## Vector
+SVG natif et composants React existants : symboles machines/services, connecteurs, topologie, jauges, graphiques, oscilloscopes, histogrammes, courbes, progressions, cartes de capacités. Géométrie octogonale, grilles et lignes fines, phosphore. Données réelles avec source/fraîcheur ; démos clairement étiquetées. Pas de librairie lourde si SVG suffit. Alternative textuelle accessible. Animations désactivables, pas de clignotements ou boucle gourmande. Aucun effet sur l'appréciation chromatique des photos.
+
+## Presence
+Séparer état système vérifié, importance du message, registre expressif, progression et disponibilité. Registres standby/nominal/analysis/creative/warning/critical/offline. Le LLM ne peut pas produire un événement de sécurité authentique. Streaming des réponses, apparition progressive facultative, intensité/luminosité variable selon le registre, curseur discret, mise en valeur contextuelle, transitions, rythme réglable. Le texte complet reçu reste immédiatement accessible, sans attendre une animation. Ne pas simuler un raisonnement en cours ni transmettre un raisonnement interne privé. Modes immersif, discret, statique et silence. Synchroniser voix et texte sans les bloquer mutuellement.
+
+## Voice
+Étudier https://github.com/OHF-Voice/piper1-gpl ; https://www.w3.org/TR/speech-synthesis/ ; https://developer.mozilla.org/fr/docs/Web/API/SpeechSynthesisUtterance ; eSpeak NG, Web Audio. Comparer latence, intelligibilité, mémoire, français, fonctionnement hors ligne, licences du moteur et modèles. Ne pas supposer que la voix navigateur est toujours locale : vérifier et refuser le transfert externe par défaut. Prototyper une voix originale calme, légèrement métallique, sans imitation exacte de la voix du film. Traitement léger EQ/compression/résonance/modulation, réglage débit/hauteur/intensité/volume, lecture par phrases, interruption immédiate, silence. Micro désactivé par défaut, pas d'audio transmis à l'extérieur. Worker optionnel, pas de dépendance lourde dans Core. Tester arrêt, erreurs et utilisation des ressources.
