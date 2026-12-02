@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/desktop/',
   plugins: [react()],
+  define: { __MOTHER_CLOUD__: JSON.stringify(process.env.MOTHER_DESKTOP_PROFILE === 'cloud') },
   build: { outDir: 'dist', sourcemap: false },
   server: {
     port: 5173,
