@@ -79,6 +79,7 @@ export async function chatStream(
     headers: headers({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
     signal,
+    redirect: 'error',
   });
   if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} sur /api/chat`);
   const reader = res.body.getReader();
