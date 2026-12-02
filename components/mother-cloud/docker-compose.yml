@@ -53,6 +53,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     networks: [mother-private, coolify]
+    depends_on:
+      mother-core:
+        condition: service_healthy
     ports:
       # bind loopback uniquement : accès local via tunnel SSH ; le public passe par Traefik
       - "127.0.0.1:${MOTHER_CLOUD_LOOPBACK_PORT:-18443}:8443"
