@@ -18,7 +18,7 @@
 #
 # ÉTAT : à qualifier localement (LOT 7) avant tout redéploiement IONOS.
 
-name: mother-cloud
+name: mother-cloud-autonomy
 
 networks:
   mother-private:
@@ -160,7 +160,8 @@ services:
     restart: "no"
     networks: [mother-private]
     volumes:
-      - mother-vault:/data:ro
+      - mother-vault:/data/legacy:ro
+      - mother-state:/data/state:ro
       - mother-backups:/backups
     environment:
       - RESTIC_REPOSITORY=/backups/mother.restic
@@ -172,9 +173,9 @@ services:
           echo "ERREUR: RESTIC_PASSWORD absent — sauvegarde refusée (aucun mot de passe par défaut)." >&2
           exit 1
         fi
-        restic -r /backups/mother.restic init --quiet 2>/dev/null || true
-        restic -r /backups/mother.restic backup /data --tag mother-cloud
-        restic -r /backups/mother.restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+        if [ ! -f /backups/mother.restic/config ]; then restic -r /backups/mother.restic init --quiet || exit 1; fi
+        restic -r /backups/mother.restic backup /data --tag mother-cloud || exit 1
+         # Rétention et purge : opération séparée, après qualification restauration.
         restic -r /backups/mother.restic check --read-data-subset=1/10
     <<: *resources
     profiles: ["backup"]
