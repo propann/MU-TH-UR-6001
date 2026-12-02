@@ -24,11 +24,11 @@ export interface MusicPlayerSnapshot {
   autoplayBlocked: boolean;
 }
 
-// Découverte automatique de tous les fichiers audio présents dans /musique/
-const bundledMusiqueModules = import.meta.glob('/musique/*.{mp3,wav,ogg,m4a}', {
-  eager: true,
-  import: 'default',
-}) as Record<string, string>;
+// ARCADE-02 LOT 5 : les MP3 originaux restent versionnés dans /musique/ (sources,
+// hors build final) mais ne sont PLUS embarqués dans le bundle — la musique est
+// produite par le moteur Strudel (strudelEngine.ts). Lecteur MP3 local conservé
+// pour les fichiers ajoutés manuellement par le joueur.
+const bundledMusiqueModules: Record<string, string> = {};
 
 function formatTrackTitle(fileName: string): string {
   return fileName

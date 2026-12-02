@@ -79,14 +79,14 @@ export default function App() {
   // ARCADE-01 LOT 4 : audio — déblocage UNIQUEMENT après une interaction utilisateur,
   // puis événement sonore par vue. STOP interdit toute relance automatique.
   useEffect(() => {
-    const unlock = () => arcadeAudio.unlock();
+    const unlock = () => { void arcadeAudio.unlock().then(() => { void arcadeAudio.play(VIEW_EVENT[view]); }); };
     window.addEventListener('pointerdown', unlock, { once: true });
     window.addEventListener('keydown', unlock, { once: true });
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, []);
+  }, [view]);
   useEffect(() => { arcadeAudio.play(VIEW_EVENT[view]); }, [view]);
   const [drillInitialId, setDrillInitialId] = useState<string | null>(null);
   const [shortcutInitialId, setShortcutInitialId] = useState<string | null>(null);
