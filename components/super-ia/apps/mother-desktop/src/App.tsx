@@ -324,7 +324,7 @@ function Home({ health, inventory, onReload }: { health: Health | null; inventor
   );
 }
 
-function ChatSpace() {
+function ChatSpace({ remote = false }: { remote?: boolean }) {
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -402,9 +402,9 @@ function ChatSpace() {
         </select>
         <button onClick={() => void loadModels()}>↻ Modèles</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
-        <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle 100 % locale (Piper via le serveur). Aucun repli Web Speech (pas de garantie hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
+        {!remote && <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle 100 % locale (Piper via le serveur). Aucun repli Web Speech (pas de garantie hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
           <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } }} /> 🔊 voix (optionnel)
-        </label>
+        </label>}
         {voiceOn && <button onClick={() => { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }} title="Arrêter la voix immédiatement">■ Stop voix</button>}
       </div>
       <div className="messages">
@@ -451,7 +451,7 @@ function LinkSpace() {
   );
 }
 
-function SettingsSpace() {
+function SettingsSpace({ remote = false }: { remote?: boolean }) {
   const [tokenInput, setTokenInput] = useState('');
   const [saved, setSaved] = useState(false);
   // NETWORK-05B : modes LOCAL (same-origin via la passerelle) / DISTANT (URL HTTPS).
@@ -520,7 +520,7 @@ function SettingsSpace() {
           </p>
         )}
       </div>
-      <div className="panel" style={{ maxWidth: 560 }}>
+      {!remote && <div className="panel" style={{ maxWidth: 560 }}>
         <h2>Authentification</h2>
         <p className="muted">La passerelle HTTPS gère son propre accès. Le jeton historique LAN, si nécessaire, reste en mémoire de cette page uniquement et n’est jamais transmis à une autre origine.</p>
         <div className="row">
@@ -528,19 +528,24 @@ function SettingsSpace() {
           <button onClick={() => { setBearerToken(tokenInput); setSaved(true); setTokenInput(''); }}>Appliquer</button>
         </div>
         {saved && <p className="muted">Jeton appliqué pour cette session (mémoire uniquement).</p>}
-      </div>
-      <div style={{ marginTop: 12 }}>
+      </div>}
+      {!remote && <div style={{ marginTop: 12 }}>
         <VoiceLab />
-      </div>
+      </div>}
     </div>
   );
 }
 
 export default function App() {
+  // Interface distante prudente : seul le loopback conserve le cockpit complet.
+  // Ce filtre est ergonomique ; la passerelle impose les permissions réelles.
+  const remote = !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  const families = remote ? FAMILIES.map(f => ({ ...f, items: f.items.filter(s => s.id === 'chat' || s.id === 'settings') })).filter(f => f.items.length) : FAMILIES;
+  const spaces = families.flatMap(f => f.items);
   // V19 : deep-link ?space=… conservé, mais Command Deck reste l'entrée par défaut (NOSTROMO).
   const [space, setSpace] = useState<Space>(() => {
     const s = new URLSearchParams(window.location.search).get('space');
-    return (SPACES.some((x) => x.id === s) ? s : 'deck') as Space;
+    return (spaces.some((x) => x.id === s) ? s : remote ? 'chat' : 'deck') as Space;
   });
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
@@ -585,30 +590,30 @@ export default function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
-      const idx = SPACES.findIndex((s) => s.id === space);
+      const idx = spaces.findIndex((s) => s.id === space);
       const next = e.key === 'ArrowDown'
-        ? SPACES[(idx + 1) % SPACES.length]
-        : SPACES[(idx - 1 + SPACES.length) % SPACES.length];
+        ? spaces[(idx + 1) % spaces.length]
+        : spaces[(idx - 1 + spaces.length) % spaces.length];
       setSpace(next.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [space]);
+  }, [space, spaces]);
 
   const states = useMemo(() => inventory, [inventory]);
-  const current = SPACES.find((s) => s.id === space)!;
+  const current = spaces.find((s) => s.id === space)!;
   const currentState = moduleState(states, current.module);
 
   return (
     <>
-      {!booted && <BootSequence onDone={() => setBooted(true)} />}
+      {!remote && !booted && <BootSequence onDone={() => setBooted(true)} />}
       <aside className="side">
         <button className="side-toggle" onClick={toggleSide} title={sideCollapsed ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
           {sideCollapsed ? '▶' : '◀'}
         </button>
         <div className="brand">MOTHER <span>//</span> OS</div>
         <nav className="nav">
-          {FAMILIES.map((f) => (
+          {families.map((f) => (
             <div key={f.name}>
               <div className="nav-family">{f.name}</div>
               {f.items.map((s) => (
@@ -622,12 +627,13 @@ export default function App() {
         </nav>
       </aside>
       <main className="content">
+        {remote && <p className="muted">REMOTE CHAT · {window.location.host} · Fonctions supplémentaires non publiées.</p>}
         {error && <p className="error">Erreur réelle : {error}</p>}
         {space === 'deck' && <CommandDeck health={health} inventory={inventory} onNavigate={(s) => setSpace(s as Space)} onOpenDoc={() => setSpace('memory')} />}
         {space === 'home' && <Home health={health} inventory={inventory} onReload={() => void reload()} />}
         {/* V07C : ChatSpace reste monté (caché) pour conserver la conversation pendant la navigation. */}
         {moduleState(states, 'chat') === 'active' && (
-          <div style={{ display: space === 'chat' ? 'block' : 'none' }}><ChatSpace /></div>
+          <div style={{ display: space === 'chat' ? 'block' : 'none' }}><ChatSpace remote={remote} /></div>
         )}
         {space === 'chat' && currentState !== 'active' && <Planned label="Chat Mother" state={currentState} />}
         {space === 'memory' && currentState === 'active' && <MemorySpace />}
@@ -652,7 +658,7 @@ export default function App() {
         {space === 'link' && currentState === 'active' && <LinkSpace />}
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
-        {space === 'settings' && <SettingsSpace />}
+        {space === 'settings' && <SettingsSpace remote={remote} />}
         {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
