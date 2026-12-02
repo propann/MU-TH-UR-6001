@@ -1,3 +1,5 @@
+import { readCached } from "../../core/doc-cache.js";
+import { join } from "node:path";
 import type { DocumentStore } from "../document-store.js";
 import type { VaultManager } from "../vault-manager.js";
 
@@ -65,7 +67,14 @@ export async function handleDocsRoute(
       const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
       if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
-      sendJson(response, 200, await store.read(rel));
+      try {
+        sendJson(response, 200, await store.read(rel));
+      } catch (err) {
+        // Coffre indisponible (FUSE mort, hors ligne) : repli sur le cache local versionné.
+        const cached = await readCached(join(vaults.controlHomeDir, "doc-cache"), vaultQuery, rel);
+        if (!cached) throw err;
+        sendJson(response, 200, { content: cached.content.toString(), sha256: cached.sha256, fromCache: true, vault: vaultQuery });
+      }
       return true;
     }
     if (path === "/api/docs/attachment" && method === "GET") {

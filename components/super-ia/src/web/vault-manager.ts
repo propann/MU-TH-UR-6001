@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, readdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { DocumentStore, extractLinks, parseFrontmatter } from "./document-store.js";
+import { mirrorVault } from "../core/doc-cache.js";
 
 export type VaultMode = "read-only" | "read-write";
 
@@ -47,6 +48,9 @@ export class VaultManager {
   private mounts = new Map<string, VaultMount>();
   private defaultVault: string | null = null;
   private constructor(private controlHome: string, private memoryRoot: string, private file: string) {}
+
+  /** Home de contrôle (index, cache documentaire local, configuration) — lecture seule. */
+  get controlHomeDir(): string { return this.controlHome; }
 
   static async open(controlHome: string, memoryRoot: string): Promise<VaultManager> {
     const file = join(controlHome, "vaults.json");
@@ -216,6 +220,8 @@ export class VaultManager {
     const index: VaultIndex = { files, links, backlinks, scannedAt: new Date().toISOString() };
     await mkdir(join(this.controlHome, "vault-index"), { recursive: true });
     await writeFile(this.indexFile(id), JSON.stringify(index), { encoding: "utf8", mode: 0o600 });
+    // Cache documentaire local versionné (autonomie hors ligne) — best effort, jamais bloquant.
+    try { await mirrorVault(join(this.controlHome, "doc-cache"), id, mount.root); } catch { /* cache indisponible : le coffre reste la source */ }
     return { added, modified, removed, files: Object.keys(files).length, scannedAt: index.scannedAt };
   }
 
