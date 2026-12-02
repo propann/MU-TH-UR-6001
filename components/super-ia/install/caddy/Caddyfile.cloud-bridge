@@ -1,8 +1,11 @@
-# NETWORK-09 — Pont cloud (IONOS/Coolify -> Tailscale -> Alpha). Aucun secret en clair.
+# NETWORK-09B — Pont cloud (IONOS/Coolify -> Tailscale -> Alpha). Aucun secret en clair.
 # Recette : écoute loopback 18444. Production : domaine mu-th-ur-6001.duckdns.org, TLS Let's Encrypt.
-# Règles : TLS upstream TOUJOURS validé (jamais désactivé), SNI par défaut (mother-alpha.tail872a97.ts.net),
-# SSE sans buffering (flush_interval -1), authentification obligatoire, aucune origine wildcard,
-# le jeton interne Bearer n'est injecté que par le Caddy local d'Alpha (8443), jamais ici.
+# Séparation des authentifications :
+#   1) utilisateur Cloud = basicauth ci-dessous (UN seul mot de passe navigateur) ;
+#   2) technique Cloud -> Alpha = identité Tailscale du nœud tag:cloud (ACL tag:cloud -> tag:alpha:443) ;
+#   3) Bearer interne Gateway = injecté UNIQUEMENT par le Caddy local d'Alpha (127.0.0.1:8443), jamais ici.
+# Règles : TLS upstream TOUJOURS validé, SNI mother-alpha.tail872a97.ts.net,
+# SSE sans buffering (flush_interval -1), aucune origine wildcard.
 {
 	auto_https off
 }

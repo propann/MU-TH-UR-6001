@@ -1,0 +1,24 @@
+# NETWORK-09B — Private Gateway de recette : 127.0.0.1:3240 -> 127.0.0.1:3220. PRÉPARÉ, non activé.
+[Unit]
+Description=Private Gateway (recette) — 127.0.0.1:3240
+Requires=mother-core-recette.service
+After=mother-core-recette.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azoth/n06a-convergence/components/super-ia
+Environment=MOTHER_CONTROL_HOME=/home/azoth/.local/share/mother-recette
+Environment=MOTHER_GATEWAY_PORT=3240
+Environment=MOTHER_GATEWAY_BACKEND_PORT=3220
+Environment=MOTHER_GATEWAY_PUBLIC_ORIGINS=https://mother-alpha.tail872a97.ts.net,https://mu-th-ur-6001.duckdns.org
+ExecStart=/usr/bin/node dist/web/private-gateway.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5; do code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3240/healthz); [ "$code" = "401" ] && exit 0; sleep 1; done; exit 1'
+
+[Install]
+WantedBy=default.target
