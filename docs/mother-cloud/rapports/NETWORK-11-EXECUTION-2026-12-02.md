@@ -32,3 +32,19 @@ Voir `docs/mother-cloud/NETWORK-11-COOLIFY-RECETTE.md`. Aucune application Cooli
 
 ## 6. Rollback
 - `tailscale down` / retrait du nœud `mother-cloud` dans la console admin ; aucune ACL/tag appliqué donc rien à retirer côté ACL. Aucun impact Alpha/Beta/Coolify/DuckDNS.
+
+## 7. Clôture — qualification transport (2026-12-02, sans credentials Alpha)
+1. **HTTPS depuis conteneur Docker isolé** (`docker run --rm --network bridge curlimages/curl:8.10.1`, `--resolve mother-alpha.tail872a97.ts.net:443:100.67.97.17`) : **HTTP/2 401**, `server: Caddy`, `www-authenticate: Basic realm="restricted"` — conforme (auth requise). Conteneur supprimé après test.
+2. **DNS** : MagicDNS actif (`--accept-dns=true`, suffix `tail872a97.ts.net`) — `mother-alpha.tail872a97.ts.net` → 100.67.97.17, `mother-cloud.tail872a97.ts.net` → 100.95.193.27. DNS public inchangé : `mu-th-ur-6001.duckdns.org` → 87.106.53.52 (DuckDNS non modifié).
+3. **Permissions Tailscale effectives** (depuis mother-cloud vers 100.67.97.17) : 443 **ouvert**, 22 ouvert (à couvrir par l'ACL 443-only si décidée), 3220/3230/3240/8443/11434/8000 **bloqués**. Ping 3/3 ~49 ms (DERP).
+4. **Config réseau requise pour Mother Gateway (Coolify)** : le conteneur gateway doit résoudre `mother-alpha.tail872a97.ts.net` — DNS Docker standard insuffisant → **`dns: [100.100.100.100]`** (MagicDNS Tailscale) ou `extra_hosts` vers 100.67.97.17 ; sortie via interface Tailscale du nœud (prouvée depuis conteneur bridge). TLS upstream avec SNI conservé, `flush_interval -1` pour le SSE. Secret `MOTHER_ALPHA_BASIC` en runtime only.
+5. **Port 18443 sur web-01 : LIBRE** (recette possible ; le 8443 hôte est déjà bindé en 127.0.0.1 par le gateway existant).
+6. **Sauvegardes volumes Mother préparées** : volumes `y114azzk2mof33m88id7qfaj_mother-state` (152K), `_mother-vault` (8K), `_wg-config` — script `scripts/backup-mother-volumes.sh` préparé sur web-01 (restic absent, `RESTIC_REPOSITORY` à fournir par l'opérateur ; `RESTIC_PASSWORD` côté coffre local). Exécution non lancée (pas de repo configuré).
+7. Test authentifié (200 + SSE) : **action opérateur**, hors périmètre agent.
+
+## 8. Paramètres transmis à ChatGPT pour finaliser le Cloud
+- Nœud : `mother-cloud` 100.95.193.27, MagicDNS `mother-cloud.tail872a97.ts.net`, tailnet `tail872a97.ts.net`.
+- Cible : `https://mother-alpha.tail872a97.ts.net` (443, tailnet-only, Basic user `mother`).
+- Depuis conteneur : DNS via 100.100.100.100 ou extra_hosts 100.67.97.17 ; transport déjà qualifié (401).
+- Ports web-01 : 18443 libre ; 8443 déjà utilisé en loopback par le gateway existant.
+- Aucun secret transmis ; `MOTHER_ALPHA_BASIC` reste runtime côté Coolify.
