@@ -36,8 +36,19 @@ DISTRIBUTED-01 est différée au profit d'ARCADE-01. Préserver toute branche ou
 Extraire seulement la section Arcade, conserver les commandes pertinentes, thèmes Debian/Kali/NOSTROMO indépendants des packs pédagogiques. Réutiliser Strudel (intégration sonic-repl) via adaptateur isolé ; transcrire seulement les compositions autorisées, sinon créer des patterns originaux. Jeu simulé sans exécution de shell. Distribution autonome web/HTML, puis intégration Mother et Coolify après recette. Ne pas versionner archives privées ni ressources sans droits.
 
 ## Ordre de qualification
-Network → AI Lab/LiteLLM → Memory → Watch → Sonic → Arcade → Asset Store → Photo Lab → Darkroom → Creative Lab → Quant → recette générale et release.
+Network → Engineering Console et socle de nettoyage → AI Lab/LiteLLM → Memory → Watch → Sonic → Arcade → Asset Store → Photo Lab → Darkroom → Creative Lab → Quant → recette générale et release.
 Cet ordre n'interdit pas la préparation isolée d'Arcade. Aucun atelier déclaré stable sans preuve actuelle.
+
+## Backlog approuvé — Engineering Console et nettoyage (2026-12-02)
+| Mission | Objectif | Critères de sortie |
+|---|---|---|
+| CONSOLE-01 | Audit ConsoleManager SSH, CLI, registre V06 et routes existantes | Inventaire et modèle de permissions ; aucun second ordonnanceur |
+| CONSOLE-02 | Terminal opérateur local, diagnostics, test runner et Git Control en lecture | PTY/ANSI/resize si nécessaire, arrêt, délais, sorties bornées, tests et rapports ; shell libre interdit via passerelle et aux IA |
+| CLEAN-01 | Cartographie du code mort, doublons, dépendances, scripts et routes historiques | Preuves par références, imports dynamiques, points d'entrée et tests ; liste de suppressions proposée, pas de suppression aveugle |
+| CLEAN-02 | Nettoyage incrémental par composant | Baseline avant/après, tests, build, diff minimal, documentation et rollback ; préserver adaptateurs actifs et données |
+| DOC-GIT-01 | Harmoniser documentation et branches après qualification | Références SHA, état réel, guide opérateur, inventaire Git, revue avant fusion ou suppression |
+
+Statut : à faire après NETWORK-07/08 ; Beta poursuit Arcade sans changement de périmètre. Console : réutiliser components/super-ia/src/web/console.ts et les contrats existants ; shell opérateur strictement local avec authentification indépendante, pas de sudo implicite, pas de secrets dans les journaux. Tests automatisés via catalogue de tâches typées autorisées, sans commande arbitraire, avec annulation, isolation et limites. Terminal Arcade toujours simulé et séparé. Le nettoyage accompagne ensuite chaque atelier, sans réécriture globale ni changement de production. Les décisions de suppression sont soumises à revue opérateur.
 
 ## Définition de terminé
 - Branche dédiée, base SHA, fichiers et contrat d'interface annoncés.
