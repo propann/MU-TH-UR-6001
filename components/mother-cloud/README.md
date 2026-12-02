@@ -1,43 +1,20 @@
-# components/mother-cloud — paquet Coolify Mother Cloud (FIX-CLOUD-01)
+# Mother Cloud — autonomie documentaire (recette)
 
-Branche : `feat/mother-cloud-coolify`. Plan qualifié localement (simulation Coolify,
-données synthétiques) — voir `docs/mother-cloud/rapports/FIX-CLOUD-01.md`.
+Branche `feat/cloud-coolify-autonomy`, dérivée de NETWORK-09B. Ne pas remplacer l'application Coolify active. NETWORK-10B @9b1f7be rapporte Alpha persistant ; intégration ultérieure, pas de changement des fichiers Alpha.
 
-## Config Coolify exacte
+## Coolify
+Créer une application de recette distincte, Docker Compose, source propann/MU-TH-UR-6001, branche ci-dessus, Base Directory /components/mother-cloud, Compose Location /docker-compose.yml. Service public unique mother-gateway:8443. Choisir un domaine de recette distinct dont le DNS et TLS sont effectivement configurés ; MOTHER_PUBLIC_HOST doit être ce nom exact sans schéma ni port. MOTHER_CLOUD_LOOPBACK_PORT=18443 (vérifier libre). MOTHER_GATEWAY_BASIC_HASH : bcrypt secret runtime uniquement. MOTHER_ALLOWED_HOSTS=mother-core. MOTHER_RAG_LEXICAL_ONLY=1. Désactiver auto-deploy jusqu'à qualification. Ne jamais associer le domaine officiel à deux applications.
 
-- Type : **Docker Compose**, source `github.com/propann/MU-TH-UR-6001`, branche `feat/mother-cloud-coolify`
-- **Base Directory** : `/components/mother-cloud`
-- **Docker Compose Location** : `/docker-compose.yml`
-- Domaine : `mu-th-ur-6001.duckdns.org` (A → 87.106.53.52), TLS Let's Encrypt via Traefik
+Vérifier que les volumes et le nom de projet effectifs sont distincts de la production dans Coolify avant démarrage. Aucun montage du coffre réel ; données synthétiques uniquement.
 
-## Architecture
+## Fonctionnement
+Desktop compilé en mode cloud : Memory seul, sans chat ni montage de coffre arbitraire. Le coffre natif est /state/docs (volume mother-state). /vault reste en lecture seule. Pas de PostgreSQL, MinIO ou Qdrant ajouté : moteur existant conservé. Gateway : allowlist de routes documentaires, contrôle Host et Origin exact, Basic Auth, identifiants retirés avant Core. Chat retourne 503 tant que le pont Alpha n'est pas qualifié. Aucun accès console, connect, montage, quant.
 
-```
-Internet ──HTTPS──▶ Traefik/Coolify ──▶ mother-gateway (Caddy :8443, basic auth, bind 127.0.0.1:8443)
-                                          │ réseau mother-private (internal)
-                                          ▼
-                              mother-core :3230 (0.0.0.0 conteneur, AUCUN port hôte, allowlist Host)
-                              mother-storage (volume mother-vault, ro)
-                              [profil vpn]  mother-relay (WireGuard)
-                              [profil backup] restic-backup
-```
+## Recette obligatoire
+CI et build à vérifier ; puis créer, lire, rechercher, modifier une note, conflit SHA, versions, corbeille/restauration. Redémarrer le core sans supprimer le volume, relire la note. Tester sans Alpha. Sans authentification : 401 ; mauvaise origine ou origine absente pour écritures : 403 ; routes admin : 404 ; chat : 503 ; healthz minimal public. Tester URLs ambiguës, accès aux pièces jointes, absence de fuite d'identifiants. Vérifier le navigateur réel. Les tests ne sont pas déclarés passants avant exécution.
 
-Corrections vs f73274c : plus de `network_mode: service:mother-gateway` (cause du
-`PID from pipe: EOF` de runc), Caddyfile embarqué dans l'image gateway, plus de
-`${VAR:?...}` sur les secrets (build-time.env sans secrets suffit), WG/backup en profils.
+## Sauvegarde et rollback
+Volumes distincts, jamais down -v. Le profil restic inclut désormais state et vault ; ne pas sauvegarder les bases actives sans snapshot cohérent (arrêt contrôlé du core pour première recette). Sauvegarde sur même VPS insuffisante : export chiffré hors VPS et restauration à qualifier. Aucun import Drive réel. Rollback : arrêter uniquement la recette et conserver ses volumes ; ne pas couper Tailscale Serve Alpha. La production garde son domaine et son commit actuel.
 
-## Fichiers
-
-- `docker-compose.yml` — stack officielle
-- `Dockerfile` — image core (multi-stage, node:22-bookworm-slim, USER node)
-- `gateway/` — image gateway reproductible (Dockerfile + Caddyfile + entrypoint.sh)
-- `coolify-app.yml` — fiche Coolify + matrice des variables (buildtime/runtime/secret)
-- `.env.example` — noms de variables uniquement
-
-## Règles
-
-- Secrets runtime uniquement (`MOTHER_GATEWAY_BASIC_HASH`, `RESTIC_PASSWORD`), jamais
-  en build-time, jamais en clair. Échapper `$$` si transit par fichier .env.
-- Aucun port UDP publié (pare-feu IONOS inchangé). Ne pas toucher aux autres apps Coolify.
-- `docker compose down` sans `-v` uniquement (jamais de suppression de volumes).
-- Coffre documentaire en lecture seule pendant la recette Cloud.
+## Suite
+Intégrer NETWORK-10B après revue, enrôler IONOS, qualifier TLS/ACL/credentials distincts et les interdictions d'outils du chat côté serveur avant publication. Pas de nouveau jeu ni de migration réelle avant connexion et consolidation Git.
