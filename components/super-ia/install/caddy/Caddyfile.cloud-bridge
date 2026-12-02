@@ -18,6 +18,10 @@ http://127.0.0.1:18444 {
 	reverse_proxy https://mother-alpha.tail872a97.ts.net:443 {
 		header_up Host mother-alpha.tail872a97.ts.net
 		header_up X-Forwarded-Proto https
+		# NETWORK-10A : le pont authentifie l'utilisateur (basicauth ci-dessus) puis
+		# REMPLACE les credentials applicatifs par ceux d'Alpha (secret runtime, jamais versionné).
+		# L'identité Tailscale (tag:cloud) n'est PAS une authentification applicative.
+		header_up Authorization "Basic {$MOTHER_ALPHA_BASIC}"
 		flush_interval -1
 	}
 }

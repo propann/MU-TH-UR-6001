@@ -7,7 +7,7 @@ After=mother-gateway-recette.service
 [Service]
 Type=simple
 # Caddy via conteneur éphémère ou binaire ; ici binaire supposé /usr/bin/caddy (à installer hors recette si absent).
-ExecStart=/usr/bin/caddy run --config /home/azoth/.local/share/mother-recette/Caddyfile --adapter caddyfile
+ExecStart=/usr/bin/docker run --rm --name mother-caddy-recette --network host -v /home/azoth/.local/share/mother-recette/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.8.4-alpine
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=10

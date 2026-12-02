@@ -8,7 +8,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory=/home/azoth/n06a-convergence/components/super-ia
 Environment=MOTHER_CONTROL_HOME=/home/azoth/.local/share/mother-recette
-ExecStart=/usr/bin/node dist/index.js web serve --port 3220 --host 127.0.0.1
+ExecStart=/home/azoth/.local/bin/node dist/index.js web serve --port 3220 --host 127.0.0.1
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=10
