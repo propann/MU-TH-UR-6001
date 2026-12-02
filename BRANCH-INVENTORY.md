@@ -86,7 +86,7 @@ Légende : ahead/behind = commits propres / commits de la base manquants. files 
 
 - 6 PR ouvertes détectées (branches protégées : `feat/mother-link`, `feat/mother-tool-guard`, `ci/mother-ai-lab`, `fix/quant-research-ci`, `feat/sonic-lab-finition`, `develop`).
 - 1 worktree actif (clone principal). Aucun déploiement local ne dépend d'une branche supprimable.
-- **Vague 1 — 37 branches contenues dans `integration/nostromo-v2-unified` (`merge-base --is-ancestor` OUI), sans PR ouverte, hors liste de conservation. Toutes taguées `archive/<branche>` (42 tags archive au total).**
+- **Vague 1 — 35 branches contenues (recalcul 2026-12-02 : 35 = liste = tags archive ; le chiffre 37 était une erreur de comptage initial)** dans `integration/nostromo-v2-unified` (`merge-base --is-ancestor` OUI), sans PR ouverte, hors liste de conservation. Toutes taguées `archive/<branche>` (42 tags archive au total).**
 
 Liste exacte proposée pour suppression (EN ATTENTE de validation opérateur — aucune suppression exécutée) :
 
@@ -129,3 +129,10 @@ workstation/pop-os-v2
 ```
 
 Conservées : Cloud (`feat/fix-cloud-02`, `feat/nostromo-infra-01`, `feat/mother-private-cloud-study`, `integration/mother-cloud-rc2`, `feat/mother-cloud-coolify`), sécurité (`feat/nostromo-02`, `feat/link-security-01`), Memory UX (`feat/mother-memory-ux`), Quant (`research/quant-lab-v2`, `feat/eio-hyperliquid-recherche`, `feat/quant-trading-independant`), Sonic (`feat/sonic-lab-finition` + PR #4), fondations NOSTROMO, `main`, `develop`, branches avec PR ouvertes.
+
+## NOSTROMO-05B LOT 1 (2026-12-02)
+
+- **Écart corrigé** : vague 1 = **35 branches** (recalcul : 35 contenues = 35 listées = 35 tags `archive/*` wave 1 ; 42 tags archive au total). Le « 37 » était une erreur de comptage initiale, corrigée dans ce fichier, AGENTS.md et le rapport NOSTROMO-05A.
+- **Sauvegarde déplacée et vérifiée** : `~/.local/share/mother-backups/MU-TH-UR-6001-backup-nostromo05b.bundle` (2,9 Mo, mode 600, hors /tmp). Restauration testée par clone réel : HEAD = c822745, 797 commits, 42 tags archive, 35 branches distantes.
+- **Recontrôles** : 6 PR ouvertes (branches protégées inchangées), 1 worktree, CI GitHub Actions : Mother Link OK, Mother AI Lab en failure (préexistant, branche ci/mother-ai-lab non touchée), instances 3220/3230 actives.
+- **Aucune branche supprimée** : aucune validation opérateur reçue à ce stade. Liste d'attente inchangée (35 branches, toutes taguées).

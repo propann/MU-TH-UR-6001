@@ -5,7 +5,7 @@ Base : `integration/nostromo-v2-unified` @ 6ac4f571. Date : 2026-12-01/02.
 ## LOT 1 — Nettoyage Git contrôlé
 
 - Inventaire actualisé dans `BRANCH-INVENTORY.md` (60 branches distantes, 6 PR ouvertes détectées, 1 worktree).
-- **Vague 1 préparée, NON exécutée** : 37 branches contenues dans `integration/nostromo-v2-unified`, sans PR ouverte, hors liste de conservation (Cloud, sécurité, Memory UX, Quant, Sonic, fondations). Chacune taguée `archive/<branche>` (42 tags archive au total, poussés). Liste exacte publiée dans BRANCH-INVENTORY.md — **suppression en attente de validation opérateur**. Aucun force-push.
+- **Vague 1 préparée, NON exécutée** : 35 branches (chiffre corrigé, 2026-12-02) contenues dans `integration/nostromo-v2-unified`, sans PR ouverte, hors liste de conservation (Cloud, sécurité, Memory UX, Quant, Sonic, fondations). Chacune taguée `archive/<branche>` (42 tags archive au total, poussés). Liste exacte publiée dans BRANCH-INVENTORY.md — **suppression en attente de validation opérateur**. Aucun force-push.
 
 ## LOT 2 — Intégration Memory UX (V19)
 
