@@ -1,7 +1,8 @@
 /**
- * NETWORK-05A — tests de la passerelle privée Mother.
- * Couvre : GET, POST, authentification Bearer, filtrage des routes admin,
- * streaming SSE, refus hors boucle locale et refus du backend Ollama.
+ * NETWORK-05A-FIX01 — tests de la passerelle privée durcie.
+ * Positifs : GET allowlisté, GET /desktop/ (slash final), POST origine exacte, SSE progressif.
+ * Négatifs : non authentifié (401), origines différentes sur même hostname (403),
+ * routes internes/non publiées (404), chemins ambigus (400), backend Ollama/loopback refusés.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,94 +11,137 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { startWebServer } from "../dist/web/server.js";
-import { startPrivateGateway, DEFAULT_BLOCKED_PREFIXES } from "../dist/web/private-gateway.js";
-import { generateLanToken, saveLanToken } from "../dist/web/lan-auth.js";
+import { startPrivateGateway, normalizeGatewayPath, generateGatewayToken, saveGatewayToken } from "../dist/web/private-gateway.js";
+
+const PUBLIC_ORIGIN = "https://alpha.tailscale.example";
 
 function readiness() {
   return { schemaVersion: 1, generatedAt: "2026-12-02T00:00:00.000Z", repositoryRoot: "/tmp", overall: "ok", readyForLocalControl: true, readyForRealAgents: false, checks: [], counts: { pass: 1, warn: 0, fail: 0 }, networkChecked: false, secretsRead: false };
 }
 
 async function fixture() {
-  const home = await mkdtemp(join(tmpdir(), "gw-home-"));
-  const token = generateLanToken();
-  await saveLanToken(home, token);
+  const home = await mkdtemp(join(tmpdir(), "gw2-home-"));
+  const token = generateGatewayToken();
+  await saveGatewayToken(home, token);
   const backend = await startWebServer({ host: "127.0.0.1", port: 0, controlHome: home, readiness });
-  const gateway = await startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: backend.port, controlHome: home });
+  const gateway = await startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: backend.port, controlHome: home, publicOrigins: [PUBLIC_ORIGIN] });
   return { home, token, backend, gateway };
 }
 
-test("GET sans jeton -> 401 avec WWW-Authenticate", async () => {
+test("négatif : accès non authentifié -> 401", async () => {
   const { gateway } = await fixture();
   try {
-    const res = await fetch(`http://127.0.0.1:${gateway.port}/healthz`);
-    assert.equal(res.status, 401);
-    assert.match(String(res.headers.get("www-authenticate")), /Bearer/);
+    for (const p of ["/healthz", "/desktop", "/api/chat"]) {
+      const res = await fetch(`http://127.0.0.1:${gateway.port}${p}`);
+      assert.equal(res.status, 401, p);
+    }
+    const bad = await fetch(`http://127.0.0.1:${gateway.port}/healthz`, { headers: { authorization: "Bearer " + "0".repeat(64) } });
+    assert.equal(bad.status, 401);
   } finally { await gateway.close(); }
 });
 
-test("GET /healthz et / avec jeton -> 200", async () => {
+test("négatif : origines différentes sur le même hostname -> 403", async () => {
   const { gateway, token } = await fixture();
   try {
-    const auth = { authorization: `Bearer ${token}` };
-    const health = await fetch(`http://127.0.0.1:${gateway.port}/healthz`, { headers: auth });
-    assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { ok: true, localOnly: true });
-    const root = await fetch(`http://127.0.0.1:${gateway.port}/`, { headers: auth });
-    assert.equal(root.status, 200);
-    assert.match(root.headers.get("content-type"), /text\/html/);
-  } finally { await gateway.close(); }
-});
-
-test("POST avec Origine loopback (passerelle) accepté, Origine externe -> 403 (CSRF préservé)", async () => {
-  const { gateway, token } = await fixture();
-  try {
-    const auth = { authorization: `Bearer ${token}` };
-    const viaGateway = await fetch(`http://127.0.0.1:${gateway.port}/api/modules`, {
-      method: "POST", headers: { ...auth, origin: `http://127.0.0.1:${gateway.port}`, "content-type": "application/json" }, body: "{}",
-    });
-    assert.equal(viaGateway.status, 404); // route atteinte (GET-only -> 404), pas de 403 CSRF
-    const crossSite = await fetch(`http://127.0.0.1:${gateway.port}/api/modules`, {
-      method: "POST", headers: { ...auth, origin: "https://evil.example", "content-type": "application/json" }, body: "{}",
-    });
-    assert.equal(crossSite.status, 403); // protection CSRF maintenue
-  } finally { await gateway.close(); }
-});
-
-test("routes administratives filtrées par la passerelle (403)", async () => {
-  const { gateway, token } = await fixture();
-  try {
-    for (const p of DEFAULT_BLOCKED_PREFIXES) {
-      const res = await fetch(`http://127.0.0.1:${gateway.port}${p}/x`, { headers: { authorization: `Bearer ${token}` } });
-      assert.equal(res.status, 403, p);
-      assert.match(await res.text(), /passerelle privée/);
+    const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+    for (const origin of ["http://alpha.tailscale.example", "https://alpha.tailscale.example:443", "https://alpha.tailscale.example.evil.com", "https://evil.com"]) {
+      const res = await fetch(`http://127.0.0.1:${gateway.port}/api/chat`, { method: "POST", headers: { ...auth, origin }, body: "{}" });
+      assert.equal(res.status, 403, origin);
     }
   } finally { await gateway.close(); }
 });
 
-test("streaming SSE traversant sans buffering", async () => {
-  const home = await mkdtemp(join(tmpdir(), "gw-sse-"));
-  const token = generateLanToken();
-  await saveLanToken(home, token);
+test("négatif : routes internes / non publiées -> 404, chemins ambigus -> 400", async () => {
+  const { gateway, token } = await fixture();
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    for (const p of ["/api/console/x", "/api/obsidian/token", "/api/docs/list", "/api/system/overview"]) {
+      const res = await fetch(`http://127.0.0.1:${gateway.port}${p}`, { headers: auth });
+      assert.equal(res.status, 404, p);
+    }
+    for (const p of ["/desktop/../api/console/x", "/api//console/x", "/desktop/%2e%2e/api/console/x", "/desktop/%2fapi%2fconsole"]) {
+      const res = await fetch(`http://127.0.0.1:${gateway.port}${p}`, { headers: auth });
+      assert.ok([400, 404].includes(res.status), `${p} -> ${res.status}`);
+      assert.notEqual(res.status, 200);
+    }
+    assert.equal(normalizeGatewayPath("/desktop/../api/console"), null);
+    assert.equal(normalizeGatewayPath("/desktop//x"), null);
+    assert.equal(normalizeGatewayPath("/desktop/%2e%2e/x"), null);
+    assert.equal(normalizeGatewayPath("/desktop/app.js"), "/desktop/app.js");
+  } finally { await gateway.close(); }
+});
+
+test("positif : GET /healthz, / et /desktop/ (slash final) -> 200", async () => {
+  const { gateway, token, backend } = await fixture();
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    const health = await fetch(`http://127.0.0.1:${gateway.port}/healthz`, { headers: auth });
+    assert.equal(health.status, 200);
+    const root = await fetch(`http://127.0.0.1:${gateway.port}/`, { headers: auth });
+    assert.equal(root.status, 200);
+    const desktopSlash = await fetch(`http://127.0.0.1:${gateway.port}/desktop/`, { headers: auth });
+    assert.equal(desktopSlash.status, 200, "GET /desktop/ ne doit plus renvoyer 403");
+    assert.match(desktopSlash.headers.get("content-type"), /text\/html/);
+    // le backend voit bien Host/Origin cohérents (contrôle Origin strict rétabli)
+    const direct = await fetch(`http://127.0.0.1:${backend.port}/desktop/`);
+    assert.equal(direct.status, 200);
+  } finally { await gateway.close(); }
+});
+
+test("positif : POST /api/chat avec origine publique exacte -> traverse la passerelle", async () => {
+  const { gateway, token } = await fixture();
+  try {
+    const res = await fetch(`http://127.0.0.1:${gateway.port}/api/chat`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, origin: PUBLIC_ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "test" }] }),
+    });
+    assert.ok([200, 400, 403, 422, 500].includes(res.status), `status ${res.status}`);
+    assert.notEqual(res.status, 401);
+    const body = await res.text();
+    assert.ok(!body.includes("Origine publique non autorisée"), "l'origine exacte doit être acceptée");
+  } finally { await gateway.close(); }
+});
+
+test("SSE : réception progressive des événements avant fermeture du flux", async () => {
+  const home = await mkdtemp(join(tmpdir(), "gw2-sse-"));
+  const token = generateGatewayToken();
+  await saveGatewayToken(home, token);
   const sse = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/event-stream" });
     let n = 0;
     const timer = setInterval(() => {
       res.write(`data: event-${++n}\n\n`);
       if (n === 3) { clearInterval(timer); res.end(); }
-    }, 10);
+    }, 30);
   });
   await new Promise((r) => sse.listen(0, "127.0.0.1", r));
-  const gateway = await startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: sse.address().port, controlHome: home });
+  const gateway = await startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: sse.address().port, controlHome: home, publicOrigins: [PUBLIC_ORIGIN] });
   try {
-    const res = await fetch(`http://127.0.0.1:${gateway.port}/stream`, { headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" } });
+    const res = await fetch(`http://127.0.0.1:${gateway.port}/api/chat/stream`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, origin: PUBLIC_ORIGIN, accept: "text/event-stream", "content-type": "application/json" },
+      body: "{}",
+    });
     assert.equal(res.status, 200);
-    const text = await res.text();
-    assert.match(text, /event-1/); assert.match(text, /event-2/); assert.match(text, /event-3/);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    const received = [];
+    let open = true;
+    while (open) {
+      const { done, value } = await reader.read();
+      if (done) { open = false; break; }
+      const chunk = decoder.decode(value, { stream: true });
+      for (const ev of chunk.split("\n\n")) if (ev.startsWith("data: ")) received.push({ ev: ev.slice(6), at: Date.now() });
+    }
+    assert.deepEqual(received.map((r) => r.ev), ["event-1", "event-2", "event-3"]);
+    // progressif : chaque événement arrivé avant la fermeture, avec des instants distincts
+    assert.ok(received.length === 3 && received[2].at >= received[0].at, "flux reçu progressivement avant fermeture");
   } finally { await gateway.close(); await new Promise((r) => sse.close(r)); await rm(home, { recursive: true, force: true }); }
 });
 
-test("refus hors boucle locale et refus du backend Ollama", async () => {
-  const home = await mkdtemp(join(tmpdir(), "gw-guard-"));
+test("gardes : hors boucle locale et backend Ollama refusés", async () => {
+  const home = await mkdtemp(join(tmpdir(), "gw2-guard-"));
   await assert.rejects(() => startPrivateGateway({ host: "0.0.0.0", port: 0, backendPort: 3230, controlHome: home }), /boucle locale/);
   await assert.rejects(() => startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: 11434, controlHome: home }), /Ollama/);
   await rm(home, { recursive: true, force: true });

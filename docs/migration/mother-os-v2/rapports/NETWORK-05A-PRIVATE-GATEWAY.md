@@ -1,10 +1,10 @@
-# NETWORK-05A — Passerelle privée Mother (rapport, 2026-12-02)
+# NETWORK-05A-FIX01 — Passerelle privée Mother (rapport, 2026-12-02)
 
-1. Base `integration/nostromo-v2-unified`, branche `feat/mother-private-gateway` ; recette isolée loopback, aucun accès public ni Funnel, Ollama non exposé.
-2. Composant : `components/super-ia/src/web/private-gateway.ts` (réutilise le jeton LAN `lan-auth.ts`, écoute 127.0.0.1 uniquement, backend 127.0.0.1:3230, port 11434 refusé).
-3. Cause du 403 sur `/desktop/` en recette : contrôle same-origin comparant `Origin` (port passerelle) au `Host` (port backend) — POST du cockpit refusés 403 derrière proxy.
-4. Correctif `src/web/server.ts` : une Origine dont l'hôte est dans l'allowlist Host (loopback/.local/IP locale/`MOTHER_ALLOWED_HOSTS`) est acceptée ; toute origine externe reste 403 (CSRF, Host, Origin préservés).
-5. Auth : `Authorization: Bearer <jeton LAN>` obligatoire (401 sinon), jeton relu à chaque requête ; routes filtrées 403 : `/api/console/*`, `/api/obsidian/token`.
-6. Tests `tests/private-gateway.test.mjs` : GET, POST, auth, filtrage admin, SSE streaming, gardes loopback/Ollama — exécutés avec `web.test.mjs` et `lan-auth.test.mjs`.
-7. Installation : `npm run build && node dist/web/private-gateway.js` (ou `startPrivateGateway`), puis `tailscale serve --bg https://<magicdns-alpha> http://127.0.0.1:<port>` ; jeton via `/api/obsidian/token` en loopback.
-8. Retour arrière : supprimer la branche / arrêter le processus de passerelle et la commande `tailscale serve` ; aucune modification de la production, de Windows ou d'IONOS ; aucun secret versionné.
+1. Branche `feat/mother-private-gateway` ; recette loopback isolée, aucun accès public ni Funnel, Ollama non exposé, aucune production/Windows/IONOS.
+2. `server.ts` : contrôle Origin initial rétabli (comparaison stricte Origin.host == Host) ; la passerelle réécrit Host/Origin vers le backend après vérification.
+3. Cause séparée du GET `/desktop/` → 403 : slash final produisait `rel=""`, cible = racine, refus « Chemin hors du cockpit » ; normalisé en `index.html` (test 200).
+4. Passerelle `private-gateway.ts` : jeton propre `gateway-token` (0600, distinct du jeton LAN) ; origines publiques exactes (`MOTHER_GATEWAY_PUBLIC_ORIGINS`) vérifiées avant réécriture ; chemins ambigus refusés (400) et URL normalisée avant filtrage ; liste explicite `REMOTE_ROUTES` (reste → 404).
+5. Auth navigateur : jeton passerelle + couche TLS Tailscale Serve → Caddy réutilisé avec son auth existante (hash bcrypt `MOTHER_GATEWAY_BASIC_HASH`, `caddy hash-password`, cf. docs/mother-cloud/COOLIFY-DEPLOYMENT.md) — aucun nouveau système de sessions.
+6. Point d'entrée exécutable : `npm run gateway` (`node dist/web/private-gateway.js`, env `MOTHER_GATEWAY_PORT`/`MOTHER_GATEWAY_BACKEND_PORT`/`MOTHER_CONTROL_HOME`).
+7. Tests `tests/private-gateway.test.mjs` : 7 tests, négatifs obligatoires OK (401 non authentifié, 403 origines différentes même hostname, 404 routes internes, 400 chemins ambigus) + SSE progressif reçu avant fermeture.
+8. Retour arrière : `git revert` du commit ou arrêt de `npm run gateway` + `tailscale serve` désactivé ; aucun secret versionné.

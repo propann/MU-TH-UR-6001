@@ -737,18 +737,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         sendJson(response, 421, { error: "Host non autorisé." });
         return;
       }
-      // Requêtes à effet (toute méthode non GET) : l'origine doit correspondre à l'hôte
-      // OU appartenir à l'allowlist Host (loopback/.local/IP locale/MOTHER_ALLOWED_HOSTS).
-      // NETWORK-05A : corrige le 403 sur /desktop/ en recette derrière la passerelle privée
-      // (Origine http://127.0.0.1:<port-passerelle> vs Host du backend) ; la protection CSRF
-      // reste effective : une origine publique externe est toujours refusée (403).
+      // Requêtes à effet (toute méthode non GET) : l'origine doit correspondre à l'hôte.
       if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin) {
         let sameOrigin=false;
-        try{
-          const originUrl=new URL(String(request.headers.origin));
-          sameOrigin=originUrl.host===String(request.headers.host)
-            || isAllowedHostHeader(originUrl.hostname, actualPort, options.obsidianPort);
-        }catch{}
+        try{sameOrigin=new URL(request.headers.origin).host===request.headers.host;}catch{}
         if(!sameOrigin){sendJson(response,403,{error:"Action depuis une autre origine refusée."});return;}
       }
 
@@ -1478,7 +1470,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V07 : Mother Desktop (app Vite/React buildée, servie localement, sans CDN).
       if (request.method === "GET" && (url.pathname === "/desktop" || url.pathname.startsWith("/desktop/"))) {
         const desktopRoot = resolve(import.meta.dirname, "../../apps/mother-desktop/dist");
-        const rel = url.pathname === "/desktop" ? "index.html" : url.pathname.slice("/desktop/".length);
+        // NETWORK-05A-FIX01 : "/desktop/" (slash final) produisait rel="" -> cible = desktopRoot
+        // -> refus 403 "Chemin hors du cockpit" ; on normalise en index.html.
+        const rel = url.pathname === "/desktop" || url.pathname === "/desktop/" ? "index.html" : url.pathname.slice("/desktop/".length);
         const target = resolve(desktopRoot, rel);
         if (!target.startsWith(desktopRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du cockpit." }); return; }
         try {

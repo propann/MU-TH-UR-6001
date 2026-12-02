@@ -11,6 +11,7 @@
     "dev": "node server.ts",
     "start": "node server.ts",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "gateway": "node dist/web/private-gateway.js",
     "check": "npm run build && npm test",
     "doctor": "npm run build --silent && node dist/index.js doctor",
     "diagnose:chat": "node scripts/diagnostiquer-chat-local.mjs",
