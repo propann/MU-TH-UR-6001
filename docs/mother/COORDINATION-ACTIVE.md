@@ -32,6 +32,9 @@ DISTRIBUTED-01 est différée au profit d'ARCADE-01. Préserver toute branche ou
 - Beta : client ThinkPad. Aucun accès hors domicile qualifié.
 - Aucun Funnel, aucune publication directe Ollama, Docker, Quant. Authentification applicative indépendante du VPN.
 
+## Décision DNS — 2026-12-02
+L'opérateur confirme que mu-th-ur-6001.duckdns.org reste l'adresse officielle de Mother. MagicDNS/Tailscale reste le transport privé et l'accès de diagnostic. Architecture cible à qualifier : DuckDNS → IONOS/Coolify (HTTPS et contrôle d'accès) → Tailscale → passerelle privée Alpha. Ne pas pointer directement DuckDNS vers une IP Tailscale ni exposer Ollama/Core/console. Aucun changement IONOS ou DNS avant revue, autorisation opérateur, recette isolée et rollback. Conserver l'ancienne instance jusqu'à bascule validée. Mission NETWORK-09 : étude de la liaison VPS/Alpha, authentification, ACL, TLS, Host/Origin, SSE, panne Alpha et rollback ; aucune activation implicite.
+
 ## Arcade
 Extraire seulement la section Arcade, conserver les commandes pertinentes, thèmes Debian/Kali/NOSTROMO indépendants des packs pédagogiques. Réutiliser Strudel (intégration sonic-repl) via adaptateur isolé ; transcrire seulement les compositions autorisées, sinon créer des patterns originaux. Jeu simulé sans exécution de shell. Distribution autonome web/HTML, puis intégration Mother et Coolify après recette. Ne pas versionner archives privées ni ressources sans droits.
 
