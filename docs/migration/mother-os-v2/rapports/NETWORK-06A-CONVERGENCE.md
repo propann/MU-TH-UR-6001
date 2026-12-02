@@ -1,0 +1,8 @@
+# NETWORK-06A — Convergence & Qualification (rapport, 2026-12-02)
+
+1. Worktree isolé `/home/azoth/n06a-convergence`, branche `test/network-06-convergence` (base `integration/nostromo-v2-unified` @a837416). Modifications utilisateur préservées (travail principal intact).
+2. LOT 1 — commits intégrés : `feat/mother-private-gateway` @604615a et `feat/mother-desktop-remote` @ff5bf74, fusionnés par 2 merge commits sans aucun conflit (aucun conflit frontend à transmettre).
+3. LOT 2 — builds propres : `tsc` super-ia OK, `vite build` Mother Desktop OK (dist non modifiée manuellement). Tests : 21/21 OK (private-gateway, connection-remote, web, lan-auth). Aucune erreur.
+4. LOT 3 — qualification réelle (ports libres, controlHome temporaire) : sans auth → 401 ; `/desktop/` → 200 HTML ; vrais assets JS/CSS servis ; `/healthz` et `/api/modules` → 200 ; jeton interne absent des headers/corps ; `/api/console/*` et `/api/obsidian/token` → 404 ; SSE 3 événements reçus, 1er avant fin effective du flux. **ALL OK**.
+5. Résultat Caddy : **BLOCAGE** — binaire `caddy` absent ; non installé (consigne). Chaîne Caddy → gateway non testée ; refus mauvais mot de passe (basicauth) non testé. Caddyfile validé par relecture seule.
+6. LOT 4 — routes Desktop indispensables non servies par `REMOTE_ROUTES` (non élargies, territoire ChatGPT) : `GET /api/chat/models`, `GET /api/system/overview`, `GET /api/ai/nodes`, `GET /api/connect/invitations`, `GET /api/connect/machines/*`, ainsi que `/api/docs/*`, `/api/vaults*`, `/api/watch/*`, `/api/assets*`, `/api/photos*`, `/api/reading/*`, `/api/speech*`, `/api/creative-lab/*`, `/api/darkroom/*`. Démarrage minimal OK (`/healthz`, `/api/connect/status`, `/api/modules`, `/api/chat` POST autorisés).
