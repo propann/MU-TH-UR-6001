@@ -1,4 +1,4 @@
-# NETWORK-09B — Caddy de recette : 127.0.0.1:8443 (basicauth + Bearer interne vers la gateway). PRÉPARÉ, non activé.
+# NETWORK-09B + AUTH-01 — Caddy de recette : 127.0.0.1:8443 (Bearer interne vers la gateway ; plus de basicauth, entrée privée tailnet-only). PRÉPARÉ, non activé.
 [Unit]
 Description=Caddy recette (NETWORK-09B) — 127.0.0.1:8443
 Requires=mother-gateway-recette.service
@@ -14,7 +14,7 @@ TimeoutStopSec=10
 KillMode=mixed
 StandardOutput=journal
 StandardError=journal
-ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5; do code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8443/healthz); [ "$code" = "401" ] && exit 0; sleep 1; done; exit 1'
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5; do code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8443/healthz); [ "$code" = "200" ] && exit 0; sleep 1; done; exit 1'
 
 [Install]
 WantedBy=default.target
