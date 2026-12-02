@@ -1,5 +1,7 @@
 # NETWORK-11 — IONOS / Tailscale (rapport, 2026-12-02, feat/network-11-ionos)
 
+> **Mise à jour 2026-12-02 (exécution réelle)** : l'accès SSH root a été validé manuellement par l'opérateur (clé `id_ionos_mother`) et l'enrôlement a été effectué depuis web-01 : nœud `mother-cloud` (100.95.193.27) Running, HTTPS IONOS→Alpha qualifié (401) depuis l'hôte et un conteneur isolé. Voir [rapports/NETWORK-11-EXECUTION-2026-12-02.md](rapports/NETWORK-11-EXECUTION-2026-12-02.md) et [NETWORK-11-COOLIFY-RECETTE.md](NETWORK-11-COOLIFY-RECETTE.md). Test SSE authentifié (200) : action opérateur restante.
+
 ## 1. Moyens d'accès vérifiés
 - IONOS Coolify `87.106.53.52:8000` → HTTP 302 (UI accessible). **SSH 22 : `Permission denied (publickey,password)`** pour debian@87.106.53.52 (clés locales refusées, cf. audit IONOS). Aucun token API en local. **Aucun accès shell IONOS disponible depuis Alpha** → enrôlement non effectué (consigne : arrêt des tentatives).
 - Tailnet : `mother-cloud` absent ; alpha/beta en ligne ; Serve 443 actif tailnet-only (NETWORK-10B non refait).
