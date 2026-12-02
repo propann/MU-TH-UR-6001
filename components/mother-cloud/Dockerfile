@@ -11,8 +11,9 @@ COPY components/super-ia/server.ts ./components/super-ia/server.ts
 COPY components/super-ia/scripts ./components/super-ia/scripts
 COPY components/super-ia/apps/mother-desktop/package*.json components/super-ia/apps/mother-desktop/tsconfig.json components/super-ia/apps/mother-desktop/vite.config.ts components/super-ia/apps/mother-desktop/index.html ./components/super-ia/apps/mother-desktop/
 COPY components/super-ia/apps/mother-desktop/src ./components/super-ia/apps/mother-desktop/src
+COPY components/super-ia/apps/mother-desktop/public ./components/super-ia/apps/mother-desktop/public
 RUN cd components/super-ia && npm ci --ignore-scripts && npm run build \
- && cd apps/mother-desktop && npm ci --ignore-scripts && MOTHER_DESKTOP_PROFILE=cloud npm run build
+ && cd apps/mother-desktop && npm ci --ignore-scripts && npm run build -- --mode cloud
 # Sonic Studio autonome : sonic-engine.html n'est produit QUE par build-embedded.mjs
 # (npm run build = vite build ne produit que index.html → /sonic 404, anomalie f73274c+).
 COPY components/super-ia/integrations/sonic-repl ./components/super-ia/integrations/sonic-repl
