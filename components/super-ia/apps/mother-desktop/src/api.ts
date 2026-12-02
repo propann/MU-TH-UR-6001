@@ -1,5 +1,9 @@
 // Client API Mother Desktop. Le jeton Bearer (si requis, ex. entrée LAN)
 // reste en mémoire uniquement — jamais dans localStorage ni dans le bundle.
+// NETWORK-05B : tous les chemins passent par resolveApiPath (mode LOCAL same-origin
+// ou DISTANT via URL de base HTTPS configurable) — requêtes API et streaming SSE préservés.
+import { resolveApiPath } from './connection';
+
 let bearerToken: string | null = null;
 
 export function setBearerToken(token: string | null): void {
@@ -11,13 +15,13 @@ function headers(extra: Record<string, string> = {}): Record<string, string> {
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: headers(), redirect: 'error' });
+  const res = await fetch(resolveApiPath(path), { headers: headers(), redirect: 'error' });
   if (!res.ok) throw new Error(`HTTP ${res.status} sur ${path}`);
   return (await res.json()) as T;
 }
 
 async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiPath(path), {
     method,
     headers: headers({ 'Content-Type': 'application/json' }),
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -70,7 +74,7 @@ export async function chatStream(
   onEvent: (event: { type: string; [k: string]: unknown }) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/chat?stream=1', {
+  const res = await fetch(resolveApiPath('/api/chat?stream=1'), {
     method: 'POST',
     headers: headers({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),

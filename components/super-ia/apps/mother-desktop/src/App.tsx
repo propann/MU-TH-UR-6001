@@ -14,6 +14,7 @@ import VoiceLab from './VoiceLab';
 import { speak as voiceSpeak, stopVoice, type VoicePreset } from './voice';
 import CreativeLabSpace from './CreativeLab';
 import { loadPrefs, savePrefs } from './ui';
+import { loadConnectionConfig, saveConnectionConfig, normalizeBaseUrl, testConnection, type ConnectionConfig, type ConnectionTestResult } from './connection';
 
 type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
 
@@ -453,10 +454,69 @@ function LinkSpace() {
 function SettingsSpace() {
   const [tokenInput, setTokenInput] = useState('');
   const [saved, setSaved] = useState(false);
+  // NETWORK-05B : modes LOCAL (same-origin via la passerelle) / DISTANT (URL HTTPS).
+  const [connCfg, setConnCfg] = useState<ConnectionConfig>(() => loadConnectionConfig());
+  const [connSaved, setConnSaved] = useState(false);
+  const [urlError, setUrlError] = useState('');
+  const [test, setTest] = useState<ConnectionTestResult | null>(null);
+  const [testBusy, setTestBusy] = useState(false);
+
+  const applyConn = () => {
+    setUrlError(''); setConnSaved(false);
+    try {
+      const baseUrl = connCfg.mode === 'distant' ? normalizeBaseUrl(connCfg.baseUrl) : '';
+      if (connCfg.mode === 'distant' && !baseUrl) throw new Error('URL HTTPS requise en mode DISTANT.');
+      saveConnectionConfig({ mode: connCfg.mode, baseUrl });
+      setConnCfg({ mode: connCfg.mode, baseUrl });
+      setConnSaved(true);
+    } catch (e) { setUrlError(e instanceof Error ? e.message : String(e)); }
+  };
+
+  const runTest = async () => {
+    setTestBusy(true); setTest(null);
+    try { setTest(await testConnection()); } finally { setTestBusy(false); }
+  };
+
   return (
     <div>
       <h1>Settings</h1>
-      <div className="panel" style={{ maxWidth: 520 }}>
+      <div className="panel" style={{ maxWidth: 560, marginBottom: 12 }}>
+        <h2>Connexion au serveur Mother</h2>
+        <p className="muted">
+          <strong>LOCAL</strong> : architecture same-origin — la passerelle sert <code>/desktop</code> et <code>/api</code> ensemble (recommandé).
+          <strong> DISTANT</strong> : URL HTTPS du serveur Mother (ex. via le nom Tailscale de la passerelle). Aucun mot de passe n'est stocké.
+        </p>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <select
+            value={connCfg.mode}
+            aria-label="Mode de connexion"
+            onChange={(e) => { setConnCfg((c) => ({ ...c, mode: e.target.value as ConnectionConfig['mode'] })); setConnSaved(false); setTest(null); }}
+          >
+            <option value="local">LOCAL (same-origin)</option>
+            <option value="distant">DISTANT (HTTPS)</option>
+          </select>
+          <input
+            style={{ minWidth: 240, flex: 1 }}
+            placeholder="https://… (mode DISTANT)"
+            value={connCfg.baseUrl}
+            disabled={connCfg.mode !== 'distant'}
+            onChange={(e) => { setConnCfg((c) => ({ ...c, baseUrl: e.target.value })); setConnSaved(false); }}
+          />
+          <button onClick={applyConn}>Appliquer</button>
+          <button onClick={() => void runTest()} disabled={testBusy}>{testBusy ? 'Test…' : 'Tester la connexion'}</button>
+        </div>
+        {urlError && <p className="error">{urlError}</p>}
+        {connSaved && <p className="muted">Configuration enregistrée (mode + URL uniquement, aucun secret).</p>}
+        {test && (
+          <p style={{ marginTop: 6 }}>
+            <span className={`badge ${test.state === 'connected' ? 'ok' : test.state === 'auth-required' ? 'planned' : 'err'}`}>
+              {test.state === 'connected' ? 'CONNECTÉ' : test.state === 'auth-required' ? 'AUTHENTIFICATION REQUISE' : 'INACCESSIBLE'}
+            </span>{' '}
+            <span className="muted">{test.detail}</span>
+          </p>
+        )}
+      </div>
+      <div className="panel" style={{ maxWidth: 560 }}>
         <h2>Authentification</h2>
         <p className="muted">En accès loopback ({window.location.host}), aucun jeton n'est requis. Sur l'entrée LAN (8765), saisis le jeton Bearer : il reste en mémoire vive uniquement, jamais dans localStorage ni dans le bundle.</p>
         <div className="row">
