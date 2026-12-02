@@ -97,6 +97,8 @@ export interface WebServerOptions {
   embedding?: Embedding | null;
   speech?: SpeechEngine;
   webTransport?: WebFetchTransport;
+  /** In-process test seam: never configurable by HTTP clients or environment. */
+  localChatTransport?: (init: RequestInit) => Promise<Response>;
 }
 
 export interface RunningWebServer {
@@ -678,8 +680,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const conversationLocks = new Set<string>();
   const documentBudget = new BoundedSearch(5000);
   const motherMetrics = new MotherMetrics();
-  const targets = configuredChatTargets(process.env.SUPERIA_LOCAL_CHAT_TARGETS);
-  const linkTargets = configuredLinkTargets(process.env.SUPERIA_MOTHER_LINK_TARGETS);
+  const targets = options.localChatTransport ? [] : configuredChatTargets(process.env.SUPERIA_LOCAL_CHAT_TARGETS);
+  const linkTargets = options.localChatTransport ? [] : configuredLinkTargets(process.env.SUPERIA_MOTHER_LINK_TARGETS);
   const chatPool = targets.length || linkTargets.length ? new ChatNodePool(targets,undefined,undefined,undefined,linkTargets) : undefined;
   const consoles = new ConsoleManager();
   const moduleRegistry = createModuleRegistry();
@@ -1157,7 +1159,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const remainingMs = inferenceDeadline - Date.now();
           if (clientAbort.signal.aborted) throw new Error("La requête a été annulée par le client.");
           if (remainingMs <= 0) throw new Error("Délai maximal de 3 minutes dépassé pendant la réponse du modèle local.");
-          const upstreamRequest = lease?.request ?? ((init:RequestInit)=>fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat",init));
+          const upstreamRequest = options.localChatTransport ?? lease?.request ?? ((init:RequestInit)=>fetch(lease?.url ?? "http://127.0.0.1:11434/api/chat",init));
           const upstream = await upstreamRequest({
             method: "POST", redirect: "error",
             headers: { "content-type": "application/json" },
