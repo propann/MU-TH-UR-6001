@@ -1,0 +1,33 @@
+name: Mother Cloud autonomy
+on:
+  push:
+    branches: [feat/cloud-coolify-autonomy]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: components/mother-cloud
+    env:
+      MOTHER_PUBLIC_HOST: mother-autonomy.invalid
+      MOTHER_CLOUD_LOOPBACK_PORT: "18443"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose and build
+        run: |
+          docker network create coolify
+          docker compose config --quiet
+          docker compose build
+      - name: Start isolated synthetic recipe
+        run: |
+          export MOTHER_GATEWAY_BASIC_HASH="$(docker run --rm caddy:2-alpine caddy hash-password --plaintext 'synthetic-recipe-only')"
+          docker compose up -d --wait --wait-timeout 120
+      - name: Verify memory without Alpha
+        run: bash tests/recipe.sh
+      - name: Cleanup containers only
+        if: always()
+        run: docker compose down
