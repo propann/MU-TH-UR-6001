@@ -1,50 +1,52 @@
-# AUTH-01 — Simplification des accès Mother (correctif proposé, NON activé, 2026-12-02)
+# AUTH-01 — Accès transparent Mother depuis le tailnet (2026-12-02, feat/auth-01-simplification)
 
-Branche `feat/auth-01-simplification` (base `feat/network-10b-activation` @ 9b1f7be).
-**Statut : soumis à validation opérateur — aucune activation effectuée.**
+**Statut : PROPOSITION soumise à validation. Aucune ACL modifiée, aucun déploiement, aucun code Cloud (ChatGPT) touché.**
+Base : `feat/network-10b-activation` @ 9b1f7be. NETWORK-11 terminé @ e232396 (`mother-cloud` 100.95.193.27 Running).
 
-## 1. Constat
-Trois couches d'auth se superposent sur l'entrée privée Alpha :
-1. Tailscale Serve 443 (tailnet-only) — identité = nœud du tailnet ;
-2. Caddy `127.0.0.1:8443` : basicauth bcrypt (redondante avec 1 + 3) ;
-3. Passerelle privée 3240 : Bearer interne obligatoire (`private-gateway.ts` 401 sinon), injecté uniquement par Caddy — jamais exposé au client.
+## 1. Examen des règles ACL/grants existants
+- Aucun token API Tailscale disponible côté agent → **inspection opérateur** requise :
+  console admin (login.tailscale.com/admin) → *Access controls* (et *Grants* si disponibles),
+  ou API `GET https://api.tailscale.com/api/v2/tailnet/-/acl` avec un token.
+- Constats effectifs mesurés (NETWORK-11, depuis `mother-cloud` vers Alpha 100.67.97.17) :
+  **443 ouvert**, **22 ouvert**, 3220/3230/3240/8443/11434/8000 **bloqués** → les règles actuelles
+  laissent déjà passer 443 et 22 à tout membre ; la restriction viendra de la politique §2.
 
-La couche 2 est supprimable sans accès non authentifié : la couche 3 reste appliquée par la
-passerelle elle-même et la couche 1 est renforcée par une ACL restrictive (préreq. §3).
+## 2. Politique restrictive proposée (préservant le SSH nécessaire)
+`docs/mother-cloud/rapports/tailscale-acl-auth01.proposal.json` (HuJSON) :
+- `tag:cloud` + `mother-beta` → `tag:alpha:443` (entrée HTTPS privée Mother) ;
+- `mother-beta` → `tag:alpha:22` et `mother-cloud:22` (SSH admin nécessaire, préservé) ;
+- tout le reste refusé (défaut deny). Aucun Funnel. Aucun accès Ollama/Quant/console.
+- Prérequis de taguage : `mother-alpha` → `tag:alpha`, `mother-cloud` → `tag:cloud`.
 
-## 2. Correctif ciblé (patch de cette branche)
-- `components/super-ia/install/caddy/Caddyfile.mother-private-gateway` : bloc `basicauth` supprimé ; `header_up Authorization "Bearer …"` conservé (interservices, transparent pour l'utilisateur) ; commentaires AUTH-01.
-- `components/super-ia/install/systemd-user/mother-caddy-recette.service` : healthcheck `/healthz` attendu en **200** (au lieu de 401) — `/healthz` est une sonde publique interne de la passerelle.
-- Aucune autre modification.
+## 3. Entrée HTTPS privée sur identité Tailscale vérifiée
+Tailscale Serve 443 (tailnet-only) → Caddy `127.0.0.1:8443` Alpha → passerelle 3240 (Bearer interne).
+L'identité du demandeur = nœud Tailscale authentifié ; l'autorisation = ACL §2.
 
-## 3. Prérequis AVANT activation (obligatoire)
-- **ACL restrictive appliquée** dans la console Tailscale : `tag:alpha:443` joignable uniquement
-  depuis les sources autorisées (ex. `tag:cloud` + nœuds admin désignés), et non depuis tout le tailnet.
-  Cela suppose `mother-alpha` tagué `tag:alpha` et `mother-cloud` tagué `tag:cloud`
-  (les nœuds sont actuellement non tagués — NETWORK-11). Sans cette ACL, tout membre du tailnet
-  atteindrait l'entrée privée sans mot de passe.
-- Taguer les nœuds, appliquer l'ACL, vérifier `tailscale status` puis tester depuis un nœud NON autorisé (doit être bloqué).
+## 4. Suppression de la Basic Auth — UNIQUEMENT sur cette entrée, APRÈS qualification
+Patch déjà sur cette branche : `Caddyfile.mother-private-gateway` (bloc `basicauth` supprimé,
+`header_up Authorization "Bearer …"` conservé) + healthcheck unité `mother-caddy-recette.service` 401→200.
+**Ordre impératif** : (a) taguer, (b) appliquer ACL §2, (c) qualifier l'isolation par le test de refus §6,
+(d) seulement alors déployer le Caddyfile modifié. La passerelle 3240 garde son Bearer (401 sans jeton, inchangé).
 
-## 4. Ce qui est explicitement conservé
-- **Entrée publique DuckDNS** (`mu-th-ur-6001.duckdns.org` → Traefik/Coolify → gateway cloud 8443) :
-  basicauth conservée (protection recette). Session persistante sécurisée = **phase ultérieure**, hors patch.
-- **Pont cloud** (`Caddyfile.cloud-bridge`) : basicauth utilisateur cloud conservée.
-- Bearer interne Caddy→passerelle (3240) : conservé.
-- Protections trading (Quant read-only/dry-run) et administration (routes `/api/console/*` → 404) : inchangées.
-- Aucune nouvelle couche d'auth ajoutée.
+## 5. Authentification publique DuckDNS — CONSERVÉE
+`mu-th-ur-6001.duckdns.org` → Traefik/Coolify → gateway cloud 8443 : basicauth **inchangée**
+(session persistante sécurisée = phase ultérieure, hors périmètre). Pont cloud `Caddyfile.cloud-bridge`
+inchangé (code Cloud = ChatGPT).
 
-## 5. Vérifications post-activation (check-list)
-- Depuis nœud autorisé (tag:cloud) : `curl https://mother-alpha.tail872a97.ts.net/` → 200 sans mot de passe ; SSE chat OK ; `/api/chat/models` 200 ; `/api/console/x` 404.
-- Depuis nœud non autorisé : connexion bloquée (ACL).
-- Direct `127.0.0.1:3240` sans Bearer → 401 (inchangé).
-- Public DuckDNS sans auth → 401 (inchangé).
-- `curl http://127.0.0.1:8443/healthz` → 200 (sonde).
+## 6. Test de refus depuis une machine non autorisée (à exécuter après ACL, avant déploiement)
+Depuis un nœud du tailnet NON listé dans §2 (ex. `omarchy` 100.87.191.72, ou tout nœud de test) :
+- `tailscale ping mother-alpha` → doit échouer ;
+- `curl -k https://mother-alpha.tail872a97.ts.net/` → doit échouer (timeout/refus, PAS de 401/200) ;
+- `nc 100.67.97.17 443` → refusé ; `ssh root@100.67.97.17` → refusé.
+Depuis `mother-cloud` (autorisé) : 443 → 401/200 attendu (auth retirée = 200), 22 selon §2.
+**Critère de qualification de l'isolation : 100 % des tentatives non autorisées bloquées.**
 
-## 6. Rollback
-- `git revert` du commit AUTH-01 (basicauth restaurée) + redémarrage `mother-caddy-recette` ;
-- ou restauration du Caddyfile déployé sur Alpha depuis la sauvegarde recette ;
-- retrait de l'ACL/tag si posés. Aucun impact services Beta/Cloud/DuckDNS.
+## 7. Protections conservées
+Quant/trading (read-only, dry-run), routes admin `/api/console/*` → 404, Bearer interne 3240,
+auth publique DuckDNS, aucun port interne exposé. Aucune nouvelle couche d'auth ajoutée.
 
-## 7. Suivi pour ChatGPT (code Cloud, non modifié ici)
-- `Caddyfile.cloud-bridge` : l'injection `Authorization: Basic {$MOTHER_ALPHA_BASIC}` vers Alpha devient
-  inutile après AUTH-01 (Caddy Alpha remplacera toute Authorization par son Bearer interne) — à nettoyer côté Cloud.
+## 8. Rollback
+1. `git revert` du commit AUTH-01 (basicauth restaurée sur l'entrée privée) + restart `mother-caddy-recette` ;
+2. console admin : retirer l'ACL §2 et les tags (ou restaurer l'ACL précédente) ;
+3. vérifier : entrée privée → 401 sans mot de passe ; nœuds non autorisés → à nouveau bloqués/non selon ancienne politique.
+Aucun impact Beta/Cloud/DuckDNS/services existants.
