@@ -20,6 +20,8 @@ jobs:
       - name: Validate Compose and build
         run: |
           docker network create coolify
+          sh -n gateway/entrypoint.sh
+          bash -n tests/recipe.sh
           docker compose config --quiet
           docker compose build
       - name: Start isolated synthetic recipe
@@ -28,6 +30,9 @@ jobs:
           docker compose up -d --wait --wait-timeout 120
       - name: Verify memory without Alpha
         run: bash tests/recipe.sh
+      - name: Diagnostics on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail=80 mother-gateway mother-core
       - name: Cleanup containers only
         if: always()
         run: docker compose down
