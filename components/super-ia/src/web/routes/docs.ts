@@ -1,6 +1,7 @@
-import { readCached } from "../../core/doc-cache.js";
+import { listCached, readCached } from "../../core/doc-cache.js";
 import { join } from "node:path";
-import type { DocumentStore } from "../document-store.js";
+import { extractLinks, extractTags, parseFrontmatter } from "../document-store.js";
+import type { DocNode, DocumentStore } from "../document-store.js";
 import type { VaultManager } from "../vault-manager.js";
 
 /**
@@ -52,30 +53,82 @@ export async function handleDocsRoute(
       return { store, id };
     };
 
+    // Repli hors ligne : sert le cache local versionné quand le coffre est indisponible
+    // (montage FUSE mort, machine hors ligne). Jamais d'écrasement, lecture seule.
+    const cacheRoot = () => join(vaults.controlHomeDir, "doc-cache");
+    const sendFromCache = async (rel: string): Promise<boolean> => {
+      const cached = await readCached(cacheRoot(), vaultQuery, rel);
+      if (!cached) return false;
+      const text = cached.content.toString();
+      const { frontmatter } = parseFrontmatter(text);
+      sendJson(response, 200, {
+        path: rel.split(/[/\\]/).join("/"),
+        content: text,
+        sha256: cached.sha256,
+        mtime: null,
+        frontmatter,
+        tags: extractTags(text, frontmatter),
+        links: extractLinks(text),
+        fromCache: true,
+        vault: vaultQuery,
+      });
+      return true;
+    };
     if (path === "/api/docs/status" && method === "GET") {
-      const { store, id } = await resolveStore();
-      sendJson(response, 200, { ...store.status(), vault: id, schemaVersion: 2 });
+      try {
+        const { store, id } = await resolveStore();
+        sendJson(response, 200, { ...store.status(), vault: id, schemaVersion: 2 });
+      } catch (err) {
+        const cached = await listCached(cacheRoot(), vaultQuery);
+        if (!cached.length && (err as any)?.status === 404) throw err; // coffre inconnu : 404 conservé
+        sendJson(response, 200, { root: "", available: false, fromCache: true, cachedFiles: cached.length, vault: vaultQuery, schemaVersion: 2 });
+      }
       return true;
     }
     if (path === "/api/docs/tree" && method === "GET") {
-      const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
-      sendJson(response, 200, { path: rel, vault: vaultQuery, entries: await store.list(rel) });
+      try {
+        const { store } = await resolveStore();
+        sendJson(response, 200, { path: rel, vault: vaultQuery, entries: await store.list(rel) });
+      } catch (err) {
+        const cached = await listCached(cacheRoot(), vaultQuery);
+        if (!cached.length && (err as any)?.status === 404) throw err; // coffre inconnu : 404 conservé
+        const prefix = rel ? rel.split(/[/\\]/).join("/") + "/" : "";
+        const nodes = new Map<string, DocNode>();
+        for (const p of cached) {
+          if (prefix && !p.startsWith(prefix)) continue;
+          const parts = (prefix ? p.slice(prefix.length) : p).split("/").filter(Boolean);
+          if (!parts.length) continue;
+          const existing = nodes.get(parts[0]);
+          const node: DocNode = { name: parts[0], path: prefix + parts[0], type: parts.length === 1 ? "file" : "dir", size: 0, mtime: "" };
+          if (!existing || (existing.type === "dir" && node.type === "file")) nodes.set(parts[0], node);
+        }
+        const entries = [...nodes.values()].sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, "fr") : a.type === "dir" ? -1 : 1));
+        sendJson(response, 200, { path: rel, vault: vaultQuery, entries, fromCache: true });
+      }
       return true;
     }
     if (path === "/api/docs/file" && method === "GET") {
-      const { store } = await resolveStore();
       const rel = url.searchParams.get("path") ?? "";
       if (!rel) { sendJson(response, 400, { error: "Paramètre path requis." }); return true; }
-      try {
-        sendJson(response, 200, await store.read(rel));
-      } catch (err) {
-        // Coffre indisponible (FUSE mort, hors ligne) : repli sur le cache local versionné.
-        const cached = await readCached(join(vaults.controlHomeDir, "doc-cache"), vaultQuery, rel);
-        if (!cached) throw err;
-        sendJson(response, 200, { content: cached.content.toString(), sha256: cached.sha256, fromCache: true, vault: vaultQuery });
+      let store: DocumentStore | null = null;
+      let resolveErr: unknown = null;
+      try { ({ store } = await resolveStore()); } catch (err) { resolveErr = err; }
+      if (store) {
+        try {
+          sendJson(response, 200, await store.read(rel));
+          return true;
+        } catch (err) {
+          // Erreur client réelle (404/403/413) : on ne masque pas. Le reste (EIO, FUSE mort) tente le cache.
+          if ((err as any)?.status && (err as any).status < 500) throw err;
+          if (await sendFromCache(rel)) return true;
+          throw err;
+        }
       }
-      return true;
+      // Coffre indisponible (FUSE mort, hors ligne) : repli sur le cache local versionné.
+      if (await sendFromCache(rel)) return true;
+      if ((resolveErr as any)?.status) throw resolveErr; // ex. 404 coffre inconnu
+      throw Object.assign(new Error("Coffre indisponible et document absent du cache local."), { status: 503 });
     }
     if (path === "/api/docs/attachment" && method === "GET") {
       // Lecture seule de toute pièce jointe (image, PDF, etc.) d'un coffre monté.

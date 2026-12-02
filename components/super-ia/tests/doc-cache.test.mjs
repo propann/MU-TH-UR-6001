@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile, readFile, stat } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mirrorFile, mirrorVault, readCached, listCached, sha256Of, CACHE_MAX_FILE_BYTES } from "../dist/core/doc-cache.js";
+import { startWebServer } from "../dist/web/server.js";
 
 // Cache documentaire local versionné — autonomie hors ligne.
 // - Miroir sha256-versionné, .md uniquement, plafonds, permissions 0600.
@@ -102,5 +103,57 @@ test("les fichiers cachés du cache sont en 0600", async () => {
     assert.equal(si.mode & 0o777, 0o600);
   } finally {
     await rm(cache, { recursive: true, force: true });
+  }
+});
+
+test("intégration : repli fromCache quand le montage du coffre disparaît (FUSE mort / hors ligne)", async () => {
+  const home = await mkdtemp(join(tmpdir(), "doc-cache-home-"));
+  const vault = await mkdtemp(join(tmpdir(), "doc-cache-coffre-"));
+  await mkdir(join(vault, "sous"), { recursive: true });
+  await writeFile(join(vault, "Note.md"), "# Note hors ligne\n\ncontenu éàü [[Autre]]\n");
+  await writeFile(join(vault, "sous", "Profonde.md"), "# Profonde\n");
+  let server;
+  try {
+    server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    const mounted = await (await post("/api/vaults/mount", { path: vault, name: "coffre-test" })).json();
+    const vid = mounted.vault.id;
+    await post(`/api/vaults/${encodeURIComponent(vid)}/scan`);
+
+    // Lecture en ligne : pas de fromCache.
+    const online = await (await fetch(`${base}/api/docs/file?vault=${vid}&path=${encodeURIComponent("Note.md")}`)).json();
+    assert.equal(online.fromCache, undefined);
+    assert.ok(online.sha256);
+
+    // Le montage meurt (FUSE hors ligne).
+    await rm(vault, { recursive: true, force: true });
+
+    const offline = await (await fetch(`${base}/api/docs/file?vault=${vid}&path=${encodeURIComponent("Note.md")}`)).json();
+    assert.equal(offline.fromCache, true);
+    assert.equal(offline.sha256, online.sha256);
+    assert.equal(offline.content, "# Note hors ligne\n\ncontenu éàü [[Autre]]\n");
+    assert.deepEqual(offline.links, ["Autre"]);
+
+    // Arborescence et statut hors ligne via le cache.
+    const tree = await (await fetch(`${base}/api/docs/tree?vault=${vid}&path=`)).json();
+    assert.equal(tree.fromCache, true);
+    assert.deepEqual(tree.entries.map((e) => `${e.type}:${e.name}`).sort(), ["dir:sous", "file:Note.md"]);
+    const sub = await (await fetch(`${base}/api/docs/tree?vault=${vid}&path=sous`)).json();
+    assert.deepEqual(sub.entries.map((e) => e.name), ["Profonde.md"]);
+    const st = await (await fetch(`${base}/api/docs/status?vault=${vid}`)).json();
+    assert.equal(st.available, false);
+    assert.equal(st.fromCache, true);
+    assert.equal(st.cachedFiles, 2);
+
+    // Document jamais mis en cache -> 503 ; traversée toujours refusée hors ligne.
+    assert.equal((await fetch(`${base}/api/docs/file?vault=${vid}&path=${encodeURIComponent("Inconnue.md")}`)).status, 503);
+    assert.ok((await fetch(`${base}/api/docs/file?vault=${vid}&path=${encodeURIComponent("../home/x.md")}`)).status >= 400);
+    // Coffre inconnu : 404 conservé.
+    assert.equal((await fetch(`${base}/api/docs/file?vault=inconnu&path=${encodeURIComponent("Note.md")}`)).status, 404);
+  } finally {
+    if (server) await server.close();
+    await rm(home, { recursive: true, force: true });
+    await rm(vault, { recursive: true, force: true });
   }
 });
