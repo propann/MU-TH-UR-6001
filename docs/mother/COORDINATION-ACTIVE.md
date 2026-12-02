@@ -1,0 +1,58 @@
+# MOTHER — Coordination active
+Date : 2026-12-02. Instantané de coordination, à actualiser à chaque livraison. Ne constitue pas une qualification ni une autorisation de déploiement.
+
+## Lecture de reprise
+1. AGENTS.md et consignes du composant.
+2. GIT-WORKFLOW.md.
+3. Ce document pour les missions actives et leurs preuves.
+4. docs/migration/mother-os-v2/ARCHITECTURE-CIBLE.md et ROADMAP-MOTHER-V2.md.
+5. Rapports de mission, puis état Git réel (git fetch, git status, git log).
+
+Les documents historiques RC1/RC2 sont des instantanés, non l'état actuel. En cas de divergence, vérifier le code, la référence Git, les mesures physiques et les décisions approuvées. Mother Memory est la cible ; Obsidian demeure un adaptateur de transition.
+
+## Territoires et missions
+| Responsable | Mission | Périmètre | Dernière preuve connue |
+|---|---|---|---|
+| Alpha / Vibe | NETWORK-07A | Gateway, Caddy, recette et réseau physique | NETWORK-06B : Caddy local qualifié, chat simulé HTTP 500 ; publication HTTPS à confirmer |
+| Beta / Vibe | ARCADE-01 | components/command-arcade/ uniquement | Archive TR9 17/11 référencée par fiche, 616 commandes annoncées ; sources non encore inspectées par ChatGPT |
+| ChatGPT | Client, contrat API, revue, documentation | apps/mother-desktop/ et docs centrales ; coordonner avant toute modification backend | feat/mother-desktop-remote @74c303f |
+| Windows / Gamma | Réservé entraînement | Aucun changement ni sollicitation | hors périmètre |
+| IONOS | Préservation | Aucun changement | hors périmètre |
+
+DISTRIBUTED-01 est différée au profit d'ARCADE-01. Préserver toute branche ou modification déjà produite, sans écrasement.
+
+## Références réseau
+- Base commune : integration/nostromo-v2-unified (vérifier HEAD courant).
+- feat/mother-private-gateway @604615a : corrections sécurité et proxy.
+- test/network-06-convergence @2d64864 : intégration des branches @604615a et @ff5bf74, 21/21 tests annoncés.
+- test/network-06b-private-chat : rapport NETWORK-06B-PRIVATE-CHAT.md ; recette Caddy 10/11, chat HTTP 500 non résolu.
+- feat/mother-desktop-remote @74c303f : interface distante minimale ; compilation spécifique à confirmer.
+- NETWORK-07B : Tailscale direct et MagicDNS validés ; port 443 refusé au dernier test. Ne pas déclarer HTTPS opérationnel.
+- Alpha : Mother 3210/3230 et Ollama 11434 en loopback ; ports 3220/3240/8443 candidats recette, à vérifier. Wi-Fi : erreurs de balises et d'authentification persistantes après désactivation veille.
+- Beta : client ThinkPad. Aucun accès hors domicile qualifié.
+- Aucun Funnel, aucune publication directe Ollama, Docker, Quant. Authentification applicative indépendante du VPN.
+
+## Arcade
+Extraire seulement la section Arcade, conserver les commandes pertinentes, thèmes Debian/Kali/NOSTROMO indépendants des packs pédagogiques. Réutiliser Strudel (intégration sonic-repl) via adaptateur isolé ; transcrire seulement les compositions autorisées, sinon créer des patterns originaux. Jeu simulé sans exécution de shell. Distribution autonome web/HTML, puis intégration Mother et Coolify après recette. Ne pas versionner archives privées ni ressources sans droits.
+
+## Ordre de qualification
+Network → AI Lab/LiteLLM → Memory → Watch → Sonic → Arcade → Asset Store → Photo Lab → Darkroom → Creative Lab → Quant → recette générale et release.
+Cet ordre n'interdit pas la préparation isolée d'Arcade. Aucun atelier déclaré stable sans preuve actuelle.
+
+## Définition de terminé
+- Branche dédiée, base SHA, fichiers et contrat d'interface annoncés.
+- Code et tests ciblés, build propre, git diff --check, secrets exclus.
+- Rapport : SHA, commandes exécutées, preuves, échecs, limites, installation et rollback.
+- README du composant et documents canoniques mis à jour si contrat ou état évolue.
+- Distinguer prévu, codé, compilé, testé en simulation, testé physiquement, intégré, déployé.
+- Revue indépendante et accord opérateur avant fusion officielle, activation ou suppression de branches.
+
+## Git et sécurité
+Conserver GIT-WORKFLOW.md : branches temporaires courtes, pas de force push, pas de merge main/develop sans accord. Les 37 branches candidates précédemment archivées ne sont pas autorisées à la suppression par ce document. Refaire inventaire/ancestry/PR avant toute suppression. Aucun secret ou coffre privé dans Git. Vibe externe : contexte minimal explicitement autorisé, pas de données privées ni de secrets, permissions limitées ; l'opérateur conserve le contrôle des publications et actions système. Les autorisations ponctuelles de mission ne deviennent pas des permissions permanentes.
+
+## Prochaine passation
+1. Recevoir rapport Alpha NETWORK-07A, vérifier SHA et chaîne locale, résoudre HTTP 500.
+2. Autoriser explicitement publication privée après revue des ACL, TLS et rollback.
+3. Recette Beta navigateur, puis réseau extérieur, reconnexion, redémarrage.
+4. Recevoir rapport Arcade : provenance des sources, catalogue, audio et tests.
+5. Consolider les branches qualifiées et mettre à jour les documents canoniques avant prochaine release.
