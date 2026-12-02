@@ -9,7 +9,7 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-react';
-import { SHORTCUTS_CURRICULUM } from '../catalog/shortcutsCurriculum';
+import { ALL_SHORTCUTS } from '../catalog/index';
 import type {
   CommandEntry,
   CommandMastery,
@@ -136,7 +136,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
       categories.set(cmd.category, prev);
     });
 
-    SHORTCUTS_CURRICULUM.forEach((sc) => {
+    ALL_SHORTCUTS.forEach((sc) => {
       const key = `Raccourcis · ${sc.system}`;
       const prev = categories.get(key) ?? {
         total: 0,
@@ -177,7 +177,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
   }, [commands, masteryMap]);
 
   const priorityShortcuts = useMemo(() => {
-    return SHORTCUTS_CURRICULUM.map((sc) => {
+    return ALL_SHORTCUTS.map((sc) => {
       const m = shortcutMastery[sc.id];
       const score = m ? m.errors * 3 - m.successes : 0;
       return { sc, m, score };
@@ -275,7 +275,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
         <div className="pixel-box rounded-sm p-5">
           <div className="text-xs text-slate-400">Raccourcis maîtrisés</div>
           <div className="text-2xl font-mono font-bold tabular-nums text-[#FBBF24] mt-1">
-            {summary.masteredShortcuts} / {SHORTCUTS_CURRICULUM.length}
+            {summary.masteredShortcuts} / {ALL_SHORTCUTS.length}
           </div>
         </div>
       </div>

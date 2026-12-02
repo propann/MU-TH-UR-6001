@@ -43,6 +43,13 @@ export interface CommandEntry {
   tssrContext: string;
   tokens: CommandToken[];
   source: 'builtin';
+  /** ARCADE-03 LOT 3 — champs enrichis (optionnels, rétrocompatibles). */
+  syntax?: string;
+  system?: string;
+  example?: string;
+  expected?: string;
+  variants?: string[];
+  commonErrors?: string[];
 }
 
 /** Statistiques de maîtrise persistées localement pour une commande. */

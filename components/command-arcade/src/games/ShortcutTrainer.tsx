@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Shuffle,
 } from 'lucide-react';
-import { SHORTCUTS_CURRICULUM } from '../catalog/shortcutsCurriculum';
+import { ALL_SHORTCUTS } from '../catalog/index';
 import type {
   ShortcutEntry,
   ShortcutMastery,
@@ -79,7 +79,7 @@ export const ShortcutTrainer: React.FC<ShortcutTrainerProps> = ({
   const [shuffleSeed, setShuffleSeed] = useState(1);
 
   const deck = useMemo(() => {
-    let base: ShortcutEntry[] = SHORTCUTS_CURRICULUM.filter((s) =>
+    let base: ShortcutEntry[] = ALL_SHORTCUTS.filter((s) =>
       selectedSystems.has(s.system)
     );
     if (reviewOnly) {
@@ -105,12 +105,12 @@ export const ShortcutTrainer: React.FC<ShortcutTrainerProps> = ({
 
   useEffect(() => {
     if (initialShortcutId) {
-      const target = SHORTCUTS_CURRICULUM.find((s) => s.id === initialShortcutId);
+      const target = ALL_SHORTCUTS.find((s) => s.id === initialShortcutId);
       if (target) {
         setRandomOrder(false);
         setReviewOnly(false);
         setSelectedSystems(new Set([target.system]));
-        const filtered = SHORTCUTS_CURRICULUM.filter((s) => s.system === target.system);
+        const filtered = ALL_SHORTCUTS.filter((s) => s.system === target.system);
         const idx = filtered.findIndex((s) => s.id === initialShortcutId);
         if (idx >= 0) setCurrentIndex(idx);
       }
@@ -118,7 +118,7 @@ export const ShortcutTrainer: React.FC<ShortcutTrainerProps> = ({
   }, [initialShortcutId]);
 
   const currentShortcut: ShortcutEntry =
-    deck[currentIndex % deck.length] ?? SHORTCUTS_CURRICULUM[0];
+    deck[currentIndex % deck.length] ?? ALL_SHORTCUTS[0];
   const activeTheme = getShortcutSystemTheme(currentShortcut.system);
 
   const resetAttempt = () => {
@@ -306,7 +306,7 @@ export const ShortcutTrainer: React.FC<ShortcutTrainerProps> = ({
               }}
               swatchClass={theme.swatchBgClass}
               activeClass={theme.activeBgClass}
-              count={SHORTCUTS_CURRICULUM.filter((s) => s.system === sys).length}
+              count={ALL_SHORTCUTS.filter((s) => s.system === sys).length}
             />
           );
         })}

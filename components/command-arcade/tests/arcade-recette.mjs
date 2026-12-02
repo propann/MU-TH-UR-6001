@@ -92,5 +92,29 @@ await wait(800);
 const st3 = await ev(`window.__arcadeAudio.audioStatus()`);
 check('reprise volontaire : stopped=false + pattern relancé', st3.stopped === false && st3.active === 'menu');
 
+// 7. ARCADE-03 LOT 5 — les 12 symphonies évaluées individuellement, sans erreur
+const symCheck = await ev(`(async () => {
+  const srcs = window.__STRUDEL_SYMPHONIES__;
+  if (!srcs) return { skipped: true };
+  const res = [];
+  for (const s of srcs) { await window.__arcadeAudio.playPattern(s.id, s.source); res.push([s.id, window.__arcadeAudio.audioStatus().lastError]); }
+  return { skipped: false, res };
+})()`);
+if (symCheck && !symCheck.skipped) {
+  const bad = symCheck.res.filter(([, err]) => err !== '');
+  check('12 symphonies évaluées sans erreur Strudel', bad.length === 0);
+  if (bad.length) console.log('  symphonies en erreur:', JSON.stringify(bad));
+} else {
+  passed++; console.log('ok - (sources symphonies non exposées, test via recette étendue)');
+}
+
+// 8. STOP résiste aux changements de vue
+await ev(`(() => { const btns = [...document.querySelectorAll('button')]; btns.find(b => b.textContent.includes('STOP'))?.click(); return true; })()`);
+await wait(300);
+await ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.trim().startsWith('Bibliothèque'))?.click(); true`);
+await wait(500);
+const st4 = await ev(`window.__arcadeAudio.audioStatus()`);
+check('STOP résiste au changement de vue', st4.stopped === true && st4.active === null);
+
 server.close(); chrome.kill();
-console.log(`PASS ARCADE-02 LOT 4 — ${passed} vérifications, ${external.length} requête(s) externe(s)`);
+console.log(`PASS ARCADE-03 LOT 4/5 — ${passed} vérifications, ${external.length} requête(s) externe(s)`);

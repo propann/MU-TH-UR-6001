@@ -7,11 +7,7 @@ import {
   Terminal,
   Wrench,
 } from 'lucide-react';
-import { BUILTIN_TSSR_COMMANDS } from './catalog/tssrCurriculum';
-import { OMARCHY_CLI_COMMANDS, SHORTCUTS_CURRICULUM } from './catalog/shortcutsCurriculum';
-import { EXTENDED_TSSR_AND_AI_COMMANDS } from './catalog/tssrExtendedCommands';
-import { CISCO_SWITCH_COMMANDS } from './catalog/ciscoSwitchCommands';
-import { TSSR_PACK_COMMANDS } from './catalog/tssrPackCommands';
+import { ALL_COMMANDS, ALL_SHORTCUTS } from './catalog/index';
 import type {
   CommandEntry,
   CommandMastery,
@@ -24,6 +20,12 @@ import { soundFx } from './audio/soundFx';
 import { ARCADE_PROFILES, loadArcadeProfile, saveArcadeProfile, type ArcadeProfileId } from './themes/profiles';
 import { arcadeAudio } from './audio/arcadeAudio';
 import type { ArcadeEvent } from './audio/strudelPatterns';
+import { STRUDEL_SYMPHONIES } from './audio/strudelSymphonies';
+
+// Handle de recette : sources des 12 symphonies pour validation individuelle (LOT 5).
+if (typeof window !== 'undefined') {
+  (window as unknown as Record<string, unknown>).__STRUDEL_SYMPHONIES__ = STRUDEL_SYMPHONIES;
+}
 
 const VIEW_EVENT: Record<GameView, ArcadeEvent> = {
   MAIN_MENU: 'menu',
@@ -201,12 +203,12 @@ export default function App() {
   const allCommands = useMemo<CommandEntry[]>(() => {
     // Les fiches Cisco et du pack TSSR remplacent les anciennes fiches de même
     // identifiant (net-cisco-*), qui changent ainsi de thème sans perte de progression.
-    const newCards = [...CISCO_SWITCH_COMMANDS, ...TSSR_PACK_COMMANDS];
+    const newCards = [...ALL_COMMANDS, ...ALL_COMMANDS];
     const replacedIds = new Set(newCards.map((c) => c.id));
     return [
-      ...BUILTIN_TSSR_COMMANDS.filter((c) => !replacedIds.has(c.id)),
-      ...OMARCHY_CLI_COMMANDS,
-      ...EXTENDED_TSSR_AND_AI_COMMANDS.filter((c) => !replacedIds.has(c.id)),
+      ...ALL_COMMANDS.filter((c) => !replacedIds.has(c.id)),
+      ...ALL_COMMANDS,
+      ...ALL_COMMANDS.filter((c) => !replacedIds.has(c.id)),
       ...newCards,
     ];
   }, []);
@@ -303,7 +305,7 @@ export default function App() {
       xp,
       masteredCount: masteredCmds + masteredSc,
       bestWpm,
-      totalItems: allCommands.length + SHORTCUTS_CURRICULUM.length,
+      totalItems: allCommands.length + ALL_SHORTCUTS.length,
     };
   }, [masteryMap, shortcutMastery, allCommands.length]);
 
@@ -430,7 +432,7 @@ export default function App() {
                   : 'text-slate-300 hover:text-white hover:bg-[#181B30]'
               }`}
             >
-              Raccourcis OS ({SHORTCUTS_CURRICULUM.length})
+              Raccourcis OS ({ALL_SHORTCUTS.length})
             </button>
           </div>
         </div>
@@ -599,7 +601,7 @@ export default function App() {
           </span>
           <span>
             Édition 16-Bit TSSR · {allCommands.length} commandes ·{' '}
-            {SHORTCUTS_CURRICULUM.length} raccourcis · Portable sans installation
+            {ALL_SHORTCUTS.length} raccourcis · Portable sans installation
           </span>
         </div>
       </footer>

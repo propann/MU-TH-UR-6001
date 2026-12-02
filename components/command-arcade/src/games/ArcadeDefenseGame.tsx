@@ -18,7 +18,7 @@ import type {
   DifficultyLevel,
   ShortcutSystem,
 } from '../engine/types';
-import { SHORTCUTS_CURRICULUM } from '../catalog/shortcutsCurriculum';
+import { ALL_SHORTCUTS } from '../catalog/index';
 import { soundFx } from '../audio/soundFx';
 import { getCategoryTheme, getShortcutSystemTheme } from '../themes/systemThemes';
 import {
@@ -40,9 +40,9 @@ const STORAGE_ARCADE_MAX_LEVEL = 'tr9.arcade.maxLevel';
 
 /** Systèmes de raccourcis présents dans le curriculum, dans leur ordre d'apparition. */
 const SHORTCUT_SYSTEMS: ShortcutSystem[] = Array.from(
-  new Set(SHORTCUTS_CURRICULUM.map((s) => s.system))
+  new Set(ALL_SHORTCUTS.map((s) => s.system))
 );
-const SHORTCUT_SYSTEM_BY_ID = new Map(SHORTCUTS_CURRICULUM.map((s) => [s.id, s.system]));
+const SHORTCUT_SYSTEM_BY_ID = new Map(ALL_SHORTCUTS.map((s) => [s.id, s.system]));
 
 /** Couleur d'une carte : celle du système pour un raccourci, du domaine pour une commande. */
 const entryTheme = (entry: CommandEntry) => {
@@ -314,7 +314,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
   speedRef.current = speedMultiplier;
 
   const shortcutCommands = useMemo<CommandEntry[]>(() => {
-    return SHORTCUTS_CURRICULUM.map((sc) => ({
+    return ALL_SHORTCUTS.map((sc) => ({
       id: sc.id,
       command: sc.arcadeAlias,
       category: 'Omarchy & Hyprland',
@@ -342,7 +342,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
 
   const shortcutCounts = useMemo(() => {
     const r: Partial<Record<ShortcutSystem, number>> = {};
-    SHORTCUTS_CURRICULUM.forEach((s) => {
+    ALL_SHORTCUTS.forEach((s) => {
       r[s.system] = (r[s.system] || 0) + 1;
     });
     return r;

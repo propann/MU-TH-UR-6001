@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Keyboard, Play, Search, Terminal } from 'lucide-react';
-import { SHORTCUTS_CURRICULUM } from '../catalog/shortcutsCurriculum';
+import { ALL_SHORTCUTS } from '../catalog/index';
 import { CATEGORY_ORDER } from '../engine/deckSelection';
 import type {
   CommandCategory,
@@ -58,7 +58,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
   const [selectedSystem, setSelectedSystem] = useState<'Tous' | ShortcutSystem>('Tous');
   const [selectedCmd, setSelectedCmd] = useState<CommandEntry | null>(commands[0] ?? null);
   const [selectedShortcut, setSelectedShortcut] = useState<ShortcutEntry | null>(
-    SHORTCUTS_CURRICULUM[0] ?? null
+    ALL_SHORTCUTS[0] ?? null
   );
 
   const filteredCommands = useMemo(() => {
@@ -76,7 +76,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
 
   const filteredShortcuts = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return SHORTCUTS_CURRICULUM.filter((sc) => {
+    return ALL_SHORTCUTS.filter((sc) => {
       if (selectedSystem !== 'Tous' && sc.system !== selectedSystem) return false;
       if (!q) return true;
       return (
@@ -134,7 +134,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
             }`}
           >
             <Keyboard className="w-4 h-4" />
-            <span>Raccourcis Clavier ({SHORTCUTS_CURRICULUM.length})</span>
+            <span>Raccourcis Clavier ({ALL_SHORTCUTS.length})</span>
           </button>
         </div>
 
