@@ -75,19 +75,23 @@ export function normalizeBaseUrl(raw: string): string {
   if (u.username || u.password) {
     throw new Error("Aucun identifiant dans l'URL : le jeton Bearer se saisit dans Settings (mémoire vive).");
   }
-  const path = u.pathname === '/' ? '' : u.pathname.replace(/\/+$/, '');
-  return u.origin + path;
+  if (u.pathname !== '/' || u.search || u.hash) throw new Error('Saisir uniquement l’origine du serveur, sans chemin ni paramètres.');
+  return u.origin;
 }
 
 /** URL de base effective : '' en LOCAL (same-origin), URL normalisée en DISTANT. */
 export function getBaseUrl(): string {
+  // Dans le navigateur, les appels API restent sur l’origine de la page.
+  // Le profil distant sert uniquement à ouvrir une autre instance Desktop.
+  if (typeof window !== 'undefined') return '';
   const cfg = loadConnectionConfig();
   if (cfg.mode !== 'distant') return '';
-  try { return normalizeBaseUrl(cfg.baseUrl); } catch { return ''; }
+  return normalizeBaseUrl(cfg.baseUrl);
 }
 
 /** Résout un chemin d'API vers l'URL effective (base distante + chemin relatif). */
 export function resolveApiPath(path: string): string {
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw new Error('Chemin API relatif requis');
   const base = getBaseUrl();
   if (!base) return path;
   return base + (path.startsWith('/') ? path : '/' + path);
@@ -98,19 +102,28 @@ export function resolveApiPath(path: string): string {
  * États : connected · auth-required (401/403) · unreachable (erreur réseau ou HTTP).
  */
 export async function testConnection(signal?: AbortSignal): Promise<ConnectionTestResult> {
-  const base = getBaseUrl();
+  const label = typeof window !== 'undefined' ? window.location.origin : (getBaseUrl() || '(same-origin local)');
   const url = resolveApiPath('/healthz');
-  const label = base || '(same-origin local)';
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 5000);
   try {
-    const res = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal });
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'error', signal: controller.signal });
     if (res.status === 401 || res.status === 403) {
-      return { state: 'auth-required', detail: `HTTP ${res.status} — jeton Bearer requis (à saisir dans Settings, jamais stocké)`, baseUrl: label };
+      return { state: 'auth-required', detail: `HTTP ${res.status} — authentification ou autorisation requise`, baseUrl: label };
     }
     if (!res.ok) {
       return { state: 'unreachable', detail: `HTTP ${res.status} sur ${url}`, baseUrl: label };
     }
+    const data = await res.json();
+    if (data?.ok !== true || typeof data.localOnly !== 'boolean') throw new Error('Réponse Mother non reconnue');
     return { state: 'connected', detail: `Connecté — ${url}`, baseUrl: label };
   } catch (e) {
     return { state: 'unreachable', detail: `Inaccessible (${e instanceof Error ? e.message : String(e)}) — ${url}`, baseUrl: label };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
