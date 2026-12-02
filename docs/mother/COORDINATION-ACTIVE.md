@@ -52,6 +52,14 @@ Priorité immédiate : terminer la connexion Alpha/IONOS et le déploiement Cool
 - Consolidation Git : inventaire actualisé, branches actives protégées (dont Cloud, réseau et Arcade), comparaison ancestry et PR, sauvegarde vérifiée et liste de suppression soumise à accord explicite. Ne pas supprimer de branche avant validation.
 - Derniers rapports opérateur : NETWORK-10A @3ae454a (auth distincte, chat réel, unités préparées), NETWORK-10B activation à qualifier ; ARCADE-02 @ec9ee6a (Strudel intégré, fidélité des transcriptions non démontrée), ARCADE-03 engagé ; branche ChatGPT feat/cloud-coolify-autonomy créée, adaptations applicatives non encore livrées.
  
+## Décision opérateur — Quant centralisé sur IONOS (2026-12-02)
+Cible : un seul moteur d'exécution de trading actif sur IONOS, pilotable depuis les clients Mother Alpha/Beta/Gamma via une API privée authentifiée et Tailscale. Pas de bots d'exécution concurrents sur les postes ; les machines locales restent utilisables pour la recherche, les backtests et la préparation de stratégies, sans identifiants d'exécution réels. Réutiliser Quant Core/Freqtrade et les interfaces existantes ; ne pas créer un second moteur.
+- IONOS est désormais enrôlé mother-cloud (100.95.193.27), transport HTTPS vers Alpha confirmé par HTTP 401 ; qualification Docker, ACL et chat authentifié encore à terminer.
+- Autorité unique sur les positions, ordres, état et configuration de la stratégie active. Contrôle humain authentifié, permissions lecture distinctes des actions, journal d'audit, protection contre commandes répétées et exécutions concurrentes. Aucune commande d'ordre via le chat IA, aucun endpoint de contrôle public DuckDNS.
+- Mesurer la latence et la disponibilité réelles IONOS → Hyperliquid avant de conclure à un gain de réactivité. Préserver les données de recherche et les volumes Quant existants ; ne pas confondre instance de recherche et exécution.
+- Migration future : inventaire des bots/configurations et positions, sauvegarde cohérente, tests dry-run sans capital réel, vérification rapprochement ordres/positions, arrêt contrôlé de l'ancien moteur avant activation du nouveau, validation opérateur et rollback sans double exécution. Secrets d'exchange uniquement sur le serveur autorisé, hors Git ; permissions minimales.
+- Décision d'architecture uniquement : aucun transfert de clés, ordre, arrêt de bot, déploiement ou migration réelle autorisé par cette note. Priorités inchangées : connexion/Coolify, consolidation Git, qualification des outils, puis Quant.
+
 ## Ordre de qualification
 Network → Engineering Console et socle de nettoyage → AI Lab/LiteLLM → Memory → Watch → Sonic → Arcade → Asset Store → Photo Lab → Darkroom → Creative Lab → Quant → recette générale et release.
 Cet ordre n'interdit pas la préparation isolée d'Arcade. Aucun atelier déclaré stable sans preuve actuelle.
