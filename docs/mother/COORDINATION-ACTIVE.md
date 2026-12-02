@@ -46,6 +46,12 @@ Ces missions constituent une orientation et un backlog proposé, non un déploie
 ## Arcade
 Extraire seulement la section Arcade, conserver les commandes pertinentes, thèmes Debian/Kali/NOSTROMO indépendants des packs pédagogiques. Réutiliser Strudel (intégration sonic-repl) via adaptateur isolé ; transcrire seulement les compositions autorisées, sinon créer des patterns originaux. Jeu simulé sans exécution de shell. Distribution autonome web/HTML, puis intégration Mother et Coolify après recette. Ne pas versionner archives privées ni ressources sans droits.
 
+## Décision opérateur — priorités et ROOT TERMINAL (2026-12-02)
+Priorité immédiate : terminer la connexion Alpha/IONOS et le déploiement Coolify, puis consolider les branches Git, puis qualifier et nettoyer les outils existants un par un (Engineering Console en premier). Pas de nouveau chantier de jeu avant ces jalons ; terminer/documenter les travaux Arcade déjà engagés sans élargir leur périmètre.
+- ROOT TERMINAL : idée validée pour le backlog Arcade, formation cybersécurité interactive attaque/défense dans un terminal entièrement simulé. Réseau fictif, machines et journaux synthétiques, états déterministes, exercices de détection, durcissement, réponse à incident et remédiation. Les actions offensives sont des actions de jeu sur des objets fictifs, jamais des commandes exécutées sur un système réel. Aucun shell, accès réseau, identifiant réel, cible externe ou connexion au terminal Engineering. Débriefing pédagogique et progression TSSR. Mission différée, pas de développement maintenant.
+- Consolidation Git : inventaire actualisé, branches actives protégées (dont Cloud, réseau et Arcade), comparaison ancestry et PR, sauvegarde vérifiée et liste de suppression soumise à accord explicite. Ne pas supprimer de branche avant validation.
+- Derniers rapports opérateur : NETWORK-10A @3ae454a (auth distincte, chat réel, unités préparées), NETWORK-10B activation à qualifier ; ARCADE-02 @ec9ee6a (Strudel intégré, fidélité des transcriptions non démontrée), ARCADE-03 engagé ; branche ChatGPT feat/cloud-coolify-autonomy créée, adaptations applicatives non encore livrées.
+ 
 ## Ordre de qualification
 Network → Engineering Console et socle de nettoyage → AI Lab/LiteLLM → Memory → Watch → Sonic → Arcade → Asset Store → Photo Lab → Darkroom → Creative Lab → Quant → recette générale et release.
 Cet ordre n'interdit pas la préparation isolée d'Arcade. Aucun atelier déclaré stable sans preuve actuelle.
