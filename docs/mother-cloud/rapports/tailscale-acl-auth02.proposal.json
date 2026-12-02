@@ -1,0 +1,33 @@
+{
+  "//": "AUTH-02 — PROPOSITION corrigée, à valider par l'opérateur dans la console Tailscale AVANT application. Fusionner avec les règles existantes après sauvegarde (étape 2 du runbook). Deny par défaut : tout ce qui n'est pas listé est refusé.",
+  "tagOwners": {
+    "tag:alpha": ["000.enzo.000@"],
+    "tag:cloud": ["000.enzo.000@"]
+  },
+  "acls": [
+    {
+      "//": "Cloud -> Alpha HTTPS (pont privé Mother, entrée privée sans basicauth après qualification)",
+      "action": "accept",
+      "src": ["tag:cloud"],
+      "dst": ["tag:alpha:443"]
+    },
+    {
+      "//": "Beta (admin) -> Alpha HTTPS",
+      "action": "accept",
+      "src": ["mother-beta"],
+      "dst": ["tag:alpha:443"]
+    },
+    {
+      "//": "Alpha et Beta -> Cloud HTTPS (rejoindre le cloud sur 443 ; l'auth applicative DuckDNS reste active côté gateway cloud)",
+      "action": "accept",
+      "src": ["tag:alpha", "mother-beta"],
+      "dst": ["tag:cloud:443"]
+    },
+    {
+      "//": "SSH administratifs autorisés (préservés) : Beta vers Alpha et Cloud uniquement",
+      "action": "accept",
+      "src": ["mother-beta"],
+      "dst": ["tag:alpha:22", "tag:cloud:22"]
+    }
+  ]
+}
