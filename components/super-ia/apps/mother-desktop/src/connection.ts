@@ -92,6 +92,8 @@ export function getBaseUrl(): string {
 /** Résout un chemin d'API vers l'URL effective (base distante + chemin relatif). */
 export function resolveApiPath(path: string): string {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw new Error('Chemin API relatif requis');
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://mother.invalid';
+  if (new URL(path, origin).origin !== origin) throw new Error('Origine API interdite');
   const base = getBaseUrl();
   if (!base) return path;
   return base + (path.startsWith('/') ? path : '/' + path);
