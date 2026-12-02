@@ -3,6 +3,7 @@ import { apiGet, apiPost } from './api';
 import { derivePresence, intensityFor, type PresenceMode, type PresenceSnapshot } from './presence';
 import { PresenceIndicator, StatusDot, Sparkline, Gauge } from './vector/Nostromo';
 import type { Health, ModuleInventory } from './api';
+import { loadConnectionConfig } from './connection';
 
 /**
  * NOSTROMO-01 LOT 5 — Mother Command Deck : page d'entrée recentrée.
@@ -32,6 +33,8 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
   const [load, setLoad] = useState<number[]>([]);
   const [sysInfo, setSysInfo] = useState<{ version?: string; gitSha?: string | null; installMode?: string; runtime?: { node: string; uptimeSec: number }; ollama?: { reachable: boolean; models?: string[] } } | null>(null);
   const [presenceMode, setPresenceMode] = useState<import('./presence').PresenceMode>((localStorage.getItem('mother-presence-mode') as import('./presence').PresenceMode) || 'discret');
+  // NETWORK-05B : badge de mode de connexion (LOCAL same-origin / DISTANT HTTPS).
+  const [connMode] = useState(() => loadConnectionConfig().mode);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteIdx, setPaletteIdx] = useState(0);
@@ -106,6 +109,7 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
         >
           <option value="immersif">immersif</option><option value="discret">discret</option><option value="statique">statique</option><option value="silence">silence</option>
         </select>
+        <span className={`badge ${connMode === 'distant' ? 'planned' : 'active'}`} title="Mode de connexion (Settings)">{connMode === 'distant' ? 'DISTANT' : 'LOCAL'}</span>
         <span style={{ marginLeft: 'auto' }} className="muted"><Sparkline data={load} width={90} height={22} label="charge" /></span>
       </div>
 
