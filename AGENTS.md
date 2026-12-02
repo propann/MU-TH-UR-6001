@@ -37,3 +37,7 @@ Le dossier `docs/design/nostromo-foundation/` (branche `docs/nostromo-foundation
 ## Consolidation Git NOSTROMO-04C (2026-12-01)
 
 60 branches distantes inventoriées ; branche commune `integration/nostromo-v2-unified` (base `feat/mother-nostromo-foundation` @ 560ff08 + correctifs Cloud/sécurité non conflictuels, 414/414 tests). Cible : 6–8 branches permanentes (voir `GIT-WORKFLOW.md`). Sauvegarde : bundle vérifié + tags `archive/*`. Aucune branche distante supprimée sans validation opérateur (`BRANCH-CONSOLIDATION-PLAN.md`). Profils de déploiement : `DEPLOYMENT-PROFILES.md`. Règles inchangées : aucun force-push, aucun merge main/develop, aucun secret dans Git.
+
+## NOSTROMO-05A (2026-12-02, integration/nostromo-v2-unified)
+
+Autonomie : Mother démarre et fonctionne sans Internet (recette namespace réseau isolé + navigateur DNS bloqué, zéro requête externe). Identité Mother CORE (SVG originaux dans `apps/mother-desktop/public/icons/`, favicon lié). Séquence de démarrage vectorielle à étapes réelles (BootSequence, sans temporisation décorative, reduced-motion OK). Stockage documentaire local versionné confirmé (`/api/docs/versions`). V19 Memory UX intégré sans dégrader Command Deck. 415/415 tests. Vague 1 de 37 branches proposée pour suppression dans BRANCH-INVENTORY.md — EN ATTENTE validation opérateur, toutes taguées archive/*.

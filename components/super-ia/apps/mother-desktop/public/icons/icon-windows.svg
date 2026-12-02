@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mother CORE">
+  <!-- Identité originale — informatique industrielle, aucun élément du film Alien -->
+  <rect x="16" y="16" width="480" height="480" rx="28" fill="#080D0A"/>
+  <rect x="34" y="34" width="444" height="444" rx="20" fill="none" stroke="#17241B" stroke-width="6"/>
+  <!-- noyau : anneau + cœur phosphore -->
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#17241B" stroke-width="10"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#80F5A4" stroke-width="6" stroke-dasharray="180 762" stroke-linecap="round" transform="rotate(-90 256 256)"/>
+  <circle cx="256" cy="256" r="104" fill="#17241B"/>
+  <path d="M256 178 L322 256 L256 334 L190 256 Z" fill="none" stroke="#C5E9C9" stroke-width="8" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="26" fill="#80F5A4"/>
+  <!-- barrettes latérales type circuit -->
+  <g stroke="#80F5A4" stroke-width="8" stroke-linecap="round">
+    <line x1="256" y1="66" x2="256" y2="106"/>
+    <line x1="256" y1="406" x2="256" y2="446"/>
+    <line x1="66" y1="256" x2="106" y2="256"/>
+    <line x1="406" y1="256" x2="446" y2="256"/>
+  </g>
+  <!-- voyant ambre -->
+  <circle cx="436" cy="76" r="14" fill="#E4AB54"/>
+  <!-- étiquette -->
+  <text x="256" y="486" text-anchor="middle" font-family="monospace" font-size="26" letter-spacing="10" fill="#C5E9C9">MOTHER</text>
+</svg>

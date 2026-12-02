@@ -9,6 +9,7 @@ import LibrarySpace from './Library';
 import CanvasSpace, { parseCanvasJson, parseExcalidrawMd } from './Canvas';
 import DarkroomSpace from './Darkroom';
 import CommandDeck from './CommandDeck';
+import BootSequence from './BootSequence';
 import VoiceLab from './VoiceLab';
 import { speak as voiceSpeak, stopVoice, type VoicePreset } from './voice';
 import CreativeLabSpace from './CreativeLab';
@@ -480,6 +481,8 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
   const [error, setError] = useState('');
+  // NOSTROMO-05A LOT 5 : overlay de démarrage à étapes réelles, masqué dès le règlement.
+  const [booted, setBooted] = useState(false);
   // V19 : barre latérale rétractable (persistée)
   const [sideCollapsed, setSideCollapsed] = useState<boolean>(() => loadPrefs().sideCollapsed);
   const toggleSide = () => {
@@ -534,6 +537,7 @@ export default function App() {
 
   return (
     <>
+      {!booted && <BootSequence onDone={() => setBooted(true)} />}
       <aside className="side">
         <button className="side-toggle" onClick={toggleSide} title={sideCollapsed ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
           {sideCollapsed ? '▶' : '◀'}
