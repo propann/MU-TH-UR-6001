@@ -469,6 +469,10 @@ function SettingsSpace() {
       saveConnectionConfig({ mode: connCfg.mode, baseUrl });
       setConnCfg({ mode: connCfg.mode, baseUrl });
       setConnSaved(true);
+      if (connCfg.mode === 'distant' && baseUrl !== window.location.origin) {
+        setBearerToken(null);
+        window.location.assign(new URL('/desktop/', baseUrl).href);
+      }
     } catch (e) { setUrlError(e instanceof Error ? e.message : String(e)); }
   };
 
@@ -483,8 +487,8 @@ function SettingsSpace() {
       <div className="panel" style={{ maxWidth: 560, marginBottom: 12 }}>
         <h2>Connexion au serveur Mother</h2>
         <p className="muted">
-          <strong>LOCAL</strong> : architecture same-origin — la passerelle sert <code>/desktop</code> et <code>/api</code> ensemble (recommandé).
-          <strong> DISTANT</strong> : URL HTTPS du serveur Mother (ex. via le nom Tailscale de la passerelle). Aucun mot de passe n'est stocké.
+          <strong>INSTANCE ACTUELLE</strong> : l’interface et ses API utilisent la même origine ({window.location.origin}).
+          <strong> DISTANT</strong> : ouvre l’interface HTTPS de l’autre serveur Mother. Son authentification reste indépendante ; aucun jeton n’est transféré.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <select
@@ -492,7 +496,7 @@ function SettingsSpace() {
             aria-label="Mode de connexion"
             onChange={(e) => { setConnCfg((c) => ({ ...c, mode: e.target.value as ConnectionConfig['mode'] })); setConnSaved(false); setTest(null); }}
           >
-            <option value="local">LOCAL (same-origin)</option>
+            <option value="local">INSTANCE ACTUELLE (same-origin)</option>
             <option value="distant">DISTANT (HTTPS)</option>
           </select>
           <input
@@ -502,8 +506,8 @@ function SettingsSpace() {
             disabled={connCfg.mode !== 'distant'}
             onChange={(e) => { setConnCfg((c) => ({ ...c, baseUrl: e.target.value })); setConnSaved(false); }}
           />
-          <button onClick={applyConn}>Appliquer</button>
-          <button onClick={() => void runTest()} disabled={testBusy}>{testBusy ? 'Test…' : 'Tester la connexion'}</button>
+          <button onClick={applyConn}>{connCfg.mode === 'distant' ? 'Ouvrir le serveur' : 'Appliquer'}</button>
+          <button onClick={() => void runTest()} disabled={testBusy}>{testBusy ? 'Test…' : 'Tester cette instance'}</button>
         </div>
         {urlError && <p className="error">{urlError}</p>}
         {connSaved && <p className="muted">Configuration enregistrée (mode + URL uniquement, aucun secret).</p>}
@@ -518,7 +522,7 @@ function SettingsSpace() {
       </div>
       <div className="panel" style={{ maxWidth: 560 }}>
         <h2>Authentification</h2>
-        <p className="muted">En accès loopback ({window.location.host}), aucun jeton n'est requis. Sur l'entrée LAN (8765), saisis le jeton Bearer : il reste en mémoire vive uniquement, jamais dans localStorage ni dans le bundle.</p>
+        <p className="muted">La passerelle HTTPS gère son propre accès. Le jeton historique LAN, si nécessaire, reste en mémoire de cette page uniquement et n’est jamais transmis à une autre origine.</p>
         <div className="row">
           <input type="password" placeholder="Bearer token (LAN uniquement)" value={tokenInput} onChange={(e) => setTokenInput(e.target.value)} />
           <button onClick={() => { setBearerToken(tokenInput); setSaved(true); setTokenInput(''); }}>Appliquer</button>
