@@ -8,7 +8,7 @@
 	auto_https off
 }
 
-127.0.0.1:8443 {
+http://127.0.0.1:8443 {
 	basicauth /* {
 		mother {$MOTHER_GATEWAY_BASIC_HASH}
 	}

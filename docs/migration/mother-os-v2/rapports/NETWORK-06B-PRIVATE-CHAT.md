@@ -1,0 +1,8 @@
+# NETWORK-06B — Private Chat Gate (rapport, 2026-12-02)
+
+1. Branche `test/network-06b-private-chat` (base `test/network-06-convergence` @2d64864) ; recette isolée, ports libres (18443/13240/13230/11435), controlHome temporaire ; aucun service système installé, Tailscale Serve/Funnel et réseau inchangés, `apps/mother-desktop/` intact.
+2. LOT 1 — Caddy en recette via conteneur officiel épinglé `caddy:2.8.4-alpine` (docker 29.1.3) : `caddy validate` OK ; Caddyfile corrigé en `http://127.0.0.1:8443` (sinon Caddy servait HTTPS malgré `auto_https off` → 400 « Client sent an HTTP request to an HTTPS server »). Conteneur arrêté/supprimé après recette.
+3. LOT 2 — `REMOTE_ROUTES` : ajout `GET /api/chat/models`, `POST /api/chat` en correspondance exacte (`/api/chat/*` → 404) ; autres API toujours bloquées. Build propre + tests 21/21 OK (private-gateway, connection-remote, web, lan-auth).
+4. LOT 3 — chaîne Caddy → Gateway → Mother, toutes OK : 401 sans mot de passe, 401 mauvais mot de passe, 200 avec bon mot de passe (basicauth bcrypt injecte le Bearer interne côté proxy seul) ; Desktop HTML + vrais assets JS/CSS 200 ; `/healthz` et `/api/chat/models` 200 ; jeton interne absent des réponses ; `/api/console/*` et `/api/obsidian/token` → 404 ; aucun accès direct à Ollama (garde 11434).
+5. Échec exact restant : `POST /api/chat?stream=1` via la chaîne → **HTTP 500 côté backend Mother** (pipeline chat vs faux Ollama 11435 : contrat NDJSON/lease non satisfait). Le streaming SSE de la passerelle reste prouvé unitairement (3 événements reçus, 1er confirmé avant fin effective du flux).
+6. Blocage : qualification SSE de bout en bout avec moteur simulé non concluante (point 5) ; à reprendre côté contrat du pool de chat, hors périmètre passerelle.

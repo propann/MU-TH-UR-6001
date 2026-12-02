@@ -49,7 +49,8 @@ export const REMOTE_ROUTES: ReadonlyArray<{ method: string; path: string; prefix
   { method: "GET", path: "/assets/", prefix: true },
   { method: "GET", path: "/api/modules" },
   { method: "GET", path: "/api/connect/status" },
-  { method: "POST", path: "/api/chat", prefix: true }, // inclut le streaming SSE
+  { method: "GET", path: "/api/chat/models" }, // NETWORK-06B : inventaire des modèles locaux
+  { method: "POST", path: "/api/chat" }, // correspondance exacte (inclut le streaming SSE) ; /api/chat/* reste bloqué
 ];
 
 /** En-têtes proxy non fiables : jamais transmis au backend. */

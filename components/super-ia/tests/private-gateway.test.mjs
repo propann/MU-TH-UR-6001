@@ -67,6 +67,9 @@ test("négatif : routes internes / non publiées -> 404, chemins ambigus -> 400,
     for (const p of ["/api/console/x", "/api/obsidian/token", "/api/docs/list", "/api/system/overview"]) {
       assert.equal((await fetch(`http://127.0.0.1:${gateway.port}${p}`, { headers: auth })).status, 404, p);
     }
+    // NETWORK-06B : POST /api/chat en correspondance exacte -> /api/chat/* bloqué
+    const sub = await fetch(`http://127.0.0.1:${gateway.port}/api/chat/extra`, { method: "POST", headers: { ...auth, origin: PUBLIC_ORIGIN, "content-type": "application/json" }, body: "{}" });
+    assert.equal(sub.status, 404);
     for (const p of ["/desktop/../api/console/x", "/api//console/x", "/desktop/%2e%2e/api/console/x", "/desktop/%2fapi%2fconsole"]) {
       const res = await fetch(`http://127.0.0.1:${gateway.port}${p}`, { headers: auth });
       assert.ok([400, 404].includes(res.status) && res.status !== 200, `${p} -> ${res.status}`);
@@ -92,6 +95,8 @@ test("chaîne complète : auth + statiques Desktop + API", async () => {
     assert.equal(asset.status, 200);
     const api = await fetch(`http://127.0.0.1:${gateway.port}/api/modules`, { headers: auth });
     assert.equal(api.status, 200);
+    const models = await fetch(`http://127.0.0.1:${gateway.port}/api/chat/models`, { headers: auth });
+    assert.ok([200, 403].includes(models.status), `GET /api/chat/models -> ${models.status}`); // publié (réponse backend selon politique IA locale)
     const post = await fetch(`http://127.0.0.1:${gateway.port}/api/chat`, {
       method: "POST",
       headers: { ...auth, origin: PUBLIC_ORIGIN, "content-type": "application/json" },
@@ -119,7 +124,7 @@ test("SSE : premier événement reçu AVANT la fin effective de la réponse, que
   await new Promise((r) => sse.listen(0, "127.0.0.1", r));
   const gateway = await startPrivateGateway({ host: "127.0.0.1", port: 0, backendPort: sse.address().port, controlHome: home, publicOrigins: [PUBLIC_ORIGIN] });
   try {
-    const res = await fetch(`http://127.0.0.1:${gateway.port}/api/chat/stream?stream=1`, {
+    const res = await fetch(`http://127.0.0.1:${gateway.port}/api/chat?stream=1`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, origin: PUBLIC_ORIGIN, accept: "text/event-stream", "content-type": "application/json" },
       body: "{}",
@@ -142,7 +147,7 @@ test("SSE : premier événement reçu AVANT la fin effective de la réponse, que
     }
     assert.deepEqual(events, ["event-1", "event-2", "event-3"]);
     assert.equal(doneAtFirstEvent, false, "premier événement reçu avant la fin effective de la réponse");
-    assert.equal(seenUrl, "/api/chat/stream?stream=1", "query string préservée de bout en bout");
+    assert.equal(seenUrl, "/api/chat?stream=1", "query string préservée de bout en bout");
   } finally { await gateway.close(); await new Promise((r) => sse.close(r)); await rm(home, { recursive: true, force: true }); }
 });
 
