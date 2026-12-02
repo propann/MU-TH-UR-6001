@@ -1,0 +1,10 @@
+{
+  "_comment": "NETWORK-11 — PROPOSITION UNIQUEMENT, jamais appliquée automatiquement. À valider par l'opérateur dans la console admin Tailscale, en complément (cumul) des règles existantes.",
+  "tagOwners": {
+    "tag:cloud": ["autogroup:admin"],
+    "tag:alpha": ["autogroup:admin"]
+  },
+  "acls": [
+    { "action": "accept", "src": ["tag:cloud"], "dst": ["tag:alpha:443"] }
+  ]
+}
