@@ -13,7 +13,7 @@ Les documents historiques RC1/RC2 sont des instantanés, non l'état actuel. En 
 ## Territoires et missions
 | Responsable | Mission | Périmètre | Dernière preuve connue |
 |---|---|---|---|
-| Alpha / Vibe | NETWORK-07A | Gateway, Caddy, recette et réseau physique | NETWORK-06B : Caddy local qualifié, chat simulé HTTP 500 ; publication HTTPS à confirmer |
+| Alpha / Vibe | NETWORK-07A | Gateway, Caddy, recette et réseau physique | NETWORK-06B : Caddy local qualifié, chat simulé HTTP 500 ; NETWORK-07C @20c7b55 puis activation opérateur : Serve 443 actif, HTTP 401 local et HTTPS depuis Alpha |
 | Beta / Vibe | ARCADE-01 | components/command-arcade/ uniquement | Archive TR9 17/11 référencée par fiche, 616 commandes annoncées ; sources non encore inspectées par ChatGPT |
 | ChatGPT | Client, contrat API, revue, documentation | apps/mother-desktop/ et docs centrales ; coordonner avant toute modification backend | feat/mother-desktop-remote @74c303f |
 | Windows / Gamma | Réservé entraînement | Aucun changement ni sollicitation | hors périmètre |
@@ -27,7 +27,7 @@ DISTRIBUTED-01 est différée au profit d'ARCADE-01. Préserver toute branche ou
 - test/network-06-convergence @2d64864 : intégration des branches @604615a et @ff5bf74, 21/21 tests annoncés.
 - test/network-06b-private-chat : rapport NETWORK-06B-PRIVATE-CHAT.md ; recette Caddy 10/11, chat HTTP 500 non résolu.
 - feat/mother-desktop-remote @74c303f : interface distante minimale ; compilation spécifique à confirmer.
-- NETWORK-07B : Tailscale direct et MagicDNS validés ; port 443 refusé au dernier test. Ne pas déclarer HTTPS opérationnel.
+- NETWORK-07B : Tailscale direct et MagicDNS validés. NETWORK-07C @20c7b55 : Caddy Host MagicDNS validé, Serve initialement bloqué par autorisation tailnet. Le 02/12/2026 vers 14:50, l'opérateur a exécuté sudo tailscale serve --bg --https=443 --set-path=/ http://127.0.0.1:8443 ; status tailnet only, HTTP 401 sur Caddy local et HTTPS Desktop depuis Alpha, sans contournement TLS. Authentification et chargement Desktop via HTTPS depuis Beta restent à qualifier. Rollback ciblé : sudo tailscale serve --https=443 off.
 - Alpha : Mother 3210/3230 et Ollama 11434 en loopback ; ports 3220/3240/8443 candidats recette, à vérifier. Wi-Fi : erreurs de balises et d'authentification persistantes après désactivation veille.
 - Beta : client ThinkPad. Aucun accès hors domicile qualifié.
 - Aucun Funnel, aucune publication directe Ollama, Docker, Quant. Authentification applicative indépendante du VPN.
@@ -62,8 +62,8 @@ Statut : à faire après NETWORK-07/08 ; Beta poursuit Arcade sans changement de
 Conserver GIT-WORKFLOW.md : branches temporaires courtes, pas de force push, pas de merge main/develop sans accord. Les 37 branches candidates précédemment archivées ne sont pas autorisées à la suppression par ce document. Refaire inventaire/ancestry/PR avant toute suppression. Aucun secret ou coffre privé dans Git. Vibe externe : contexte minimal explicitement autorisé, pas de données privées ni de secrets, permissions limitées ; l'opérateur conserve le contrôle des publications et actions système. Les autorisations ponctuelles de mission ne deviennent pas des permissions permanentes.
 
 ## Prochaine passation
-1. Recevoir rapport Alpha NETWORK-07A, vérifier SHA et chaîne locale, résoudre HTTP 500.
-2. Autoriser explicitement publication privée après revue des ACL, TLS et rollback.
-3. Recette Beta navigateur, puis réseau extérieur, reconnexion, redémarrage.
+1. NETWORK-07A/07C : chaîne locale et publication privée effectuées ; conserver ACL restrictives, vérifier accès autorisés, ne pas activer Funnel.
+2. Recette Beta navigateur : authentification, Desktop/assets, modèles et refus des routes admin via HTTPS. Résoudre HTTP 500 et qualifier un chat réel borné.
+3. Tester réseau extérieur, reconnexion, redémarrage et persistance des services de recette.
 4. Recevoir rapport Arcade : provenance des sources, catalogue, audio et tests.
 5. Consolider les branches qualifiées et mettre à jour les documents canoniques avant prochaine release.
