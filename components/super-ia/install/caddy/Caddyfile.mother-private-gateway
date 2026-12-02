@@ -1,0 +1,20 @@
+# NETWORK-05A-FIX02 — Caddy local de la passerelle privée Mother.
+# Aucun secret en clair : placeholders d'environnement uniquement.
+# Rôle : TLS désactivé ici (Tailscale Serve fournit le HTTPS public) ; Caddy n'écoute
+# que sur 127.0.0.1. Authentification navigateur obligatoire (basicauth bcrypt) ;
+# l'Authorization reçue du navigateur est remplacée par le Bearer interne UNIQUEMENT
+# vers la passerelle (header_up) — le jeton interne n'atteint jamais le navigateur.
+{
+	auto_https off
+}
+
+127.0.0.1:8443 {
+	basicauth /* {
+		mother {$MOTHER_GATEWAY_BASIC_HASH}
+	}
+	reverse_proxy 127.0.0.1:{$MOTHER_GATEWAY_PORT:3240} {
+		header_up Authorization "Bearer {$MOTHER_GATEWAY_TOKEN}"
+		header_up Host "127.0.0.1:{$MOTHER_GATEWAY_BACKEND_PORT:3230}"
+		header_up X-Forwarded-Proto "https"
+	}
+}

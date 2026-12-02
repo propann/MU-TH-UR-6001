@@ -1470,7 +1470,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V07 : Mother Desktop (app Vite/React buildée, servie localement, sans CDN).
       if (request.method === "GET" && (url.pathname === "/desktop" || url.pathname.startsWith("/desktop/"))) {
         const desktopRoot = resolve(import.meta.dirname, "../../apps/mother-desktop/dist");
-        const rel = url.pathname === "/desktop" ? "index.html" : url.pathname.slice("/desktop/".length);
+        // NETWORK-05A-FIX01 : "/desktop/" (slash final) produisait rel="" -> cible = desktopRoot
+        // -> refus 403 "Chemin hors du cockpit" ; on normalise en index.html.
+        const rel = url.pathname === "/desktop" || url.pathname === "/desktop/" ? "index.html" : url.pathname.slice("/desktop/".length);
         const target = resolve(desktopRoot, rel);
         if (!target.startsWith(desktopRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du cockpit." }); return; }
         try {
