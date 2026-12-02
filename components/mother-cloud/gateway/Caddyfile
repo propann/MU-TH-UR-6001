@@ -1,43 +1,79 @@
-# Gateway Mother Cloud — point d'entrée distant authentifié (FIX-CLOUD-01).
-# TLS terminé par le proxy Coolify (Let's Encrypt, domaine public) ; Caddy interne
-# en clair sur :8443, atteint UNIQUEMENT via le réseau docker (coolify + mother-private)
-# ou le bind hôte 127.0.0.1:8443 (tunnel SSH). Le core n'est jamais exposé directement.
-#
-# Auth : HTTP Basic, hash bcrypt injecté au démarrage par entrypoint.sh depuis le
-# secret MOTHER_GATEWAY_BASIC_HASH (les $ du hash interdisent envsubst : sed avec
-# délimiteur |, où $ est littéral dans la partie remplacement).
-# Le gateway refuse de démarrer sans hash bcrypt valide (fail clean, visible dans les logs).
-# TODO Phase 2 : remplacer par sessions cookie signées côté core + identités individuelles.
+# Cloud autonomy — première recette mémoire, pas de calcul distant publié.
+# TLS externe : Coolify/Traefik. Seul ce gateway est connecté au réseau coolify.
 {
 	auto_https off
 	admin off
-	default_sni *
 }
 
 :8443 {
-	handle /healthz {
-		respond "OK" 200
+	@health {
+		method GET
+		path /healthz
+	}
+	@wrongHost not host {$MOTHER_PUBLIC_HOST}
+	@wrongOrigin {
+		method POST PUT PATCH DELETE
+		not header Origin https://{$MOTHER_PUBLIC_HOST}
+	}
+	@root {
+		method GET
+		path /
+	}
+	@read {
+		method GET HEAD
+		path /desktop /desktop/* /api/modules
+		path /api/docs/status /api/docs/tree /api/docs/file /api/docs/attachment /api/docs/backlinks /api/docs/recent /api/docs/trash /api/docs/versions /api/docs/journal
+		path /api/reading/favorites /api/reading/history /api/reading/annotations
+	}
+	@write {
+		method POST
+		path /api/docs/file /api/docs/mkdir /api/docs/rename /api/docs/delete /api/docs/restore /api/docs/search /api/docs/versions/restore
+		path /api/reading/favorites /api/reading/history /api/reading/annotations /api/reading/annotations/delete
+	}
+	@save {
+		method PUT
+		path /api/docs/file
+	}
+	@chat {
+		path /api/chat /api/chat/models
 	}
 
-	handle {
-		basic_auth {
-			mother __BASIC_HASH__
-		}
-		# Host forcé vers le nom interne du core : aucun en-tête client ne traverse
-		# (anti DNS-rebinding / SSRF côté core, qui a sa propre allowlist Host).
-		reverse_proxy mother-core:3230 {
-			header_up Host mother-core:3230
-			# SSE (chat IA en streaming) : flush immédiat
-			flush_interval -1
-		}
-	}
-
-	# FIX-CLOUD-02 : le gateway ne pose PAS de CSP — le core en pose une par route
-	# (durcie globale + relaxée pour /sonic). Un double en-tête CSP serait intersecté
-	# par le navigateur et bloquerait styles inline/scripts → UI distante cassée.
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
+		Cache-Control "no-store"
+	}
+	route {
+		# Sonde minimale du vrai core, sans publier de données utilisateur.
+		reverse_proxy @health mother-core:3230 {
+			header_up Host mother-core:3230
+			header_up -Authorization
+		}
+		respond @wrongHost "Host non autorisé" 421
+		basic_auth {
+			mother __BASIC_HASH__
+		}
+		respond @wrongOrigin "Origine non autorisée" 403
+		redir @root /desktop/ 302
+		# Pas de chat local sur IONOS, pas de bascule avant qualification Alpha.
+		respond @chat "IA distante non publiée dans cette recette" 503
+		reverse_proxy @read mother-core:3230 {
+			header_up Host mother-core:3230
+			header_up -Authorization
+			header_up -Origin
+		}
+		reverse_proxy @write mother-core:3230 {
+			header_up Host mother-core:3230
+			header_up Origin http://mother-core:3230
+			header_up -Authorization
+		}
+		reverse_proxy @save mother-core:3230 {
+			header_up Host mother-core:3230
+			header_up Origin http://mother-core:3230
+			header_up -Authorization
+		}
+		# Aucun proxy générique : console, montage de coffres, outils, connect, quant, etc.
+		respond "Route non publiée" 404
 	}
 }
