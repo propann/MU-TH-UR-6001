@@ -71,5 +71,20 @@ saveConnectionConfig({ mode: 'distant', baseUrl: `http://127.0.0.1:${deadPort}` 
 const t3 = await testConnection();
 check('DISTANT: port fermé → inaccessible', t3.state === 'unreachable');
 
+// Le navigateur ne doit jamais envoyer les API ou le Bearer vers le profil distant.
+saveConnectionConfig({ mode: 'distant', baseUrl: 'https://other.example' });
+globalThis.window = { location: { origin: 'https://current.example' } };
+try {
+  check('Navigateur : profil distant sans changement d’origine API', resolveApiPath('/api/chat?stream=1') === '/api/chat?stream=1');
+  for (const path of ['//other.example/x', '/\\other.example/x', '/\t/other.example/x', 'https://other.example/x']) {
+    assert.throws(() => resolveApiPath(path));
+    passed++;
+  }
+  for (const url of ['https://other.example/api', 'https://other.example/?secret=x', 'https://other.example/#fragment']) {
+    assert.throws(() => normalizeBaseUrl(url));
+    passed++;
+  }
+} finally { delete globalThis.window; }
+
 okServer.close(); authServer.close();
 console.log(`PASS NETWORK-05B — ${passed} vérifications`);
