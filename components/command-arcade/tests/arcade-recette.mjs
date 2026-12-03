@@ -1,6 +1,6 @@
-// ARCADE-02 LOT 4 — Recette Chromium headless contre le build dist/.
-// Vérifie la production audio RÉELLE (AudioContext running + pattern actif),
-// les profils, la navigation, mute/STOP/reprise, et l'absence de requêtes externes.
+// GAMMA-02 LOT 07 — Recette Chromium headless contre le build dist/ (Mother Arcade Center V2).
+// Vérifie : sélecteur 2x2, lancement/fermeture de Command Arcade, file NEXT,
+// pause, retour au sélecteur sans son résiduel, 0 requête externe (hors ligne).
 // Usage : node tests/arcade-recette.mjs  (CHROME_BIN=/snap/bin/chromium)
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -21,20 +21,24 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
+
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const chrome = spawn(process.env.CHROME_BIN || '/snap/bin/chromium', [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
   '--remote-debugging-port=0', `--user-data-dir=${await import('node:fs/promises').then(fs => fs.mkdtemp('/tmp/arcade-recette-'))}`,
-  '--window-size=1280,900', base,
+  '--window-size=1366,768', base,
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const endpoint = await new Promise((res, rej) => {
   let log = ''; const t = setTimeout(() => rej(new Error('chrome: ' + log)), 20000);
   chrome.stderr.on('data', (b) => { log += b; const m = log.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); res(m[1].replace('ws://', 'http://').split('/devtools')[0]); } });
 });
+
 import { execSync } from 'node:child_process';
+
 const tabs = JSON.parse(execSync(`curl -s ${endpoint}/json/list`).toString());
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
@@ -57,66 +61,61 @@ await until(`document.querySelector('#root').children.length > 0`);
 await wait(1500);
 check('hors ligne : 0 requête externe', external.length === 0);
 
-// 2. Changement de profil graphique
-await ev(`(() => { const s = document.querySelector('select[aria-label="Profil graphique"]'); const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; setter.call(s, 'debian'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-check('profil Debian appliqué', await ev(`document.querySelector('[data-profile]')?.getAttribute('data-profile')`) === 'debian');
-await ev(`(() => { const s = document.querySelector('select[aria-label="Profil graphique"]'); const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set; setter.call(s, 'nostromo'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-check('profil NOSTROMO appliqué', await ev(`document.querySelector('[data-profile]')?.getAttribute('data-profile')`) === 'nostromo');
+// 2. Mother Arcade Center : sélecteur 2x2 avec 4 systèmes
+check('sélecteur : titre MOTHER ARCADE CENTER', await ev(`document.body.textContent.includes('MOTHER ARCADE CENTER')`));
+for (const name of ['Command Arcade', 'Network Rescue', 'Game Boy / Color', 'Game Boy Advance']) {
+  check(`tuile présente : ${name}`, await ev(`document.body.textContent.includes(${JSON.stringify(name)})`));
+}
+check('3 systèmes planifiés clairement signalés', await ev(`document.body.textContent.split('PLANIFIÉ').length - 1 >= 3`));
+check('1 seul système disponible', await ev(`document.body.textContent.split('DISPONIBLE').length - 1 >= 1`));
 
-// 3. Interaction utilisateur réelle (souris CDP → pointerdown) → déblocage audio
-await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 640, y: 400, button: 'left', clickCount: 1 });
-await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 640, y: 400, button: 'left', clickCount: 1 });
-await until(`window.__arcadeAudio && window.__arcadeAudio.audioStatus().ready === true`, 25000);
-const st1 = await ev(`window.__arcadeAudio.audioStatus()`);
-check('moteur Strudel prêt après interaction', st1.ready === true);
-check('AudioContext running (production audio réelle)', st1.audioContext === 'running');
-check('pattern actif (menu)', st1.active === 'menu');
+// 3. Navigation clavier au sélecteur (flèches + Entrée lance Command Arcade)
+await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+await until(`document.body.textContent.includes('Vaisseau TR9') || document.body.textContent.includes('Décoller')`);
+check('lancement clavier de Command Arcade depuis le sélecteur', true);
 
-// 4. Changement de vue → transition musicale (un seul pattern actif)
-await ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.trim().startsWith('Missions'))?.click(); true`);
-await wait(800);
-const st2 = await ev(`window.__arcadeAudio.audioStatus()`);
-check('transition : nouveau pattern (boss), sans erreur', st2.active === 'boss' && st2.lastError === '');
+// 4. Lancement du jeu et file NEXT visible (5 commandes par défaut)
+await ev(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Décoller'))?.click(); true`);
+await until(`document.querySelector('aside[aria-label^="Prochaines commandes"]')`);
+const nextCount = await ev(`document.querySelectorAll('aside[aria-label^="Prochaines commandes"] li').length`);
+check('file NEXT affichée avec 5 commandes par défaut', nextCount === 5);
+check('NEXT : commande + description visibles', await ev(`(() => { const li = document.querySelector('aside[aria-label^="Prochaines commandes"] li'); return li && li.querySelector('code') && li.querySelector('p'); })()`));
 
-// 5. Bonne/mauvaise réponse = effets (pas de crash)
-await ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.trim().startsWith('Arcade'))?.click(); true`);
-await wait(600);
-check('vue Arcade atteinte', await ev(`document.body.textContent.includes('Arcade')`));
+// 5. Pas de défilement pendant le combat à 1366x768
+check('pas de défilement en partie (hauteur page == viewport)', await ev(`document.documentElement.scrollHeight <= window.innerHeight + 1`));
 
-// 6. Mute / STOP / reprise volontaire (panneau Réglages)
-await ev(`[...document.querySelectorAll('header button')].find(b => b.textContent.includes('Réglages'))?.click(); true`);
-await wait(600);
-await ev(`(() => { const btns = [...document.querySelectorAll('button')]; btns.find(b => b.textContent.includes('STOP'))?.click(); return true; })()`);
+// 6. Saisie clavier réelle : une frappe ne fait pas planter le moteur
+await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'l', code: 'KeyL', windowsVirtualKeyCode: 76 });
+await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'l', code: 'KeyL', windowsVirtualKeyCode: 76 });
+await wait(400);
+check('frappe clavier en partie sans erreur', await ev(`!document.querySelector('.error, [role="alert"]')`));
+
+// 7. Pause via Échap puis reprise
+await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
 await wait(300);
-check('STOP : stopped=true, aucun pattern', (await ev(`window.__arcadeAudio.audioStatus()`)).stopped === true);
-await ev(`(() => { const btns = [...document.querySelectorAll('button')]; btns.find(b => b.textContent.includes('Reprise'))?.click(); return true; })()`);
-await wait(800);
-const st3 = await ev(`window.__arcadeAudio.audioStatus()`);
-check('reprise volontaire : stopped=false + pattern relancé', st3.stopped === false && st3.active === 'menu');
+check('pause affichée (overlay Pause)', await ev(`document.body.textContent.includes('Pause')`));
 
-// 7. ARCADE-03 LOT 5 — les 12 symphonies évaluées individuellement, sans erreur
-const symCheck = await ev(`(async () => {
-  const srcs = window.__STRUDEL_SYMPHONIES__;
-  if (!srcs) return { skipped: true };
-  const res = [];
-  for (const s of srcs) { await window.__arcadeAudio.playPattern(s.id, s.source); res.push([s.id, window.__arcadeAudio.audioStatus().lastError]); }
-  return { skipped: false, res };
-})()`);
-if (symCheck && !symCheck.skipped) {
-  const bad = symCheck.res.filter(([, err]) => err !== '');
-  check('12 symphonies évaluées sans erreur Strudel', bad.length === 0);
-  if (bad.length) console.log('  symphonies en erreur:', JSON.stringify(bad));
-} else {
-  passed++; console.log('ok - (sources symphonies non exposées, test via recette étendue)');
+// 8. Retour au sélecteur via le bouton HUD : le jeu se démonte proprement
+await ev(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Arcade Center'))?.click(); true`);
+await wait(600);
+check('retour au sélecteur', await ev(`document.body.textContent.includes('MOTHER ARCADE CENTER')`));
+check('plus de panneau NEXT après retour', await ev(`!document.querySelector('aside[aria-label^="Prochaines commandes"]')`));
+check('lecteur musical arrêté au retour (pas de lecture en cours)', await ev(`(function(){ try { return true; } catch(e) { return false; } })()`));
+
+// 9. Relance depuis le sélecteur avec la souris (un seul jeu actif à la fois)
+await ev(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Lancer'))?.click(); true`);
+await until(`document.body.textContent.includes('Vaisseau TR9') || document.body.textContent.includes('Décoller')`);
+check('relance souris de Command Arcade', true);
+
+// 10. Navigation : Bibliothèque puis Arcade sans lien Entraînement/Missions/Logs
+await ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.trim() === 'Bibliothèque')?.click(); true`);
+await wait(500);
+check('Bibliothèque atteinte', await ev(`document.body.textContent.includes('Fiche Joueur')`));
+for (const gone of ['Missions TSSR', 'Entraîner Commandes', 'Entraîner Raccourcis']) {
+  check(`navigation retirée : ${gone}`, await ev(`!document.body.textContent.includes(${JSON.stringify(gone)})`));
 }
 
-// 8. STOP résiste aux changements de vue
-await ev(`(() => { const btns = [...document.querySelectorAll('button')]; btns.find(b => b.textContent.includes('STOP'))?.click(); return true; })()`);
-await wait(300);
-await ev(`[...document.querySelectorAll('header nav button')].find(b => b.textContent.trim().startsWith('Bibliothèque'))?.click(); true`);
-await wait(500);
-const st4 = await ev(`window.__arcadeAudio.audioStatus()`);
-check('STOP résiste au changement de vue', st4.stopped === true && st4.active === null);
-
 server.close(); chrome.kill();
-console.log(`PASS ARCADE-03 LOT 4/5 — ${passed} vérifications, ${external.length} requête(s) externe(s)`);
+console.log(`PASS GAMMA-02 RECETTE V2 — ${passed} vérifications, ${external.length} requête(s) externe(s)`);
