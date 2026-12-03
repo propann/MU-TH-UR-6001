@@ -27,6 +27,8 @@ import { STRUDEL_SYMPHONIES } from './audio/strudelSymphonies';
 // Handle de recette : sources des 12 symphonies pour validation individuelle (LOT 5).
 if (typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).__STRUDEL_SYMPHONIES__ = STRUDEL_SYMPHONIES;
+  // GAMMA-02 qualification : accès lecture seule au son pour la recette automatisée.
+  (window as unknown as Record<string, unknown>).__arcadeSound__ = { music: musicPlayer, fx: soundFx };
 }
 
 import { musicPlayer } from './audio/musicPlayer';
@@ -314,7 +316,9 @@ export default function App() {
   const showGameChrome = view === 'MAIN_MENU' || view === 'ENCYCLOPEDIA' || view === 'ARCADE' || view === 'PROFILE' || view === 'SETTINGS';
 
   return (
-    <div data-profile={profile} className="min-h-screen flex flex-col bg-[#0D0E1B] text-[#F1F5F9]">
+    // GAMMA-02 LOT 03 : hauteur de fenêtre définie pendant le combat → aucun
+    // défilement de page possible en partie (les autres vues restent scrollables).
+    <div data-profile={profile} className={`${view === 'ARCADE' ? 'h-screen overflow-hidden' : 'min-h-screen'} flex flex-col bg-[#0D0E1B] text-[#F1F5F9]`}>
       {/* Barre supérieure compacte */}
       {showGameChrome && (
         <header className="border-b-2 border-[#353E6B] bg-[#131629] sticky top-0 z-40">
@@ -399,7 +403,7 @@ export default function App() {
       )}
 
       {/* Sélecteur Mother Arcade Center */}
-      <main className="flex-1 flex flex-col min-h-0">
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {view === 'ARCADE_CENTER' && <ArcadeCenter onLaunch={launchSystem} />}
 
         {(view === 'MAIN_MENU' || view === 'ENCYCLOPEDIA') && (
@@ -511,14 +515,13 @@ export default function App() {
 
       {showGameChrome && (
         <footer className="border-t-2 border-[#2A3257] bg-[#0F1122] py-3 px-6 text-xs text-slate-400">
-          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 sm:pr-72">
-            <span className="font-medium text-slate-300">
+          <div className="max-w-6xl mx-auto flex flex-row items-center justify-between gap-2 whitespace-nowrap overflow-hidden">
+            <span className="font-medium text-slate-300 truncate">
               <span className="font-display text-[#FBBF24]">Mother NOSTROMO</span>
               {' · '}Arcade Center
             </span>
-            <span>
-              Édition 16-Bit TSSR · {allCommands.length} commandes ·{' '}
-              {ALL_SHORTCUTS.length} raccourcis · Portable sans installation
+            <span className="truncate">
+              {allCommands.length} commandes · {ALL_SHORTCUTS.length} raccourcis · 100 % hors ligne
             </span>
           </div>
         </footer>

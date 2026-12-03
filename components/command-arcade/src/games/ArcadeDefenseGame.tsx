@@ -1181,7 +1181,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
 
   return (
     <div
-      className="h-full w-full max-w-7xl mx-auto px-4 py-3 flex flex-col gap-2 overflow-hidden"
+      className="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3 flex flex-col gap-2 overflow-hidden"
       onClick={() => {
         if (gameState === 'PLAYING') inputRef.current?.focus();
       }}
