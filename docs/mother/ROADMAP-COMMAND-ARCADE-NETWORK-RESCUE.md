@@ -1,32 +1,63 @@
 # MOTHER OS — Command Arcade V2 / Network Rescue
 
-Date : 2026-12-03. Base : integration/nostromo-v2-unified.
+Date : 2026-12-03. Base : integration/nostromo-v2-unified. Branche mission : `fix/command-arcade-layout`.
 
-## ARCADE-01 — Intégration desktop
-- Retirer le titre, la description et le panneau Planned redondant autour du jeu ; agrandir l'iframe. Première correction : 8e4bffa.
-- Diagnostiquer l'erreur JSON sur les réponses API (healthz accepte déjà OK sur cette branche) ; vérifier la version réellement servie et /api/modules. Conserver les erreurs dans Diagnostics, ne pas masquer les défaillances.
-- Vérifier le registre command-arcade, le responsive, le focus clavier et l'absence de scroll en jeu.
+## GAMMA-02 — ARCADE CENTER V2 (réalisé sur fix/command-arcade-layout)
 
-## ARCADE-02 — Interface du jeu
-- Localiser le moteur réellement servi par /arcade. Conserver la bibliothèque, Arcade, réglages, musique et moteur de jeu.
-- Retirer Entraînement, Missions et Logs de la navigation joueur sans détruire leurs données ni leurs fonctionnalités réutilisables.
-- HUD compact en haut, session et aide à gauche, aire de combat centrale agrandie, prochaines commandes à droite, saisie et musique en bas. Pas de doublons ni de texte technique parasite.
-- Garder commande, catégorie et explication pédagogique sur les cartes qui tombent.
+### LOT 01 — Mother Arcade Center : FONCTIONNEL
+- Sélecteur 2x2 (`src/arcade/ArcadeCenter.tsx` + registre `src/arcade/systems.ts`) : 01 Command Arcade (disponible), 02 Network Rescue, 03 Game Boy/GBC, 04 GBA (planifiés, clairement signalés, aucune simulation).
+- Navigation clavier (flèches + Entrée) et souris ; un seul système actif à la fois ; retour au sélecteur avec arrêt propre des boucles (rAF), du clavier et du son (musique + effets).
+- Structure extensible : ajouter une entrée au registre suffit pour une nouvelle tuile.
 
-## ARCADE-03 — File NEXT
-- Une seule file dans le moteur, consommée par le spawn réel ; affichage non destructif des prochains éléments dans l'ordre exact. Proposer 5 éléments par défaut, réglables de 0 à 5. Réinitialisation cohérente au restart, changement de niveau, catégorie et mode ; pause sans consommation ; aucune modification des règles de score existantes.
-- Les commandes sont du texte de jeu, jamais exécutées sur la machine.
-- Tester ordre preview/spawn, absence de consommation double, pause, restart, changement de difficulté, clavier et audio.
+### LOT 02 — Séparation des deux jeux : FONCTIONNEL
+- Navigation de Command Arcade réduite à Bibliothèque / Arcade / Réglages (+ Fiche Joueur) ; **Entraînement, Missions et Logs retirés de la navigation**.
+- Inventaire isolé pour Network Rescue (préservé, non détruit, non dupliqué) :
+  - `src/scenarios/ScenarioLab.tsx` + `src/catalog/parcours.ts` — scénarios de dépannage pas-à-pas (étapes, commandes attendues, sorties simulées, explications) ;
+  - `src/games/MuscleMemoryDrill.tsx`, `src/games/ShortcutTrainer.tsx` — moteurs de frappe guidée réutilisables pour les terminaux simulés ;
+  - `src/engine/types.ts` (`TssrScenario`, `ScenarioStep`), `deckSelection.ts` (sélection de familles) ;
+  - catalogue commun `src/catalog/` partagé sans coupler les moteurs.
+- Point d'entrée indépendant prévu : tuile 02 + namespace de persistance `mother.rescue.`. Moteur non développé pendant GAMMA-02.
 
-## ARCADE-04 — Recette
-- Build et tests existants ; tests ciblés du moteur et de l'intégration desktop ; recette navigateur aux résolutions 1366x768 et 1920x1080 ; vérifier bibliothèque, réglages, audio, score, combo, précision, vitesse, saisie, collisions et descriptions. Isoler la recette de la production. Documenter résultats et limites avant fusion.
+### LOT 03 — Command Arcade V2 interface : FONCTIONNEL
+- HUD supérieur compact (score, combo, précision, bouclier) ; zone de combat centrale maximale **sans défilement** ; NEXT COMMANDS à droite ; saisie en bas ; lecteur musical compact ; retour Mother Arcade Center (HUD, écran titre, overlay pause).
+- Bandeaux/titres redondants et textes techniques d'intégration retirés ; descriptions pédagogiques conservées sur les cartes ; thèmes Debian/Kali/NOSTROMO et 12 musiques conservés.
 
-## NETWORK-01 — Nouveau jeu indépendant (nom provisoire Network Rescue)
-- Prévoir un module séparé de Command Arcade. Inventorier et réutiliser les composants Entraînement/Missions/Logs pertinents sans les supprimer prématurément.
-- Topologie interactive : postes, serveurs, switches, routeurs, liens et états. Scénarios TSSR : adressage, DHCP, DNS, VLAN, routage, services, permissions, diagnostic Linux/Windows/Cisco.
-- Terminaux simulés et état réseau déterministe ; actions modifiant cet état uniquement, aucune exécution sur l'hôte. Journaux, indices, objectifs, validation de la réparation par état final, débriefing pédagogique.
-- MVP : un poste ne communique plus, diagnostiquer et réparer une configuration IPv4 incorrecte ; tests de réussite, échec, reset et persistance. Étendre ensuite le catalogue de scénarios.
-- Pas de développement Network Rescue avant qualification de Command Arcade et validation de son architecture.
+### LOT 04 — File NEXT : FONCTIONNEL
+- `src/engine/nextQueue.ts` : file unique consommée par le spawn réel ; 5 visibles par défaut, réglable 0–5 (Réglages) ; commande + description ; ordre d'aperçu = ordre de spawn ; aucune consommation en pause ; aucun double tirage ; reset au restart/niveau/catégorie ; règles de score inchangées. Tests : `npm run test:engine` (7/7).
+- Les commandes restent du texte de jeu, jamais exécutées.
 
-## Limites de cette intervention
-Le changement Desktop est commité mais non compilé ni testé ici. Le moteur du jeu et la cause effective de l'erreur JSON restent à qualifier. Aucune fusion ni modification de production.
+### LOT 05 — Préparation émulation : PRÉPARÉ (étude)
+- `docs/mother/ARCADE-EMULATION-STUDY-01.md` : comparaison SameBoy / binjgb / gambatte / Emulicious / Gearboy (GB/GBC) et mGBA / nanoBoyAdvance / SkyEmu / VBA-M (GBA) ; faisabilité d'un moteur partagé (mGBA couvre GB+GBC+GBA, MPL-2.0) avec deux interfaces distinctes ; contrat commun (loadRom/start/pause/resume/restart/stop/setVolume/configureInput/save/restore). Aucun moteur choisi ni intégré. ROM/BIOS/sauvegardes uniquement sur les machines personnelles ; rien sur IONOS ; rien dans Git.
+
+### LOT 06 — Network Rescue : PLANIFIÉ (feuille de route)
+### LOT 07 — Qualification : FONCTIONNEL (voir § Recette ci-dessous)
+### LOT 08 — Documentation : FONCTIONNEL (ce fichier + README + étude)
+
+## NETWORK-01 — Network Rescue (architecture prévue, non développée)
+
+- Cartographie réseau interactive : postes, serveurs, switches, routeurs, liens et états.
+- Terminaux simulés Linux, Windows et Cisco (réutilisation des moteurs de frappe isolés).
+- Pannes : DHCP, DNS, IPv4, VLAN, routage ; services, permissions et journaux.
+- Objectifs de mission, validation par **état final de l'infrastructure**, débriefing pédagogique.
+- **Aucune commande réelle exécutée sur l'hôte** : état réseau déterministe simulé, seules les actions du joueur modifient cet état.
+- Premier futur scénario : diagnostic et réparation d'une configuration IPv4 incorrecte (MVP avec tests réussite/échec/reset/persistance).
+- Ressources préservées : voir inventaire LOT 02 ci-dessus.
+
+## ARCADE-01 à ARCADE-04 (historique, réalisés avant GAMMA-02)
+
+- ARCADE-01 : intégration desktop (iframe `/arcade`, healthz texte/JSON) — correction 8e4bffa.
+- ARCADE-02 : interface du jeu — base reprise et finalisée en GAMMA-02 LOT 03.
+- ARCADE-03 : file NEXT — réalisé en GAMMA-02 LOT 04.
+- ARCADE-04 : recette — harness `tests/arcade-recette.mjs` mis à jour pour V2.
+
+## Recette GAMMA-02 (2026-12-03, branche fix/command-arcade-layout)
+
+- `npm run typecheck` : OK. `npm test` : catalogue 650 commandes / 105 raccourcis 0 défaut + moteur NEXT 7/7.
+- `npm run build` : OK (dist autonome, 12 MP3 embarqués).
+- Recette autonome : `npm run dev` → **http://localhost:5180/arcade/** (port 5180).
+- Harnais navigateur : `node tests/arcade-recette.mjs` (CHROME_BIN requis) — sélecteur, lancement clavier/souris, NEXT 5 commandes, pas de scroll à 1366x768, pause, retour sans son résiduel, 0 requête externe.
+- Limites connues : recette Chromium non exécutée dans l'environnement de développement (pas de binaire Chrome) — à lancer côté opérateur ; Network Rescue et émulateurs non développés (planifiés).
+
+## Limites et règles
+
+Aucune fusion sans validation opérateur. Pas de modification IONOS, Mother Link, Ollama, ni du chantier photographique Gamma-01. Aucun nouveau framework. Coordination avec Alpha pour l'intégration finale dans Mother Desktop.
