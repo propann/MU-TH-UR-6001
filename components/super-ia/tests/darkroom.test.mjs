@@ -124,5 +124,63 @@ test('DarkroomService : import scan -> vue + cadres, rendu, exports, original in
   // original intact
   const orig = await photos.getOriginalBytes(imp.view.assetId);
   assert.equal(createHash('sha256').update(Buffer.from(orig)).digest('hex'), shaBefore);
-  assert.equal(svc.health().rolls, 1);
+  assert.equal((await svc.health()).rolls, 1);
+});
+
+test('masque orange couleur : rendu décodable (régression Windows raw->png)', async (t) => {
+  const sharp = await getSharp();
+  const w = 32, h = 32;
+  const data = Buffer.alloc(w * h * 3, 180);
+  for (let i = 0; i < w * h; i++) { data[i * 3] = 220; data[i * 3 + 1] = 120; data[i * 3 + 2] = 60; }
+  const input = await sharp(data, { raw: { width: w, height: h, channels: 3 } }).jpeg().toBuffer();
+  const recipe = { ...defaultRecipe(false), colorMask: true };
+  const out = await applyNegativeRecipe(input, recipe, { colorMaskSample: { r: 200, g: 100, b: 50 } });
+  // Le buffer résultant DOIT être une image décodable (avant: raw brut illisible).
+  const meta = await sharp(out).metadata();
+  assert.equal(meta.width, w);
+  assert.equal(meta.height, h);
+});
+
+test('health() reflète les moteurs réellement chargés (régression)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'darkroom-health-'));
+  const backend = await LocalSsdBackend.open(join(dir, 'assets'));
+  const assets = await AssetService.open(backend, dir);
+  const photos = new PhotoService(assets);
+  const svc = await DarkroomService.open(dir, photos);
+  const h = await svc.health();
+  assert.equal(h.rolls, 0);
+  assert.match(h.engine, /sharp/);
+  assert.match(h.engine, /libraw-wasm/);
+});
+
+test('export TIFF 16 bits : BitsPerSample réellement à 16 (régression)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'darkroom-tiff16-'));
+  const backend = await LocalSsdBackend.open(join(dir, 'assets'));
+  const assets = await AssetService.open(backend, dir);
+  const photos = new PhotoService(assets);
+  const svc = await DarkroomService.open(dir, photos);
+  const sharp = await getSharp();
+  const data = Buffer.alloc(16 * 16 * 3, 128);
+  const jpg = new Uint8Array(await sharp(data, { raw: { width: 16, height: 16, channels: 3 } }).jpeg().toBuffer());
+  const roll = svc.createRoll({ label: 'T16', format: '24x36' });
+  const scan = await svc.importScan(roll.id, 's.jpg', jpg, { grayscale: true });
+  const tif = await svc.exportView(roll.id, scan.view.id, 'tiff');
+  assert.equal(new TextDecoder().decode(tif.bytes.slice(0, 2)), 'II');
+  // BitsPerSample (tag 258, SHORT) dans l'IFD0 : lu en little-endian.
+  const b = tif.bytes;
+  const ifdOff = b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24);
+  const count = b[ifdOff] | (b[ifdOff + 1] << 8);
+  let bits = -1;
+  for (let i = 0; i < count; i++) {
+    const e = ifdOff + 2 + i * 12;
+    const tag = b[e] | (b[e + 1] << 8);
+    if (tag === 258) {
+      const type = b[e + 2] | (b[e + 3] << 8);
+      const num = b[e + 4] | (b[e + 5] << 8) | (b[e + 6] << 16) | (b[e + 7] << 24);
+      const size = (type === 3 ? 2 : 1) * num;
+      const at = size <= 4 ? e + 8 : b[e + 8] | (b[e + 9] << 8) | (b[e + 10] << 16) | (b[e + 11] << 24);
+      bits = b[at] | (b[at + 1] << 8);
+    }
+  }
+  assert.equal(bits, 16);
 });

@@ -39,7 +39,7 @@ export async function handleDarkroomRoute(
   const method = request.method;
   try {
     if (path === "/api/darkroom/health" && method === "GET") {
-      sendJson(response, 200, { ok: true, ...service.health() });
+      sendJson(response, 200, { ok: true, ...(await service.health()) });
       return true;
     }
     if (path === "/api/darkroom/rolls" && method === "GET") {

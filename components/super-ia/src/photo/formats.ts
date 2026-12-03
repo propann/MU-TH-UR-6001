@@ -56,6 +56,10 @@ export function detectFormat(bytes: Uint8Array): DetectedFormat {
     }
     // TIFF / NEF / DNG génériques (DNG requalifié par le parseur EXIF via DNGVersion)
     if (magic === 42) {
+      // NEF Nikon : pas de magic propre (TIFF 42 comme le TIFF), mais la marque "NIKON"
+      // apparaît dans l'IFD0 (tag Make) en tête de fichier -> distingué du TIFF générique.
+      const head = ascii(bytes, 0, Math.min(bytes.length, 4096));
+      if (head.includes("NIKON")) return { format: "nef", kind: "raw", decodable: false, mime: "image/x-nikon-nef", ext: "nef" };
       return { format: "tiff", kind: "raster", decodable: true, mime: "image/tiff", ext: "tif" };
     }
     return { format: "tiff", kind: "raster", decodable: true, mime: "image/tiff", ext: "tif" };

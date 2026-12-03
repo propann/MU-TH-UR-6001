@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile, readdir, rm } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, unlink, writeFile, readdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -68,16 +68,29 @@ export class CreativeProjectStore {
 
   private file(id: string) { return join(this.dir, `${id}.json`); }
 
+  private seq = 0;
+
+  /** Écriture atomique Windows : tmp unique + rename ; en cas d'EPERM/EEXIST/ENOENT
+   *  (destination verrouillée ou déjà écrite), on nettoie le tmp et on vérifie la cible. */
+  private async atomicWriteJson(path: string, data: unknown): Promise<void> {
+    const tmp = `${path}.tmp-${process.pid}-${++this.seq}`;
+    await writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
+    try {
+      await rename(tmp, path);
+    } catch (error) {
+      await unlink(tmp).catch(() => {});
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "EPERM" && code !== "EEXIST") throw error;
+      try { await stat(path); } catch { throw error; }
+    }
+  }
+
   private async writeIndex(): Promise<void> {
-    const tmp = this.indexFile + ".tmp";
-    await writeFile(tmp, JSON.stringify({ index: [...this.index.entries()] }, null, 2), "utf8");
-    await rename(tmp, this.indexFile);
+    await this.atomicWriteJson(this.indexFile, { index: [...this.index.entries()] });
   }
 
   private async writeProject(p: CreativeProject): Promise<void> {
-    const tmp = this.file(p.id) + ".tmp";
-    await writeFile(tmp, JSON.stringify(p, null, 2), "utf8");
-    await rename(tmp, this.file(p.id));
+    await this.atomicWriteJson(this.file(p.id), p);
     this.index.set(p.id, { id: p.id, name: p.name, kind: p.kind, updatedAt: p.updatedAt });
     await this.writeIndex();
   }
