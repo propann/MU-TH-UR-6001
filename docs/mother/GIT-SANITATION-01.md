@@ -78,5 +78,5 @@ Contenu **déjà intégré** (ancêtre de la canonique, taggé archive). Recomma
 - Build backend OK ; tests 15/15 OK (web, markdown, knowledge-studio-02) ; recette 3250 healthz 200. PR #6 : contenu intégralement accessible depuis la canonique (ancêtre cb85e60) — clôture proposée avec commentaire de convergence au prochain manifeste (non exécutée).
 
 ### LOT 9 — Manifeste vague 2 (PRÉPARÉ, aucune suppression)
-- 47 branches actuelles → **37 candidates** (liste : `docs/mother/GIT-SANITATION-04-vague2.txt`), après exclusions : main, develop, canonique, recherche Quant (4), coordination, cloud-canonical-desktop, cloud-coolify-autonomy, worktree actif (alpha-creative-finalisation), PR ouvertes (#4-#8).
+- 47 branches actuelles → **31 candidates** (liste : `docs/mother/GIT-SANITATION-04-vague2.txt`), après exclusions : main, develop, canonique, recherche Quant (4), coordination, cloud-canonical-desktop, cloud-coolify-autonomy, worktree actif (alpha-creative-finalisation), PR ouvertes (#4-#8).
 - Cible réaliste après vague 2 : **~10 branches**. Tags archive à poser avant suppression, autorisation opérateur requise. Blocages : PR #4-#8 à traiter, coordination cloud.
