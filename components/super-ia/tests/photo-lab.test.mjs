@@ -197,3 +197,37 @@ test("V15 runPhotoJob : timeout/bornes et type inconnu", async () => {
   assert.equal(big.status, "failed");
   assert.match(big.error, /trop volumineuse/);
 });
+
+test("V15 formats : NEF distingué du TIFF générique (régression)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const nef = new Uint8Array(await readFile(new URL("./fixtures/raw/Nikon.nef", import.meta.url)));
+  const tif = new Uint8Array(await readFile(new URL("./fixtures/raw/ExifTool.tif", import.meta.url)));
+  assert.equal(detectFormat(nef).format, "nef");
+  assert.equal(detectFormat(nef).kind, "raw");
+  assert.equal(detectFormat(tif).format, "tiff");
+  assert.equal(detectFormat(tif).kind, "raster");
+});
+
+test("V15 import : limite relevée pour RAW/TIFF, maintenue à 25 Mo sinon (régression)", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "photo-limit-"));
+  try {
+    const backend = await LocalSsdBackend.open(join(home, "store"));
+    const assets = await AssetService.open(backend, home);
+    const photos = new PhotoService(assets);
+    // Faux RAW ORF de 26 Mo (header réel + padding) : accepté grâce à la limite RAW 300 Mo.
+    const head = new Uint8Array([0x49, 0x49, 0x52, 0x4f, 0x08, 0, 0, 0, ...new Array(64).fill(1)]);
+    const big = new Uint8Array(26 * 1024 * 1024);
+    big.set(head, 0);
+    const r = await photos.importPhoto("tests/big.orf", big, {});
+    assert.equal(r.format.format, "orf");
+    // Un JPEG de 26 Mo reste refusé (limite 25 Mo).
+    const bigJpg = new Uint8Array(26 * 1024 * 1024);
+    bigJpg[0] = 0xff; bigJpg[1] = 0xd8;
+    await assert.rejects(() => photos.importPhoto("tests/big.jpg", bigJpg, {}), /trop volumineux/);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
