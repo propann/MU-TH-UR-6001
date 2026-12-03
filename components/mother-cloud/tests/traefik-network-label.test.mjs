@@ -51,3 +51,23 @@ test("aucun autre service n'expose de label traefik.docker.network", () => {
     assert.doesNotMatch(b.body, /traefik\.docker\.network/, `label Traefik inattendu sur ${b.name}`);
   }
 });
+
+// FLEET-02 — pont chat vers Alpha via Serve tailnet-only
+const caddyfile = readFileSync(resolve(here, "../gateway/Caddyfile"), "utf8");
+
+test("FLEET-02: le pont chat cible uniquement mother-alpha via Serve (tailnet), jamais Ollama direct", () => {
+  assert.match(caddyfile, /@chat path \/api\/chat \/api\/chat\/models/);
+  assert.match(caddyfile, /reverse_proxy https:\/\/mother-alpha\.tail872a97\.ts\.net:443/);
+  assert.doesNotMatch(caddyfile, /11434/, "Ollama ne doit jamais être ciblé directement");
+});
+
+test("FLEET-02: credential interservices injecté par variable runtime, jamais en clair", () => {
+  assert.match(caddyfile, /header_up Authorization "Basic \{\$MOTHER_ALPHA_BASIC\}"/);
+  assert.doesNotMatch(caddyfile, /Basic [A-Za-z0-9+\/=]{16,}/, "aucun credential en clair dans la Caddyfile");
+});
+
+test("FLEET-02: basic_auth toujours requis sur le pont chat + SSE flush", () => {
+  const chatBlock = caddyfile.match(/handle @chat \{[\s\S]*?\n\t\}/)?.[0] ?? "";
+  assert.match(chatBlock, /basic_auth/);
+  assert.match(chatBlock, /flush_interval -1/);
+});

@@ -19,6 +19,25 @@
 		respond "OK" 200
 	}
 
+	# FLEET-02 : pont chat vers le moteur distant Alpha via Tailscale Serve (tailnet-only,
+	# seul chemin réseau autorisé cloud->alpha:443, aucune ACL modifiée, Ollama jamais exposé).
+	# Authentification interservices : credential de service dédié et révocable injecté en
+	# runtime (MOTHER_ALPHA_BASIC, jamais versionné, jamais affiché) — il REMPLACE tout
+	# Authorization client. L'utilisateur s'authentifie toujours auprès du gateway (basic_auth).
+	@chat path /api/chat /api/chat/models
+	handle @chat {
+		basic_auth {
+			mother __BASIC_HASH__
+		}
+		reverse_proxy https://mother-alpha.tail872a97.ts.net:443 {
+			header_up Host mother-alpha.tail872a97.ts.net
+			header_up Authorization "Basic {$MOTHER_ALPHA_BASIC}"
+			header_up X-Forwarded-Proto https
+			# SSE : flush immédiat
+			flush_interval -1
+		}
+	}
+
 	handle {
 		basic_auth {
 			mother __BASIC_HASH__

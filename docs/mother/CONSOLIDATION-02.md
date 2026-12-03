@@ -166,3 +166,38 @@ Redéployer les tags `:5f27c9984ca2…` dans le compose + `docker compose up -d`
 ### 11–12. Reconnexions / autonomie Cloud
 - Desktop Cloud entièrement navigable moteurs IA hors ligne (qualifié Chromium, /api/chat/models 503 affiché comme tel).
 - Reconnexion Tailscale : nœuds beta/cloud/gamma en ligne ; procédure testée par ping (DERP/direct).
+
+## FLEET-02 — Moteurs IA distants depuis le Desktop Cloud (2026-12-03)
+
+### LOT 1 — Cartographie IA
+- Beta (Ollama local 11434) : 4 modèles réels — qwen2.5:3b, gemma2:9b, deepseek-r1:14b, qwen2.5-coder:14b.
+- Alpha : joignable uniquement via Serve tailnet `https://mother-alpha.tail872a97.ts.net` (401 sans
+  credential) ; Ollama 11434 loopback, bloqué depuis le réseau (conforme). Liste des modèles Alpha :
+  action opérateur (credential de service).
+- Parcours requête : navigateur Cloud → Traefik → gateway cloud :8443 → (pont @chat) → Serve Alpha 443
+  → Caddy Alpha → gateway 3240 → core → Ollama local Alpha. Blocage auth : credential interservices.
+
+### LOT 2 — Auth interservices (implémenté, secret non détenu par l'agent)
+- Pont ajouté dans `components/mother-cloud/gateway/Caddyfile` : `handle @chat` (/api/chat,
+  /api/chat/models) → `reverse_proxy https://mother-alpha.tail872a97.ts.net:443` avec
+  `header_up Authorization "Basic {$MOTHER_ALPHA_BASIC}"` — credential de service dédié, révocable,
+  runtime uniquement, jamais versionné ni affiché. L'utilisateur s'authentifie toujours au gateway.
+- Aucune ACL modifiée, mTLS préservé, Ollama jamais exposé.
+
+### LOT 3 — Tests réels (recette Caddy locale)
+- Caddyfile validée (`caddy validate` OK) ; tests non-régression **7/7** (label Traefik, pont chat
+  cible Serve uniquement, aucun credential en clair, basic_auth + SSE sur le pont).
+- Pont vers Alpha avec credential factice → **401 en 2,8 s** = chaîne proxy/TLS/SNI OK, auth upstream
+  appliquée. Avec le vrai `MOTHER_ALPHA_BASIC` (opérateur) → 200 + SSE, le 503 disparaît.
+- Sans auth cloud → 401 ; `/healthz` → 200 sans auth.
+- Résolution MagicDNS dans les conteneurs web-01 vérifiée (alpha → 100.67.97.17).
+
+### LOT 4 — Basculement
+- Cible indisponible (gamma sans Serve) → **502 explicite en 4,2 s** ; modèle inconnu → erreur explicite.
+
+### Activation (opérateur, app Coolify ID 8)
+1. Créer un credential de service basic-auth dédié sur Alpha (révoquable, distinct du compte opérateur).
+2. Le définir en variable runtime `MOTHER_ALPHA_BASIC` (base64 user:pass) sur l'app ID 8 — jamais en buildtime.
+3. Redéployer depuis `integration/nostromo-v2-unified` (pont présent dans la source).
+4. Vérifier depuis le domaine : `/api/chat/models` → 200 (liste Alpha), chat SSE réel, métriques.
+Rollback : retirer la route @chat / redeployer le SHA précédent.
