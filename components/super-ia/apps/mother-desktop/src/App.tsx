@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiGet, apiPost, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
+import { apiGet, apiGetHealth, apiPost, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
 import PhotoLabSpace from './PhotoLab';
 import WatchSpace from './Watch';
@@ -53,7 +53,8 @@ const FAMILIES: { name: string; items: { id: Space; label: string; module?: stri
     { id: 'arcade', label: 'Command Arcade', module: 'command-arcade' },
   ] },
 ];
-const SPACES = FAMILIES.flatMap((f) => f.items);
+// DESKTOP-ACTIVATION-01 : dédoublonnage défensif (un espace ne s'affiche qu'une fois).
+const SPACES = FAMILIES.flatMap((f) => f.items).filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
 
 // Graphe/Library : lit le coffre par défaut pour cibler le coffre réel.
 function GraphWrapper() {
@@ -197,7 +198,7 @@ function ArcadeSpace() {
         src="/arcade"
         title="Command Arcade"
         sandbox="allow-scripts allow-same-origin allow-forms"
-        style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+        style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 420, border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
       />
     </div>
   );
@@ -548,13 +549,15 @@ export default function App() {
     return () => window.removeEventListener('mother:concentration', onConc);
   }, []);
 
+  // DESKTOP-ACTIVATION-01 : healthz et inventaire chargés ISOLÉMENT — une erreur de
+  // parsing sur l'un ne bloque plus l'autre et ne déclare plus Mother « hors ligne ».
   const reload = useCallback(async () => {
-    try {
-      const [h, inv] = await Promise.all([apiGet<Health>('/healthz'), apiGet<ModuleInventory>('/api/modules')]);
-      setHealth(h); setInventory(inv); setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    const [h, inv] = await Promise.allSettled([apiGetHealth(), apiGet<ModuleInventory>('/api/modules')]);
+    if (h.status === 'fulfilled') setHealth(h.value); else setHealth(null);
+    if (inv.status === 'fulfilled') setInventory(inv.value); else setInventory(null);
+    const errs = [h, inv].filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .map((r) => r.reason instanceof Error ? r.reason.message : String(r.reason));
+    setError(errs.join(' | '));
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
@@ -592,12 +595,17 @@ export default function App() {
           {FAMILIES.map((f) => (
             <div key={f.name}>
               <div className="nav-family">{f.name}</div>
-              {f.items.map((s) => (
-                <button key={s.id} className={s.id === space ? 'active' : ''} onClick={() => setSpace(s.id)}>
-                  <span className={`dot ${moduleState(states, s.module) === 'planned' ? 'planned' : 'on'}`} />
-                  {s.label}
-                </button>
-              ))}
+              {f.items.filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i).map((s) => {
+                const st = moduleState(states, s.module);
+                // Voyant fidèle à l'état réel : actif = vert, planifié = dédié, sinon éteint (jamais vert par défaut).
+                const dot = st === 'active' ? 'on' : st === 'planned' ? 'planned' : 'off';
+                return (
+                  <button key={s.id} className={s.id === space ? 'active' : ''} onClick={() => setSpace(s.id)}>
+                    <span className={`dot ${dot}`} title={`état réel : ${st}`} />
+                    {s.label}
+                  </button>
+                );
+              })}
             </div>
           ))}
         </nav>

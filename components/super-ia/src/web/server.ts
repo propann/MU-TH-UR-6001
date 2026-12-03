@@ -1561,8 +1561,12 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const ref = head.startsWith("ref:") ? head.slice(5).trim() : null;
           gitRef = ref ? (await readFile(resolve(import.meta.dirname, "../../../.git", ref), "utf8")).trim() : head;
         } catch { gitRef = null; }
+        // DESKTOP-ACTIVATION-01 : version réelle = build-info.json (présent dans tout paquet qualifié),
+        // package.json en repli, jamais un "0.0.0" fantaisiste.
         let pkgVersion = "0.0.0";
+        try { pkgVersion = JSON.parse(await readFile(resolve(import.meta.dirname, "../build-info.json"), "utf8")).version ?? pkgVersion; } catch { /* build-info absent */ }
         try { pkgVersion = JSON.parse(await readFile(resolve(import.meta.dirname, "../../package.json"), "utf8")).version ?? pkgVersion; } catch { /* paquet installé sans package.json lisible */ }
+        try { const bi = JSON.parse(await readFile(resolve(import.meta.dirname, "../build-info.json"), "utf8")); if (bi.sha && !gitRef) gitRef = String(bi.sha); } catch { /* idem */ }
         const disk = async (p: string) => {
           try { const s = await statfs(p); return { path: p, totalBytes: Number(s.bsize) * Number(s.blocks), freeBytes: Number(s.bsize) * Number(s.bavail) }; }
           catch { return { path: p, totalBytes: null, freeBytes: null, unavailable: true }; }
