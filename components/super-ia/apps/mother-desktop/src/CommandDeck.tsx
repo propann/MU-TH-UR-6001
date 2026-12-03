@@ -149,7 +149,7 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
         <div className="panel">
           <h2>État des connexions</h2>
           <div className="row" style={{ gap: 12, alignItems: 'center' }}>
-            <StatusDot state={health?.ok ? 'nominal' : 'offline'} label={health?.ok ? 'MOTHER EN LIGNE' : 'HORS LIGNE'} />
+            <StatusDot state={health == null ? 'standby' : health.ok ? 'nominal' : 'offline'} label={health == null ? 'MOTHER NON VÉRIFIÉ' : health.ok ? 'MOTHER EN LIGNE' : 'HORS LIGNE'} />
             <StatusDot state={ollama ? 'nominal' : 'warning'} label={ollama ? 'OLLAMA OK' : 'OLLAMA KO'} />
             <span className="muted" style={{ fontSize: 11 }}>Machines appairées : {connections?.machines ?? '—'}</span>
           </div>
@@ -160,12 +160,14 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
         </div>
       </div>
 
-      {sysInfo && (
+      {(sysInfo || health?.build) && (
         <div className="panel" style={{ marginTop: 12, fontSize: 11 }}>
           <span className="muted">SYSTÈME · </span>
-          v{sysInfo.version}{sysInfo.gitSha ? ` · ${sysInfo.gitSha.slice(0, 8)}` : ` · ${sysInfo.installMode ?? ''}`}
-          {sysInfo.runtime && <span className="muted"> · Node {sysInfo.runtime.node} · uptime {Math.floor(sysInfo.runtime.uptimeSec / 3600)} h</span>}
-          {sysInfo.ollama && <span className="muted"> · {sysInfo.ollama.reachable ? `${sysInfo.ollama.models?.length ?? 0} modèles locaux` : 'Ollama KO'}</span>}
+          {/* DESKTOP-ACTIVATION-01 : version réelle = build-info (healthz), jamais un v0.0.0 fantaisiste. */}
+          v{health?.build?.version ?? sysInfo?.version ?? 'inconnue'}
+          {(health?.build?.sha ?? sysInfo?.gitSha) ? ` · ${(health?.build?.sha ?? sysInfo?.gitSha ?? '').slice(0, 8)}` : ` · ${sysInfo?.installMode ?? ''}`}
+          {sysInfo?.runtime && <span className="muted"> · Node {sysInfo.runtime.node} · uptime {Math.floor(sysInfo.runtime.uptimeSec / 3600)} h</span>}
+          {sysInfo?.ollama && <span className="muted"> · {sysInfo.ollama.reachable ? `${sysInfo.ollama.models?.length ?? 0} modèles locaux` : 'Ollama KO'}</span>}
         </div>
       )}
 

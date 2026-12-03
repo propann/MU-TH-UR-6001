@@ -17,7 +17,10 @@ export interface PresenceSnapshot {
 /** Déduit l'état de présence UNIQUEMENT de données backend vérifiées. */
 export function derivePresence(health: { ok: boolean } | null, modules: { id: string; state: string; health?: { ok: boolean; detail?: string } }[] | null, ollamaReachable?: boolean): PresenceSnapshot {
   const at = new Date().toISOString();
-  if (!health?.ok) return { state: 'offline', label: 'HORS LIGNE', detail: 'healthz KO', at };
+  // DESKTOP-ACTIVATION-01 : health null = NON VÉRIFIÉ (chargement ou parsing en échec),
+  // jamais déclaré "HORS LIGNE" — offline exige une réponse healthz explicite ok:false.
+  if (health === null || health === undefined) return { state: 'standby', label: 'NON VÉRIFIÉ', detail: 'healthz non reçu', at };
+  if (health.ok === false) return { state: 'offline', label: 'HORS LIGNE', detail: 'healthz ok=false', at };
   const ko = (modules ?? []).filter((m) => m.state === 'active' && m.health && !m.health.ok);
   if (ko.length > 0) return { state: 'warning', label: 'DÉGRADÉ', detail: ko.map((m) => `${m.id}: ${m.health?.detail ?? 'ko'}`).join(', '), at };
   if (ollamaReachable === false) return { state: 'warning', label: 'IA LOCALE INDISPONIBLE', detail: 'Ollama 11434 injoignable', at };

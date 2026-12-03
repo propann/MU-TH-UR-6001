@@ -53,6 +53,22 @@ export interface ModuleInventory {
 export interface Health {
   ok: boolean;
   localOnly: boolean;
+  build?: { name?: string; version?: string; sha?: string; channel?: string };
+  raw?: string;
+}
+
+/**
+ * DESKTOP-ACTIVATION-01 : /healthz peut être servi en JSON (Core) ou en texte brut
+ * ("OK", ex. sonde gateway). Le parsing ne doit jamais lever : un texte non JSON
+ * vaut une réponse valide si le statut HTTP est 2xx.
+ */
+export async function apiGetHealth(): Promise<Health> {
+  const res = await fetch('/healthz', { headers: headers(), redirect: 'error' });
+  const text = await res.text();
+  let parsed: Partial<Health> | null = null;
+  try { parsed = JSON.parse(text) as Partial<Health>; } catch { parsed = null; }
+  if (parsed && typeof parsed.ok === 'boolean') return { localOnly: true, ...parsed } as Health;
+  return { ok: res.ok, localOnly: true, raw: text.trim().slice(0, 120) };
 }
 
 export interface ModelsResponse {
