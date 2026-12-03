@@ -69,3 +69,11 @@ Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
 ## LOT 07 — Chat Mother (2026-12-03)
 
 - Conversation simple OK (non-stream + streaming SSE), modèle = modèle réellement exécuté (vérifié `node`/`model` dans la réponse), historique persisté (conversation sauvée), erreur modèle absent claire. Annulation : voir LOT 08.
+
+## LOT 08 — Résilience (2026-12-03)
+
+- Annulation en cours de streaming : abort client à 3 s → arrêt propre, aucune génération fantôme (Ollama /api/ps inchangé après 3 s).
+- Modèle absent → erreur explicite (`model '...' not found` / 403 non autorisé côté Mother Link).
+- Arrêt du worker Mother Link (PID tué) → depuis Alpha : **HTTP 000** (indisponibilité claire, pas de réponse fantôme) ; redémarrage → **HTTP 200**, inférence qwen3:8b `done:true` (réponse 3*3 reçue). Reconnexion OK.
+- Arrêt d'Ollama : **non exécutable** (processus protégé, kill refusé sans élévation) — couvert par le nœud 11435 offline et les erreurs explicites ci-dessus.
+- Pas de jobs fantômes observés ; file d'attente V06 vide (`~/.mother/gamma/queue`).
