@@ -364,7 +364,7 @@ function ChatSpace() {
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [log, setLog] = useState<{ role: string; text: string; meta?: string }[]>([]);
+  const [log, setLog] = useState<{ role: string; text: string; meta?: string; sources?: string[] }[]>([]);
   const [abort, setAbort] = useState<AbortController | null>(null);
   // NOSTROMO-03 LOT 4 : voix locale réelle (Piper via /api/speech + chaîne Web Audio),
   // preset NOSTROMO/OPERATOR/SILENT choisi dans Settings > VoiceLab, OFF par défaut.
@@ -404,12 +404,15 @@ function ChatSpace() {
     setLog((l) => [...l, { role: 'user', text: question }, { role: 'assistant', text: '', meta: 'en cours…' }]);
     try {
       await chatStream(
-        { model, messages: [{ role: 'user', content: question }] },
+        // vaultContext + docsContext : citations depuis le coffre Mother Memory
+        // (repli automatique quand aucun coffre Obsidian n'est configuré).
+        { model, messages: [{ role: 'user', content: question }], vaultContext: true, docsContext: true },
         (ev) => {
           setLog((l) => {
             const copy = [...l];
             const last = copy[copy.length - 1];
             if (ev.type === 'delta' && typeof ev.text === 'string') last.text += ev.text;
+            else if (ev.type === 'sources' && Array.isArray(ev.sources)) last.sources = ev.sources;
             else if (ev.type === 'done') last.meta = `terminé · ${ev.model ?? model}`;
             else if (ev.type === 'error') last.meta = 'erreur';
             else if (ev.type === 'status' && typeof ev.message === 'string') last.meta = ev.message;
@@ -447,6 +450,13 @@ function ChatSpace() {
           <div key={i} className={`msg ${m.role}`}>
             {m.meta && <span className="meta">{m.meta}</span>}
             {m.text}
+            {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
+              <div className="row" style={{ flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                {m.sources.map((s) => (
+                  <a key={s} className="badge active" href={`/desktop?doc=${encodeURIComponent(s)}`} title={`Ouvrir ${s} dans Memory`}>📄 {s.split('/').pop()}</a>
+                ))}
+              </div>
+            )}
             {m.role === 'assistant' && voiceOn && m.text && (
               <div><button className="linklike" style={{ fontSize: 10 }} onClick={() => speak(m.text)}>🔊 lire</button></div>
             )}

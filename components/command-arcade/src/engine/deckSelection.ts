@@ -40,6 +40,42 @@ export const CATEGORY_ORDER: CommandCategory[] = [
   'IA & LLM CLI',
 ];
 
+/** Familles de domaines pour regrouper l'UI (cases à cocher dépliables). */
+export interface CategoryFamily {
+  id: string;
+  label: string;
+  categories: CommandCategory[];
+}
+
+/** Regroupement des domaines en familles, aligné sur CATEGORY_ORDER et les parcours TSSR. */
+export const CATEGORY_FAMILIES: CategoryFamily[] = [
+  {
+    id: 'reseau',
+    label: 'Réseau',
+    categories: ['Cisco IOS (Switch)', 'Cisco IOS (Routeur)', 'Réseau & Routage', 'Wireshark & Analyse'],
+  },
+  {
+    id: 'windows',
+    label: 'Windows',
+    categories: ['Windows & AD', 'Windows Server', 'PowerShell', 'Support Poste Windows'],
+  },
+  {
+    id: 'linux',
+    label: 'Linux',
+    categories: ['Linux Admin', 'Scripts Bash', 'Services & Conteneurs'],
+  },
+  {
+    id: 'exploitation',
+    label: 'Exploitation & Sécurité',
+    categories: ['Virtualisation & Sauvegarde', 'Supervision & Journaux', 'Sécurité & Pare-feu'],
+  },
+  {
+    id: 'bonus',
+    label: 'Bonus',
+    categories: ['macOS CLI', 'Omarchy & Hyprland', 'IA & LLM CLI'],
+  },
+];
+
 export interface LearningPath {
   id: string;
   label: string;
