@@ -40,3 +40,10 @@
 ## Limitations restantes
 - Pas de terminal simulé avec FS/état réseau virtuels (choix sécurité : aucune commande exécutée).
 - La synchro tempo est un facteur global (BPM boucle boss), pas un mapping note-par-note.
+
+## ARCADE DELIVERY (clôture, 2026-12-03)
+- PR #16 (MERGED 53cb216) + PR #19 (MERGED 0afcd06) — aucune PR redondante ouverte à clôturer.
+- SHA livré : 54fa0fa (branche archivée : tag archive/arcade-release-01, branche supprimée après vérification).
+- Qualification : harnais arcade 12/12, catalogue 1/1, typecheck OK, backend web 10/10, CI GitGuardian SUCCESS.
+- Prod : /arcade 404 tant que l'image IONOS n'est pas rebuildée depuis develop (Dockerfile embarque Arcade) — prochaine livraison IONOS à coordonner avec Beta/responsable production.
+- Local : recette http://127.0.0.1:3260/arcade (200). Scores/préférences préservés (localStorage).
