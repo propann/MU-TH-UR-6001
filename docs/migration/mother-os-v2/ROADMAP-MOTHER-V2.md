@@ -51,3 +51,17 @@ Chaque mission : PLAN (étude) → validation architecturale opérateur → BUIL
 **NOSTROMO-01 (2026-12-01, `feat/mother-nostromo-foundation`)** : fondation design (tokens WCAG, SVG natif, Command Deck, Presence backend-only, voix optionnelle). 405/405 tests, recette 25/25. Voir docs/mother/rapports/NOSTROMO-01.md.
 
 **NOSTROMO-03 (2026-12-01)** : Presence V2 + Voice V2 (Piper local réel) + Command Deck V2 ; scénarios 15/15, 405/405 tests. Voir docs/mother/rapports/NOSTROMO-03.md.
+
+## USER ACCEPTANCE & CONTINUOUS DELIVERY (2026-12-03)
+Livraison progressive : chaque outil qualifié est mis à disposition de l'opérateur (canaux STABLE prod
+qualifiée / RECETTE privée authentifiée isolée, identifiée par SHA) avec URL, SHA, scénarios de recette
+et rollback. Cycle : dev → tests → intégration → mise à disposition → recette utilisateur → validation stable.
+Beta coordonne les déploiements Cloud. Branches non maintenues après intégration (tag archive/*).
+
+### Priorités actuelles
+- Arcade : en production (release 0f2a65c, /arcade 200) — recette utilisateur.
+- Knowledge/Memory : bascule documentaire. AI Lab : moteurs distants. Sonic Studio : version candidate.
+
+### Différé (documenté, non développé)
+- THEME-SYSTEM-01 (thèmes globaux), FILE-EXPLORER-01 (explorateur distribué),
+  APPLICATION-MANAGER (installation sélective par machine).

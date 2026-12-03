@@ -116,3 +116,35 @@ sans attendre la finalisation de tous les autres. Ne jamais déployer de branche
 
 Sauvegarde pré-release : mother-backup-pre-cd-20261203-133645.tar.gz. Rollback : tags image précédents + compose up -d.
 Vérifié : auth 401/200, volumes persistants (non touchés), /desktop/ 200, /arcade 200, jeu lancé en Chromium depuis HTTPS.
+
+## USER ACCEPTANCE & CONTINUOUS DELIVERY (règles permanentes MES, 2026-12-03)
+
+### Livraison progressive
+- Chaque avancée fonctionnelle importante doit être accessible à l'opérateur pour validation réelle,
+  sans attendre la finalisation de tous les modules.
+
+### Recette utilisateur — deux canaux
+- **STABLE** : production qualifiée.
+- **RECETTE** : version candidate accessible à l'opérateur, privée, authentifiée, isolée de la
+  production, identifiable par son SHA. Réutiliser les infrastructures existantes.
+- Aucune écriture expérimentale dans les données de production.
+
+### À chaque livraison, fournir systématiquement
+- Nom de l'outil · URL directement accessible · SHA réellement exécuté · fonctionnalités à tester ·
+  limites connues · scénarios de recette · procédure de retour arrière.
+
+### Cycle de validation
+Développement → tests techniques → intégration → mise à disposition → recette utilisateur →
+corrections éventuelles → validation stable. Ne pas maintenir inutilement des branches après
+intégration (tag archive/* avant suppression). Beta coordonne les déploiements Cloud.
+
+### Priorités actuelles
+- Arcade : production disponible (0f2a65c), recette utilisateur en cours.
+- Knowledge/Memory : terminer la bascule documentaire.
+- AI Lab : raccorder les moteurs distants (pont FLEET-02, credential de service opérateur).
+- Sonic Studio : rendre la prochaine version candidate accessible à l'opérateur.
+
+### Feuille de route différée (documenter sans développer)
+- THEME-SYSTEM-01 : thèmes de couleurs globaux.
+- FILE-EXPLORER-01 : explorateur distribué.
+- APPLICATION-MANAGER : installation sélective par machine.
