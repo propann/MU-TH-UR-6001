@@ -10,7 +10,7 @@
  *   (TLS ou réseau privé requis pour toute exposition, voir rapport FIX-03).
  */
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { chmod, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const LAN_TOKEN_FILE = "lan-token";
@@ -37,6 +37,8 @@ export async function loadLanToken(controlHome: string): Promise<string | null> 
 export async function saveLanToken(controlHome: string, token: string): Promise<void> {
   if (!TOKEN_RE.test(token)) throw new Error("Format de jeton LAN invalide.");
   // Répertoire de stockage : resserré à 0700 s'il est écrivable par groupe/autrui.
+  // Le répertoire de stockage peut ne pas exister (environnement CI neuf) : on le crée.
+  await mkdir(controlHome, { recursive: true });
   const dirInfo = await lstat(controlHome).catch(() => null);
   if (dirInfo && dirInfo.isDirectory() && (dirInfo.mode & 0o022)) await chmod(controlHome, 0o700).catch(() => {});
   const path = join(controlHome, LAN_TOKEN_FILE);

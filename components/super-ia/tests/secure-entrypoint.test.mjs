@@ -44,6 +44,12 @@ test("l'adresse d'écoute par défaut est la boucle locale et /healthz répond",
 
 test("le tableau de bord et une route métier existante répondent toujours (contrat HTTP/SSE préservé)", async () => {
   const home = await mkdtemp(join(tmpdir(), "superia-secure-"));
+  // Environnement sans Ollama (CI) : on simule la réponse du moteur local.
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith("http://127.0.0.1:11434/")) return Response.json({ models: [{ name: "qwen3:8b" }] });
+    return originalFetch(url, init);
+  };
   try {
     const server = await startWebServer({ port: 0, controlHome: home });
     try {
@@ -59,6 +65,7 @@ test("le tableau de bord et une route métier existante répondent toujours (con
       await server.close();
     }
   } finally {
+    globalThis.fetch = originalFetch;
     await rm(home, { recursive: true, force: true });
   }
 });
