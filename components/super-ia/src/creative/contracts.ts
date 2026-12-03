@@ -21,6 +21,21 @@ export interface ProvenanceRecord {
   recipeHash?: string; // pour un dérivé
 }
 
+/** Catégorie de ressource (dérivée du mime/extension à l'import). */
+export type AssetCategory =
+  | "image"       // JPEG, PNG, WebP, GIF, SVG, BMP…
+  | "raw"         // RAW photo (CR2, CR3, NEF, ARW, DNG, ORF…)
+  | "audio"       // WAV, FLAC, MP3, OGG…
+  | "midi"        // fichiers MIDI
+  | "pattern"     // patterns Strudel / code de pattern
+  | "video"       // MP4, WebM, MOV…
+  | "document"    // Markdown, texte, PDF…
+  | "archive"     // ZIP, TAR, 7z…
+  | "other";
+
+/** Kind de prévisualisation réellement supporté par le navigateur (pas de traitement). */
+export type PreviewKind = "image" | "audio" | "video" | "text" | null;
+
 export interface AssetDescriptor {
   id: AssetId;
   logicalPath: string; // ex. photos/2026/...
@@ -33,6 +48,12 @@ export interface AssetDescriptor {
   project?: string;
   derivesFrom?: AssetId;
   provenance: ProvenanceRecord;
+  category?: AssetCategory; // défaut "other" si absent (index historique)
+  preview?: PreviewKind; // null = stockage seul, aucune prévisualisation
+  technical?: Record<string, unknown>; // dimensions image, durée WAV… (lecture d'en-tête uniquement)
+  favorite?: boolean;
+  collections?: string[];
+  trashedAt?: string; // présent = en corbeille (soft-delete, restaurable)
 }
 
 /** Originaux immuables ; dérivés en cache régénérable. */

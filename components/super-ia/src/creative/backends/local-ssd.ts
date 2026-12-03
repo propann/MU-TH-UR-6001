@@ -52,8 +52,10 @@ export class LocalSsdBackend implements StorageBackend {
       await rename(tmp, path);
     } catch (error) {
       // Course perdue : un autre writer a posé le fichier (contenu identique par hash) -> OK.
+      // Windows remonte EPERM/EEXIST (et non ENOENT) quand la destination existe déjà.
       await unlink(tmp).catch(() => {});
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "EPERM" && code !== "EEXIST") throw error;
       try { await stat(path); } catch { throw error; }
     }
   }
