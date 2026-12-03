@@ -98,7 +98,7 @@ export default function DarkroomSpace() {
           ))}
           {!rolls.length && <p className="muted">Aucune pellicule.</p>}
           {roll && (
-            <div style={{ marginTop: 10 }} className="muted" style={{ fontSize: 11 }}>
+            <div style={{ marginTop: 10, fontSize: 11 }} className="muted">
               {roll.emulsion && <div>Émulsion : {roll.emulsion} {roll.iso ? `· ISO ${roll.iso}` : ''}</div>}
               {roll.camera && <div>Appareil : {roll.camera}</div>}
               {roll.developer && <div>Révélateur : {roll.developer} {roll.devTimeMin ? `${roll.devTimeMin} min` : ''} {roll.devTempC ? `${roll.devTempC} °C` : ''}</div>}
