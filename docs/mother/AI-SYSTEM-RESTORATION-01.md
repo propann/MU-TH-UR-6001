@@ -102,3 +102,17 @@ Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
 - Gamma→Alpha : Alpha écoute sur IP LAN périmée (192.168.2.132:8767) — fix côté Alpha, admin requis.
 - Beta→Gamma et Cloud→Gamma/Alpha : aucun accès (ports/credentials) — à coordonner.
 - Arrêt d'Ollama non testable sans élévation (processus protégé).
+
+## AI NETWORK FINAL (2026-12-03, suite PR #39)
+
+- PR #39 @ d196e42 examinée (6 fichiers code/tests + doc) et **fusionnée** après CI verte (AI Lab/Link/Sonic). Les 2 échecs `web.test.mjs` **confirmés préexistants** sur develop 92f25cb (mêmes 2 tests, sans la PR).
+- Fix inventaire : nœud tunnel 11435 non configuré masqué (`/api/ai/nodes` → seul `azoth-1`).
+- Fix Windows : `configuredLinkTargets` acceptait mal les chemins absolus Windows (`C:/...`) → regex absolu portable. Tests mother-link 9/9.
+- **Alpha corrigé sans sudo** : instance utilisateur Mother Link sur `100.67.97.17:8767` (mTLS, CN=node-001 SAN Tailscale, ClientCA=desktop-002, modèles mother/engineer/qwen3:8b avec digests). Service systemd inchangé sur IP LAN périmée.
+  - **Commande exacte pour l'opérateur** (fix permanent côté service, sudo requis) :
+    `sudo /usr/bin/mother-link identity -id node-001 -role server -host 100.67.97.17 -out /etc/mother-link/identity-ts && sudo sed -i 's#192.168.2.132#100.67.97.17#; s#"Cert": *"[^"]*"#"Cert": "/etc/mother-link/identity-ts/identity.crt"#; s#"Key": *"[^"]*"#"Key": "/etc/mother-link/identity-ts/identity.key"#' /etc/mother-link/node.json && sudo systemctl restart mother-link && sudo ss -tln | grep 8767`
+- **Tests distribués indépendants** :
+  - Alpha→Gamma : 49,0 tok/s, GPU Gamma 96 %, réponse « 2+2=4. » — OK.
+  - Gamma→Alpha : `mother-qwen3-8b-ablit-q4km` → HTTP 200 done:true « 25 » (via /api/chat, node-001) ; `engineer-qwen2.5-coder-7b` → code tri bulle correct ; VRAM Alpha 0,8→6,2 Go pendant le calcul — OK.
+- **Sélection distante depuis Mother Desktop** : `SUPERIA_MOTHER_LINK_TARGETS` configuré → `/api/ai/nodes` affiche `node-001 online (mother-link, 2 modèles)` à côté d'`azoth-1` ; chat routé `node: node-001`, réponse calculée sur Alpha.
+- mTLS conservé partout (8767), Quant sur 8766 inchangé, aucune IA sur IONOS, aucune exposition publique.
