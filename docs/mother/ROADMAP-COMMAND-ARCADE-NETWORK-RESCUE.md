@@ -54,9 +54,11 @@ Date : 2026-12-03. Base : integration/nostromo-v2-unified. Branche mission : `fi
 
 - `npm run typecheck` : OK. `npm test` : catalogue 650 commandes / 105 raccourcis 0 défaut + moteur NEXT 7/7.
 - `npm run build` : OK (dist autonome, 12 MP3 embarqués).
-- Recette autonome : `npm run dev` → **http://localhost:5180/arcade/** (port 5180).
-- Harnais navigateur : `node tests/arcade-recette.mjs` (CHROME_BIN requis) — sélecteur, lancement clavier/souris, NEXT 5 commandes, pas de scroll à 1366x768, pause, retour sans son résiduel, 0 requête externe.
-- Limites connues : recette Chromium non exécutée dans l'environnement de développement (pas de binaire Chrome) — à lancer côté opérateur ; Network Rescue et émulateurs non développés (planifiés).
+- Recette autonome : `npm run dev` → **http://localhost:5180/arcade/** (port 5180, conservée accessible).
+- Harnais navigateur exécuté avec Microsoft Edge headless (`CHROME_BIN="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`) : **24/24 vérifications PASS à 1366×768 et 1920×1080**, 0 requête externe (hors ligne) — sélecteur 2×2, lancement clavier (Entrée) et souris, file NEXT 5 commandes avec descriptions, aucun défilement en partie (scrollHeight == viewport), frappe clavier, pause Échap, retour au sélecteur avec arrêt du son (isPlaying=false), navigation réduite (Entraînement/Missions/Logs retirés).
+- Captures : `docs/captures/gamma-02-arcade-center/` (sélecteur + 3 entrées planifiées + jeu en action, 2 résolutions).
+- Convergence : PR #43 fusionnée dans `develop` (04e3f81) ; merge-tree propre sauf 3 hunks dans `App.tsx` (largeurs develop supersédées par la V2). Aucun merge effectué — en attente de validation opérateur.
+- Limites connues : Network Rescue et émulateurs non développés (planifiés, par conception).
 
 ## Limites et règles
 
