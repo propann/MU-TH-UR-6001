@@ -86,3 +86,9 @@ Contenu **déjà intégré** (ancêtre de la canonique, taggé archive). Recomma
 - Vérification individuelle des 31 candidates (`GIT-SANITATION-05-verif.txt`) : toutes classe C (non-ancêtres), 0 worktree, 0 PR ouverte parmi elles, tags archive à poser (nommage dashé) avant suppression. Contenu utile déjà récupéré sélectivement en SANITATION-04 ; le reste = rapports/obsolete.
 - **PR #6 (ci/mother-ai-lab)** : contenu intégralement accessible depuis la canonique (ancêtre cb85e60, taggé) → clôture proposée avec le commentaire de convergence (en attente autorisation).
 - **Manifeste définitif** : 31 branches supprimables après tags, 47 → **16 branches** restantes (main, develop, canonique, 4 recherche/Quant, coordination, cloud-canonical-desktop, cloud-coolify-autonomy, alpha-creative-finalisation(worktree), 5 PR ouvertes). Voir GIT-SANITATION-04-vague2.txt + verif.
+
+## GIT-SANITATION-05 — Exécution (2026-12-03, autorisation opérateur)
+- **31 branches supprimées** en 3 lots (SHA distant vérifié avant chaque suppression, aucune divergence) : **47 → 16 branches distantes**. 27 tags archive créés+publiés (117 tags archive distants au total).
+- **PR #6 clôturée** avec le commentaire de convergence (contenu déjà dans la canonique).
+- **16 branches restantes** : main, develop, integration/nostromo-v2-unified, feat/eio-hyperliquid-recherche, feat/quant-trading-independant, feat/gamma-gpu-worker, research/mother-v2-vision, docs/mother-coordination-2026-12-02, feat/cloud-canonical-desktop, feat/cloud-coolify-autonomy, feat/alpha-creative-finalisation (worktree), ci/mother-ai-lab, feat/mother-link, feat/mother-tool-guard, fix/quant-research-ci, feat/sonic-lab-finition (PR ouvertes/historique protégé).
+- Contrôle final : canonique @3be8d38 intacte, historique accessible, 22 entrées locales intactes, production 3230/3250 non touchées.
