@@ -30,6 +30,11 @@ jobs:
       - name: Audit des dépendances
         run: npm audit --audit-level=high
       - run: npm run build
+      - name: Build Mother Desktop (assets du cockpit requis par les tests web /desktop)
+        run: |
+          cd apps/mother-desktop
+          npm ci --ignore-scripts
+          npm run build
       - name: Syntaxe des scripts d'installation
         run: |
           bash -n install/pi/install.sh

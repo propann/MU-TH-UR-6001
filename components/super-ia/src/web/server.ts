@@ -746,7 +746,10 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
 
       if (request.method === "GET" && url.pathname === "/healthz") {
-        sendJson(response, 200, { ok: true, localOnly: true });
+        // MES-02 LOT 5 : métadonnées de build générées à la construction (dist/build-info.json).
+        let build: unknown = null;
+        try { build = JSON.parse(await readFile(resolve(import.meta.dirname, "build-info.json"), "utf8")); } catch {}
+        sendJson(response, 200, { ok: true, localOnly: true, build });
         return;
       }
 
