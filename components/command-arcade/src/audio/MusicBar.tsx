@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Square,
   ChevronDown,
   ChevronUp,
   FolderOpen,
@@ -74,7 +75,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-35 max-w-[calc(100vw-2rem)]">
+    <div className="shrink-0 border-t border-[#2A3257] bg-[#0F1122] px-4 py-2 flex justify-end">
       <input
         ref={folderInputRef}
         type="file"
@@ -140,9 +141,10 @@ export const MusicBar: React.FC<MusicBarProps> = ({
             </div>
           </button>
 
+          <button type="button" onClick={() => musicPlayer.pause()} aria-label="STOP musique" className="p-1.5 border border-[#353E6B] rounded-xs"><Square className="w-3.5 h-3.5" /></button>
           <button
             type="button"
-            onClick={() => musicPlayer.next(true)}
+            onClick={() => musicPlayer.next(snap.isPlaying)}
             aria-label="Piste suivante"
             className="p-1.5 rounded-xs bg-[#0F1122] border border-[#353E6B] text-slate-200 hover:text-white cursor-pointer"
           >
@@ -200,7 +202,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => musicPlayer.prev(true)}
+                    onClick={() => musicPlayer.prev(snap.isPlaying)}
                     aria-label="Piste précédente"
                     className="p-1.5 rounded-xs bg-[#181B30] border border-[#353E6B] text-slate-200 hover:text-white cursor-pointer"
                   >
@@ -234,7 +236,7 @@ export const MusicBar: React.FC<MusicBarProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => musicPlayer.next(true)}
+                    onClick={() => musicPlayer.next(snap.isPlaying)}
                     aria-label="Piste suivante"
                     className="p-1.5 rounded-xs bg-[#181B30] border border-[#353E6B] text-slate-200 hover:text-white cursor-pointer"
                   >
