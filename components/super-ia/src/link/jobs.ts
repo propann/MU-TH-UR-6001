@@ -86,12 +86,17 @@ export function createPersistentJobQueue(dir: string): JobQueue {
     }
   }
 
+  let persistChain: Promise<void> = Promise.resolve();
   async function persist(): Promise<void> {
-    await mkdir(dir, { recursive: true });
-    const tmp = join(dir, ".job-queue.tmp");
-    await writeFile(tmp, JSON.stringify([...jobs.values()], null, 2), { encoding: "utf8", mode: 0o600 });
-    await chmod(tmp, 0o600);
-    await rename(tmp, file);
+    // Sérialisation : deux persist concurrents feraient échouer le rename du .tmp.
+    persistChain = persistChain.then(async () => {
+      await mkdir(dir, { recursive: true });
+      const tmp = join(dir, ".job-queue.tmp");
+      await writeFile(tmp, JSON.stringify([...jobs.values()], null, 2), { encoding: "utf8", mode: 0o600 });
+      await chmod(tmp, 0o600);
+      await rename(tmp, file);
+    });
+    return persistChain;
   }
 
   return {
