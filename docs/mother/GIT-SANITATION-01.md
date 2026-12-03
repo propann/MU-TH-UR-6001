@@ -33,3 +33,8 @@ Aucune branche supprimée, aucun force-push, aucun reset/clean, aucun développe
 
 ## LOT 6 — Gouvernance
 - AGENTS.md relu : SINGLE ENGINEER (dernier) prime sur les anciennes réservations Alpha/Beta (à réconcilier : plus de parallélisme). MES 1.0 à appliquer dans AGENTS.md/GIT-WORKFLOW.md existants (2 branches permanentes à terme, 1 mission, 1 développeur, commits atomiques, tests avant intégration, production identifiable, clôture de mission) — aucune nouvelle arborescence documentaire.
+
+## GIT-SANITATION-02 — Exécution (2026-12-03, autorisation opérateur reçue)
+- **42 branches supprimées** par 3 lots avec vérification SHA distant avant chaque suppression (aucune divergence, aucun skip) : 89 → **47 branches distantes**.
+- **Contrôle final OK** : main @c1abba0 intacte, develop @22eb2d4 intact, canonique @30d697f intacte, 90 tags archive/* présents, historique accessible, 22 entrées locales intactes.
+- Exclusions respectées : feat/alpha-creative-finalisation (worktree), ci/mother-ai-lab (PR #6), classe C/E.
