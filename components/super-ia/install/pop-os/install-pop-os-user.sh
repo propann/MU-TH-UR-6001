@@ -72,8 +72,17 @@ EXTRACT="$(mktemp -d)"
 trap 'rm -rf "$EXTRACT"' EXIT
 tar -xzf "$STAGE_TGZ" -C "$EXTRACT"
 SRC="$EXTRACT/opt/mother-pop-os"
+# RELEASE-ENGINEERING-01 : vérification du paquet AVANT toute modification de l'installation
+# (évite une mise à jour qui laisserait Desktop/Sonic/Arcade sans dist).
+for f in "$SRC/lib/dist/index.js" \
+         "$SRC/lib/apps/mother-desktop/dist/index.html" \
+         "$SRC/lib/integrations/sonic-repl/dist/index.html" \
+         "$SRC/command-arcade/dist/index.html"; do
+  [ -f "$f" ] || { echo "ERREUR: paquet incomplet — $f absent. Installation annulée, rien n'a été modifié." >&2; exit 1; }
+done
 mkdir -p "$APP"
 cp -r "$SRC/bin" "$SRC/lib" "$SRC/etc" "$APP/" 2>/dev/null || true
+[ -d "$SRC/command-arcade" ] && cp -r "$SRC/command-arcade" "$APP/" 2>/dev/null || true
 [ -d "$SRC/share/applications" ] && mkdir -p "$APP/share/applications" && cp "$SRC/share/applications/"* "$APP/share/applications/" 2>/dev/null || true
 chmod 0755 "$APP/bin/"* 2>/dev/null || true
 
@@ -108,6 +117,15 @@ Type=Application
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
+# NOSTROMO-05B LOT 3 : icône Mother CORE installée dans le thème hicolor + raccourci
+ICONS_SRC="$SRC/lib/apps/mother-desktop/dist/icons"
+if [ -d "$ICONS_SRC" ]; then
+  for s in 16 32 48 64 128 256 512; do
+    [ -f "$ICONS_SRC/mother-core-$s.png" ] && mkdir -p "$HOME/.local/share/icons/hicolor/${s}x${s}/apps" && cp "$ICONS_SRC/mother-core-$s.png" "$HOME/.local/share/icons/hicolor/${s}x${s}/apps/mother-core.png"
+  done
+  [ -f "$ICONS_SRC/mother-core.svg" ] && mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps" && cp "$ICONS_SRC/mother-core.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/mother-core.svg"
+  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+fi
 cat > "$APPS/mother-pop-os.desktop" <<EOF
 [Desktop Entry]
 Name=Mother Desktop (PC fixe)
@@ -116,10 +134,29 @@ Exec=/usr/bin/env sh -c 'xdg-open http://127.0.0.1:$PORT/desktop'
 Type=Application
 Categories=Utility;Development;
 Terminal=false
+Icon=mother-core
 EOF
 
+# NOSTROMO-05B LOT 2 : manifeste d'installation (version, SHA, rollback)
+SHA="$(git -C "$(dirname "$0")" rev-parse HEAD 2>/dev/null || echo unknown)"
+if [ -f "$SRC/etc/VERSION.json" ]; then cp "$SRC/etc/VERSION.json" "$APP/etc/VERSION.json" 2>/dev/null || true; fi
+[ -f "$SRC/etc/mother-capabilities.manifest.json" ] && cp "$SRC/etc/mother-capabilities.manifest.json" "$APP/etc/" 2>/dev/null || true
+cat > "$APP/etc/INSTALLED.json" <<JSON
+{ "installedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)", "port": $PORT, "gitSha": "$SHA", "rollback": "restore latest $APP.bak-*", "package": "mother-pop-os-stage.tar.gz" }
+JSON
+
+# Vérification post-installation : les 4 modules servis par Core doivent exister sur disque
+for f in "$APP/lib/dist/index.js" \
+         "$APP/lib/apps/mother-desktop/dist/index.html" \
+         "$APP/lib/integrations/sonic-repl/dist/index.html" \
+         "$APP/command-arcade/dist/index.html"; do
+  [ -f "$f" ] || { echo "ERREUR post-install: $f absent — restaurez $APP.bak-* (rollback)." >&2; exit 1; }
+done
 echo "== Installation utilisateur terminée =="
+echo "Modules vérifiés : Core, Desktop, Sonic Studio, Command Arcade"
 echo "App : $APP   Données : $VAR (conservées entre mises à jour)"
+echo "Manifeste : $APP/etc/INSTALLED.json + VERSION.json + mother-capabilities.manifest.json"
+echo "Rollback : restaurer le plus récent $APP.bak-* (données var/ inchangées)"
 echo "Lanceur : $BIN/mother-start.sh   Arrêt : $BIN/mother-stop.sh"
 echo "Autostart : $AUTOSTART/mother-pop-os-user.desktop   Menu : $APPS/mother-pop-os.desktop"
 echo "Démarrage : $BIN/mother-start.sh  puis  http://127.0.0.1:$PORT/desktop"
