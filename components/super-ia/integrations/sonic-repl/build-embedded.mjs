@@ -17,7 +17,7 @@ const shapePatch={name:'sonic-native-shape',enforce:'pre',transform(code,id){
  if(code.split(needle).length!==2)throw Error('SuperDough shape changed');
  return "import { createShapeNode } from "+JSON.stringify(resolve('src/shape-node.js'))+";\n"+code.replace(needle,"shape !== undefined && chain.push(createShapeNode(ac, shape));");
 }};
-await build({base:'/',resolve:{alias:[{find:/^superdough$/,replacement:resolve('node_modules/superdough/index.mjs')}]},plugins:[samplerPatch,shapePatch],build:{outDir:out,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
+await build({base:'/',resolve:{alias:[{find:/^superdough$/,replacement:resolve('node_modules/superdough/index.mjs')}]},plugins:[samplerPatch,shapePatch],build:{outDir:out,emptyOutDir:false,assetsInlineLimit:100000000,cssCodeSplit:false,modulePreload:false,rollupOptions:{output:{inlineDynamicImports:true}}}});
 let html=await readFile(resolve(out,'index.html'),'utf8');
 for(const match of [...html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g)]){
  const code=await readFile(resolve(out,match[1].replace(/^\//,'')),'utf8');
