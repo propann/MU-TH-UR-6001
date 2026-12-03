@@ -18,8 +18,8 @@ import type {
 } from './engine/types';
 import { soundFx } from './audio/soundFx';
 import { ARCADE_PROFILES, loadArcadeProfile, saveArcadeProfile, type ArcadeProfileId } from './themes/profiles';
-import { arcadeAudio } from './audio/arcadeAudio';
-import type { ArcadeEvent } from './audio/strudelPatterns';
+
+
 import { STRUDEL_SYMPHONIES } from './audio/strudelSymphonies';
 
 // Handle de recette : sources des 12 symphonies pour validation individuelle (LOT 5).
@@ -27,16 +27,6 @@ if (typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).__STRUDEL_SYMPHONIES__ = STRUDEL_SYMPHONIES;
 }
 
-const VIEW_EVENT: Record<GameView, ArcadeEvent> = {
-  MAIN_MENU: 'menu',
-  ARCADE: 'game-start',
-  DRILL: 'game-start',
-  SHORTCUTS: 'game-start',
-  SCENARIOS: 'boss',
-  ENCYCLOPEDIA: 'menu',
-  PROFILE: 'victory',
-  SETTINGS: 'pause',
-};
 import { musicPlayer } from './audio/musicPlayer';
 import { ArcadeDefenseGame } from './games/ArcadeDefenseGame';
 import { MuscleMemoryDrill } from './games/MuscleMemoryDrill';
@@ -65,7 +55,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   arcadeSpeed: 1.0,
   soundMuted: false,
   simulateSuperWithAlt: true,
-  musicEnabled: true,
+  musicEnabled: false,
   musicVolume: 0.45,
   audioLatencyMs: 0,
 };
@@ -79,18 +69,6 @@ export default function App() {
   // ARCADE-01 LOT 3 : profil graphique de la salle (indépendant du catalogue pédagogique).
   const [profile, setProfile] = useState<ArcadeProfileId>(() => loadArcadeProfile());
 
-  // ARCADE-01 LOT 4 : audio — déblocage UNIQUEMENT après une interaction utilisateur,
-  // puis événement sonore par vue. STOP interdit toute relance automatique.
-  useEffect(() => {
-    const unlock = () => { void arcadeAudio.unlock().then(() => { void arcadeAudio.play(VIEW_EVENT[view]); }); };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-    };
-  }, [view]);
-  useEffect(() => { arcadeAudio.play(VIEW_EVENT[view]); }, [view]);
   const [drillInitialId, setDrillInitialId] = useState<string | null>(null);
   const [shortcutInitialId, setShortcutInitialId] = useState<string | null>(null);
 
@@ -111,7 +89,7 @@ export default function App() {
               ? parsed.simulateSuperWithAlt
               : true,
           musicEnabled:
-            typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : true,
+            typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : false,
           musicVolume:
             typeof parsed.musicVolume === 'number'
               ? Math.min(1, Math.max(0, parsed.musicVolume))
@@ -167,11 +145,9 @@ export default function App() {
   }, [settings]);
 
   useEffect(() => {
-    musicPlayer.setVolume(settings.musicVolume);
-    if (settings.musicEnabled) {
-      musicPlayer.play();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const stop = () => { musicPlayer.pause(); soundFx.stopAll(); };
+    window.addEventListener('pagehide', stop);
+    return () => { window.removeEventListener('pagehide', stop); stop(); };
   }, []);
 
   useEffect(() => {
@@ -205,18 +181,8 @@ export default function App() {
     setSettings((prev) => ({ ...prev, ...patch }));
   };
 
-  const allCommands = useMemo<CommandEntry[]>(() => {
-    // Les fiches Cisco et du pack TSSR remplacent les anciennes fiches de même
-    // identifiant (net-cisco-*), qui changent ainsi de thème sans perte de progression.
-    const newCards = [...ALL_COMMANDS, ...ALL_COMMANDS];
-    const replacedIds = new Set(newCards.map((c) => c.id));
-    return [
-      ...ALL_COMMANDS.filter((c) => !replacedIds.has(c.id)),
-      ...ALL_COMMANDS,
-      ...ALL_COMMANDS.filter((c) => !replacedIds.has(c.id)),
-      ...newCards,
-    ];
-  }, []);
+  const allCommands = useMemo<CommandEntry[]>(() =>
+    Array.from(new Map(ALL_COMMANDS.map(c => [c.id, c])).values()), []);
 
   const handleRecordResult = (
     commandId: string,
