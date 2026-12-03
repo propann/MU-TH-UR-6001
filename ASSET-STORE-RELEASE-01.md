@@ -90,8 +90,8 @@ Règles : originaux jamais dans Git, adressés par SHA256 uniquement ; aucun che
 ## LOT 8 — Livraison
 
 - Fichiers modifiés : `contracts.ts`, `asset-service.ts`, `routes/assets.ts`, `tests/asset-store.test.mjs`, `apps/mother-desktop/src/AssetStore.tsx` (nouveau), `apps/mother-desktop/src/App.tsx`.
-- SHA : voir commit de la branche (section ci-dessous, rempli au commit).
-- PR : `feat/asset-store-release-01` → `develop` (ouverture via API GitHub ; en cas d'erreur 403, lien transmis à Beta).
+- **SHA** : `94bd9db` (branche `feat/asset-store-release-01`, poussée sur origin).
+- **PR** : `feat/asset-store-release-01` → `develop`. L'API/CLI GitHub n'est pas authentifiée sur cette machine (GH_TOKEN absent) : **lien de création transmis à Beta** — https://github.com/propann/MU-TH-UR-6001/pull/new/feat/asset-store-release-01
 - Après fusion vérifiée : tag `archive/asset-store-release-01` puis suppression de la branche (validation opérateur requise).
 
 ## Limites connues
