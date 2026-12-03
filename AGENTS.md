@@ -87,3 +87,15 @@ Règles immédiates : aucune nouvelle branche, aucun nouveau module/framework, a
 Développement centralisé sur Pop!_OS fixe (Mother Beta). **Vibe = unique agent de développement actif** ; ChatGPT = direction technique/études/préparation de missions/analyse ; opérateur = validation des orientations et livraisons. Anciennes réservations Alpha/Beta à réconcilier après vérification de l'arrêt des autres agents et sauvegarde de leurs travaux.
 
 Règles : une seule mission active à la fois, déclenchée explicitement ; aucune nouvelle branche sans autorisation ; aucun chantier spontané, aucun nouveau module, aucun développement parallèle, aucun force-push, aucun écrasement de travaux locaux ; réutilisation systématique du code existant ; tests obligatoires avant intégration ; rapport précis en fin de mission puis arrêt. Branche conservée jusqu'à la consolidation finale : `integration/nostromo-v2-unified` (dernier commit connu 6e8a813). Feuille de route (non autorisée d'office) : 1) Knowledge Studio 2) Sonic Studio 3) Mother Watch 4) qualification conjointe 5) gel 6) consolidation Git 7) dette technique 8) documentation 9) Mother Engineering Standard 10) Mother V2 Stable.
+
+## MES 1.0 — Mother Engineering Standard (2026-12-03, appliqué)
+
+Règles consolidées (suppriment les contradictions historiques Alpha/Beta ; SINGLE ENGINEER prime) :
+- Un développeur actif (Vibe), une mission active, aucun élargissement spontané de périmètre.
+- Aucune branche spontanée ; branche canonique `integration/nostromo-v2-unified` ; cible finale : main (production stable) + develop (intégration qualifiée) + 1 branche de mission max.
+- Aucun nouveau module sans autorisation ; réutilisation systématique du code existant.
+- Commits atomiques en **Conventional Commits** (`type(scope): sujet`, ex. `fix(gateway): …`, `docs(mother): …`) ; tests obligatoires avant intégration ; diff relu ; documentation proportionnée ; clôture explicite de chaque mission.
+- Aucun force-push, aucune suppression de branche/worktree sans autorisation opérateur.
+
+### Definition of Done commune (grille MES)
+1. Besoin satisfait. 2. Périmètre respecté. 3. Build réussi. 4. Tests réussis. 5. Fonctionnalité réelle vérifiée. 6. Données préservées. 7. Diff relu. 8. Documentation actualisée. 9. SHA identifiable. 10. Mission clôturée. — Production : + sauvegarde, rollback, validation réelle.
