@@ -105,3 +105,27 @@ Plan proposé : réserver 8000/6001/6002/8080 au réseau Tailscale — `ufw allo
 ### LOT 5 — Livraison (préparée, non déployée)
 - SHA qualifié cible : branche canonique `integration/nostromo-v2-unified` (label Traefik présent, tests 4/4) ; production actuelle 5f27c99 + label.
 - Procédure in-place app ID 8 : changer la branche source → redeploy → checks (volumes identiques, auth 401/200, /desktop 200, assets 200) ; rollback = redeploy 5f27c99. La convergence (mother-functional-v2) n'est PAS déployée tant qu'elle n'est pas qualifiée.
+
+## CLOUD-DESKTOP-RELEASE-01 — Desktop canonique sur le domaine (2026-12-03)
+
+### Diagnostic
+- La racine `/` servait la page legacy « Azoth IA » (titre Azoth IA) ; le nouveau Desktop n'était servi que sur `/desktop`.
+- `feat/cloud-canonical-desktop` faisait le redirect racine mais supprimait le label Traefik et changeait le nom de projet (risque volumes) → non déployable tel quel.
+
+### Correctifs intégrés sur la canonique (SHA déployé : 922c1f2)
+1. `d0f05e2` : Caddyfile gateway — `redir / /desktop/ 302` après basic_auth (auth conservée : contenu 401 sans auth).
+2. `0c3fa75` : Dockerfile — `npm run build` avant `build-embedded.mjs` (sinon build image en échec).
+3. `922c1f2` : `build-embedded.mjs` — `base:'/'` forcée (base '/sonic/' de la canonique cassait la résolution des assets).
+- Label `traefik.docker.network=coolify` conservé (vérifié sur le conteneur déployé).
+
+### Déploiement (app Coolify ID 8 existante, in-place)
+- Sauvegarde pré-release : `mother-backup-pre-release-20261203-065941.tar.gz` (volumes + config).
+- Build images `…_mother-core:922c1f2` + `…_mother-gateway:922c1f2` depuis clone @ 922c1f2 ; tags du compose déployé mis à jour ; `docker compose up -d` (mêmes volumes, même projet).
+- Conteneurs : gateway + core healthy sur :922c1f2 ; storage non touché.
+
+### Vérification réelle
+- `/` → 302 `/desktop/` (après auth) ; `/desktop` et `/desktop/` → 200 « Mother Desktop » ; `/sonic` 200 ; `/healthz` 200 ; sans auth → 401 sur tout le contenu.
+- Chromium public : racine → `/desktop/`, titre « Mother Desktop », **Command Deck visible**, capture `cloud-after-desktop.png` (avant : `cloud-root.png` « Azoth IA »). 404 cosmétiques restants : 2 icônes `/desktop/icons/*.svg`.
+
+### Rollback
+Redéployer les tags `:5f27c9984ca2…` dans le compose + `docker compose up -d`, ou restaurer la sauvegarde pré-release. Réconciliation : le prochain déploiement Coolify depuis la branche canonique produira le même résultat (label + redirect présents dans la source).
