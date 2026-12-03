@@ -1,0 +1,33 @@
+{
+  "name": "command-arcade",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MOTHER Command Arcade — salle d'arcade pédagogique TSSR autonome (ARCADE-01).",
+  "scripts": {
+    "dev": "vite --port 5180 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5181 --strictPort",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^0.546.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@strudel/core": "1.0.1",
+    "@strudel/mini": "1.0.1",
+    "@strudel/repl": "1.0.2",
+    "@strudel/tonal": "1.0.1",
+    "@strudel/transpiler": "1.0.1",
+    "@strudel/webaudio": "1.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.8.3",
+    "vite": "^6.4.6"
+  }
+}
