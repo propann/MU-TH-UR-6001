@@ -53,6 +53,11 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     networks: [mother-private, coolify]
+    labels:
+      # CLOUD-HOTFIX-01 : le gateway appartient à 3 réseaux ; sans ce label, Traefik
+      # peut résoudre l'IP du conteneur sur mother-private (inaccessible depuis Traefik
+      # -> timeout après négociation TLS). On impose le réseau coolify. Inerte hors Coolify.
+      - "traefik.docker.network=coolify"
     ports:
       # bind loopback uniquement : accès local via tunnel SSH ; le public passe par Traefik
       - "127.0.0.1:8443:8443"
