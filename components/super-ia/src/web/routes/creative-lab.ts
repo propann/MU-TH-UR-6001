@@ -1,5 +1,6 @@
 import type { CreativeLabService } from "../../creative-lab/service.js";
 import type { CompositionDoc } from "../../creative-lab/composition.js";
+import { photoStoragePolicy } from "../../photo/storage-policy.js";
 
 /**
  * V17 — Mother Creative Lab : API HTTP (loopback).
@@ -91,6 +92,12 @@ export async function handleCreativeLabRoute(
       return true;
     }
     if (path === "/api/creative-lab/compositions/render" && method === "POST") {
+      // Rendu d'images à partir d'assets photo : refusé sur le profil Cloud IONOS.
+      const storage = photoStoragePolicy();
+      if (!storage.allowed) {
+        sendJson(response, 403, { ok: false, storageAvailable: false, error: storage.reason });
+        return true;
+      }
       const doc = JSON.parse(await readBody(request)) as CompositionDoc;
       if (!doc.width || !doc.height || !Array.isArray(doc.layers)) { sendJson(response, 400, { error: "doc invalide." }); return true; }
       const png = await service.renderCompositionPng(doc, Number(url.searchParams.get("width")) || undefined);

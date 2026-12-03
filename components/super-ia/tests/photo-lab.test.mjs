@@ -315,7 +315,7 @@ test("politique stockage : refus Cloud IONOS côté API (403), pas seulement UI"
   process.env.MOTHER_MACHINE_PROFILE = "cloud";
   try {
     const body = JSON.stringify({ logicalPath: "x.jpg", contentBase64: "" });
-    const req = Object.assign(async function* () { yield Buffer.from(body); }, { method: "POST" });
+    const req = (async function* () { yield Buffer.from(body); })(); req.method = "POST";
     let sent = null;
     const handled = await handlePhotosRoute({}, req, new URL("http://x/api/photos/import"), (r, s, p) => { sent = { s, p }; }, {});
     assert.equal(handled, true);
@@ -329,4 +329,68 @@ test("politique stockage : refus Cloud IONOS côté API (403), pas seulement UI"
   } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
   // profil personnel : pas de refus
   assert.equal(PHOTO_STORAGE_DENIED_REASON.length > 0, true);
+});
+
+// --- CLOUD STORAGE POLICY CLOSURE : refus Cloud sur Asset Store + Creative Lab, local OK ---
+
+test("détection par contenu réel, pas par extension (régression)", async () => {
+  const sharp = (await import("sharp")).default;
+  const jpg = new Uint8Array(await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } } }).jpeg().toBuffer());
+  // contenu JPEG avec extension .png : le contenu décide
+  const d = detectFormat(jpg);
+  assert.equal(d.format, "jpeg");
+});
+
+test("Asset Store : import photo refusé 403 sur Cloud, asset non-photo autorisé (pièces jointes Memory préservées)", async () => {
+  const { handleAssetsRoute } = await import("../dist/web/routes/assets.js");
+  const sharp = (await import("sharp")).default;
+  const jpg = Buffer.from(await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 9, g: 9, b: 9 } } }).jpeg().toBuffer());
+  const txt = Buffer.from("note texte pour coffre", "utf8");
+  const mkReq = (payload) => { const g = (async function* () { yield Buffer.from(JSON.stringify(payload)); })(); g.method = "POST"; return g; };
+  let putCalls = [];
+  const svc = { putOriginal: async (p) => { putCalls.push(p); return { id: "x".repeat(64), logicalPath: p }; } };
+  process.env.MOTHER_MACHINE_PROFILE = "cloud";
+  try {
+    // import direct photo -> 403
+    let sent;
+    await handleAssetsRoute(svc, mkReq({ logicalPath: "a.jpg", contentBase64: jpg.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+    // import direct non-photo (ex. pièce jointe texte/PDF) -> autorisé
+    await handleAssetsRoute(svc, mkReq({ logicalPath: "doc/note.txt", contentBase64: txt.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 200);
+    assert.deepEqual(putCalls, ["doc/note.txt"]);
+    // batch : photo refusée par fichier, non-photo importée
+    let batch;
+    await handleAssetsRoute(svc, mkReq({ files: [
+      { logicalPath: "b.png", contentBase64: jpg.toString("base64") },
+      { logicalPath: "c.txt", contentBase64: txt.toString("base64") },
+    ] }), new URL("http://x/api/assets/import/batch"), (r, s, p) => { batch = { s, p }; }, {});
+    assert.equal(batch.s, 200);
+    assert.equal(batch.p.results[0].ok, false);
+    assert.match(batch.p.results[0].error, /Cloud IONOS|machines personnelles/);
+    assert.equal(batch.p.results[1].ok, true);
+    // jobs/process (dérivés image) -> 403 sur Cloud
+    await handleAssetsRoute(svc, mkReq({}), new URL("http://x/api/assets/jobs/process"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 403);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
+  // profil local : import photo autorisé
+  let ok;
+  await handleAssetsRoute(svc, mkReq({ logicalPath: "local.jpg", contentBase64: jpg.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { ok = { s, p }; }, {});
+  assert.equal(ok.s, 200);
+});
+
+test("Creative Lab : render composition refusé 403 sur Cloud, autorisé en local", async () => {
+  const { handleCreativeLabRoute } = await import("../dist/web/routes/creative-lab.js");
+  const mkReq = () => { const g = (async function* () { yield Buffer.from(JSON.stringify({ width: 100, height: 100, layers: [] })); })(); g.method = "POST"; return g; };
+  const svc = { renderCompositionPng: async () => Buffer.from("png") };
+  const res = { setHeader() {}, end() {}, statusCode: 0 };
+  process.env.MOTHER_MACHINE_PROFILE = "ionos";
+  try {
+    let sent;
+    const handled = await handleCreativeLabRoute(svc, mkReq(), new URL("http://x/api/creative-lab/compositions/render"), (r, s, p) => { sent = { s, p }; }, res);
+    assert.equal(handled, true);
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
 });

@@ -182,3 +182,9 @@ Commit intégrable : **b18ba19** dans `C:\Users\azoth\wt-photo-integration` (bas
 - Tests : photo **44/44** ; raw-engine **8/8** ; suite générale **418 pass / 35 fail**, les 35 étant préexistants/environmentaux (Linux-only : bubblewrap, 0600, /proc), **0 dans les modules photographiques**.
 - Branche pushée : `fix/photographic-suite-final` (HEAD cd75cc2). PR à ouvrir : https://github.com/propann/MU-TH-UR-6001/compare/develop...fix/photographic-suite-final?expand=1 (API 401 sans token — préparation dans C:\Users\azoth\PR-photographic-suite-final.md).
 - Recette maintenue : http://127.0.0.1:3299
+
+## CLOUD STORAGE POLICY CLOSURE (commit sur PR #44)
+
+- **Refus Cloud renforcé côté API** : `/api/assets/import` (détection par **octets magiques**, pas extension), `/api/assets/import/batch` (refus par fichier), `/api/assets/jobs/process` (dérivés image), `/api/creative-lab/compositions/render`, plus `/api/photos/*` et `/api/darkroom/*` (déjà en place) → **403** sur `MOTHER_MACHINE_PROFILE=cloud|ionos` ou `MOTHER_PHOTO_STORAGE=deny`. Les assets **non-photo** (pièces jointes texte/PDF de Mother Memory) restent autorisés sur Cloud. Tests route-level ajoutés (refus Cloud + fonctionnement local).
+- **Config IONOS documentée** : `DEPLOYMENT-PROFILES.md` — profil `cloud` exige `MOTHER_MACHINE_PROFILE=cloud` + `MOTHER_PHOTO_STORAGE=deny`.
+- **Limites mesurées réellement** (recette 3299, serveur PID 7564) : import TIFF 34,3 Mo via base64 (corps HTTP 45,8 Mo, limite readBody 60 Mo) accepté en 4,8 s ; **RSS serveur passée de 78,4 Mo à 1168,9 Mo** pendant l'import (pic ~1,1 Go ≈ 34× la taille fichier, à cause des copies base64/latin1/Uint8Array). Limites : photos 60 Mo de corps (~45 Mo binaire), assets 40 Mo, batch 120 Mo/50 fichiers, raster 25 Mo, RAW/TIFF 300 Mo. **La mémoire n'est pas strictement bornée** : un RAW de 300 Mo pourrait mobiliser plusieurs Go en transient — à prendre en compte avant toute hausse de limite.

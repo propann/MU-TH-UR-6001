@@ -5,7 +5,7 @@ Une seule base de code (`integration/nostromo-v2-unified`), des profils d'instal
 | Profil | Cible | Capabilities activées | Notes |
 |---|---|---|---|
 | `workstation` | PC fixe Pop!_OS, ThinkPad | tous les ateliers (Desktop, Memory, Reader/Writer/Canvas/Graph/Library, Sonic, Photo Lab, Darkroom, Creative Lab, Asset Store, Quant lecture seule) | install utilisateur sans sudo OU systemd ; ports 3230 (permanent) / 3220 (recette) |
-| `cloud` | VPS IONOS derrière Coolify | gateway Caddy TLS, core en conteneur bind 127.0.0.1, opt-ins `MOTHER_ALLOWED_HOSTS` + `MOTHER_ALLOW_NON_LOOPBACK=1`, healthchecks | seule branche déployée : `release/cloud` |
+| `cloud` | VPS IONOS derrière Coolify | gateway Caddy TLS, core en conteneur bind 127.0.0.1, opt-ins `MOTHER_ALLOWED_HOSTS` + `MOTHER_ALLOW_NON_LOOPBACK=1`, healthchecks. **Stockage photographique INTERDIT** : config obligatoire `MOTHER_MACHINE_PROFILE=cloud` + `MOTHER_PHOTO_STORAGE=deny` (refus 403 côté API des imports/traitements photo ; Mother Memory non affecté) | seule branche déployée : `release/cloud` |
 | `mobile` | smartphone | client Mother Link + PWA, accès via VPN uniquement | aucune API admin exposée |
 | `gpu-worker` | PC Windows RTX / Xeon | workers de calcul (Photo Lab RAW, IA distribuée) via Mother Link mTLS | mesure réelle des perfs, pas de supposition GPU |
 | `edge` | Raspberry Pi 5 ARM64 | stockage documentaire local futur (Mother Storage), asset store | build ARM64 requis |
