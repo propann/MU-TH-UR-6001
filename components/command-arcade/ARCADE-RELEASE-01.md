@@ -55,3 +55,10 @@ SHA exécuté en recette : 71baaa3 (build-info super-ia 71baaa3fa0aa).
 - URL recette : http://127.0.0.1:3260/arcade (port 3260, isolé). SHA : 71baaa3.
 - Limites hors ligne : aucune pour les jeux locaux ; synchro ultérieure possible des scores (localStorage).
 - PR vers develop ouverte (voir lien), merge soumis à validation.
+
+## ARCADE-RELEASE-02 (2026-12-03, même branche)
+- Harnais réparé : `tests/arcade-recette.mjs` (headless=new + strip préfixe `/arcade/` du serveur de test) → **12/12 checks OK** (hors ligne 0 requête externe, profils, audio réel AudioContext running, patterns Strudel, STOP/reprise).
+- Tests réels des jeux : défense lancée (HUD Bouclier/Niveau/Score), pause OK, redémarrage OK ; drill lancé ; **persistance localStorage vérifiée après reload** (9 clés identiques) ; **cold start hors ligne OK** (réseau bloqué, root rendu) ; 0 erreur navigateur.
+- Build embarqué Desktop : `/arcade` servi 200 par le core (recette 3260 conservée : http://127.0.0.1:3260/arcade).
+- CI PR #16 : GitGuardian pass.
+- Étude architecture hybride : docs/mother/ARCHITECTURE-APPLICATIVE-HYBRIDE.md (contrat `deployment` sur ModuleDescriptor, cas d'usage, maquette, plan progressif).
