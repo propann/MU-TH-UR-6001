@@ -45,3 +45,9 @@ ThinkPad localOnly 3230 ; node-002 .128 injoignable depuis ThinkPad à ce jour.
 Connexions sortantes privilégiées ; WireGuard optionnel (profil `vpn`, aucun port UDP ouvert) ;
 jamais d'exposition publique d'Ollama, Docker API, moteurs internes ; validation TLS jamais désactivée ;
 Host/Origin vérifiés (421/503 côté cloud, testé) ; SSRF/Tool Guard conservés.
+
+## Décision ports Mother Link vs Quant (2026-12-03, DELIVERY SPRINT 02 — entérinée)
+
+- **8766 = Quant/Freqtrade** (loopback `127.0.0.1:8766`, dépendance code : `quant_service.go` proxie vers `127.0.0.1:8766`). L'exposition LAN `192.168.2.132:8766` a été retirée (PR #27, 2026-12-03).
+- **8767 = Mother Link** (mTLS, `192.168.2.132:8767`, CN=node-001, certificat client requis). Vérifié 2026-12-03 : `GET /v1/gpu` avec identité client → GPU réel remonté (RTX 3060 Ti).
+- Le pont temporaire 8899 reste fermé. Ollama reste en loopback 127.0.0.1:11434. Aucune IA sur IONOS.

@@ -8,12 +8,16 @@ interface Props {
   value: string;
   onChange: (v: string) => void;
   onSave: () => void;
+  // Contenu confirmé par le serveur (note chargée ou dernière écriture réussie),
+  // tenu à jour par Memory via le SaveController. Le brouillon n'est jamais sa
+  // propre référence de sauvegarde.
+  savedValue: string;
   readonly: boolean;
   autosave: boolean;
   onToggleAutosave: () => void;
 }
 
-export default function Writer({ value, onChange, onSave, readonly, autosave, onToggleAutosave }: Props) {
+export default function Writer({ value, onChange, onSave, savedValue, readonly, autosave, onToggleAutosave }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [redoStack, setRedoStack] = useState<string[]>([]);
@@ -21,7 +25,9 @@ export default function Writer({ value, onChange, onSave, readonly, autosave, on
   const [srReplace, setSrReplace] = useState('');
   const [showSr, setShowSr] = useState(false);
   const [showTpl, setShowTpl] = useState(false);
-  const savedRef = useRef(value);
+  // onSave est recopié dans une ref pour ne pas réarmer le timer d'autosave à chaque rendu.
+  const onSaveRef = useRef(onSave);
+  useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
 
   const state = () => ({ value, selectionStart: ref.current?.selectionStart ?? value.length, selectionEnd: ref.current?.selectionEnd ?? value.length });
   const commit = (r: { value: string; selectionStart: number; selectionEnd: number }) => {
@@ -33,14 +39,14 @@ export default function Writer({ value, onChange, onSave, readonly, autosave, on
   const undo = () => { if (!undoStack.length) return; const prev = undoStack[undoStack.length - 1]; setUndoStack((u) => u.slice(0, -1)); setRedoStack((r) => [...r, value]); onChange(prev); };
   const redo = () => { if (!redoStack.length) return; const next = redoStack[redoStack.length - 1]; setRedoStack((r) => r.slice(0, -1)); setUndoStack((u) => [...u, value]); onChange(next); };
 
-  // Autosave configurable (désactivée par défaut)
+  // Autosave configurable (désactivée par défaut, délai 4 s). La comparaison
+  // porte sur la référence confirmée par le serveur, jamais modifiée ici : un
+  // succès de sauvegarde met à jour savedValue et réarme le timer.
   useEffect(() => {
     if (!autosave || readonly) return;
-    const t = setTimeout(() => { if (value !== savedRef.current) { savedRef.current = value; onSave(); } }, 4000);
+    const t = setTimeout(() => { if (value !== savedValue) onSaveRef.current(); }, 4000);
     return () => clearTimeout(t);
-  }, [value, autosave, readonly]);
-
-  useEffect(() => { savedRef.current = value; }, [value]);
+  }, [value, autosave, readonly, savedValue]);
 
   const bar = (label: string, title: string, fn: () => void) => (
     <button key={label} title={title} disabled={readonly} onClick={(e) => { e.preventDefault(); fn(); }}>{label}</button>
@@ -69,7 +75,7 @@ export default function Writer({ value, onChange, onSave, readonly, autosave, on
         <label className="muted" style={{ marginLeft: 8 }}>
           <input type="checkbox" checked={autosave} onChange={onToggleAutosave} disabled={readonly} /> autosave 4 s
         </label>
-        <button className="primary" onClick={onSave} disabled={readonly || value === savedRef.current}>Enregistrer</button>
+        <button className="primary" onClick={() => onSaveRef.current()} disabled={readonly || value === savedValue}>Enregistrer</button>
       </div>
       {showSr && (
         <div className="row" style={{ gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
@@ -94,7 +100,7 @@ export default function Writer({ value, onChange, onSave, readonly, autosave, on
         readOnly={readonly}
         onChange={(e) => { setUndoStack((u) => [...u.slice(-99), value]); setRedoStack([]); onChange(e.target.value); }}
         onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); onSave(); }
+          if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); if (!readonly) onSaveRef.current(); }
           if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
           if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
         }}
