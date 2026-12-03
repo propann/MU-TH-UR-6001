@@ -25,8 +25,10 @@ interface EncyclopediaViewProps {
   commands: CommandEntry[];
   masteryMap: Record<string, CommandMastery>;
   shortcutMastery: Record<string, ShortcutMastery>;
-  onPracticeCommand: (commandId: string) => void;
-  onPracticeShortcut: (shortcutId: string) => void;
+  // GAMMA-02 LOT 02 : optionnels — sans handler, aucun bouton d'entraînement
+  // n'est affiché (section retirée de la navigation, préservée pour Network Rescue).
+  onPracticeCommand?: (commandId: string) => void;
+  onPracticeShortcut?: (shortcutId: string) => void;
   compactHeader?: boolean;
 }
 
@@ -315,6 +317,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                   ))}
                 </div>
 
+                {onPracticeCommand && (
                 <button
                   type="button"
                   onClick={() => onPracticeCommand(selectedCmd.id)}
@@ -323,6 +326,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                   <Play className="w-4 h-4" />
                   <span>S'entraîner sur cette commande</span>
                 </button>
+                )}
               </div>
               );
             })() : (
@@ -428,6 +432,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                   {selectedShortcut.explanation}
                 </p>
 
+                {onPracticeShortcut && (
                 <button
                   type="button"
                   onClick={() => onPracticeShortcut(selectedShortcut.id)}
@@ -436,6 +441,7 @@ export const EncyclopediaView: React.FC<EncyclopediaViewProps> = ({
                   <Play className="w-4 h-4" />
                   <span>Pratiquer ce raccourci</span>
                 </button>
+                )}
               </div>
               );
             })() : (
