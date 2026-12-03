@@ -59,4 +59,4 @@ Règles impératives pour tous les agents, sans exception :
 | Mission | Branche | SHA | Résultat | Anomalies/blocages |
 |---|---|---|---|---|
 | CONSOLIDATION-01 | docs/consolidation-01 | 0a87107 | cartographie OK | base convergence = c822745 |
-| GOVERNANCE-01 / CONSOLIDATION-02 | integration/nostromo-v2-unified | (en cours) | LOT 0 appliqué | voir commits suivants |
+| GOVERNANCE-01 / CONSOLIDATION-02 | integration/nostromo-v2-unified | 8fbed53+ | LOT 0 (gouvernance) + LOT 1 (recette 3250 isolée de ~/.superia, sauvegardée, baseline 10/10) + LOT 2 partiel : alpha-creative-finalisation @7e79487 intégré (build OK, tests 10/10, recette 3250: desktop/sonic/arcade/healthz/models 200) | auth-02-activation, cloud-canonical-desktop, cloud-coolify-autonomy : BLOQUÉS (touchent components/mother-cloud/, coordination ChatGPT requise) ; LOT 4/5 non exécutés (attente opérateur) |
