@@ -1470,6 +1470,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V07 : Mother Desktop (app Vite/React buildée, servie localement, sans CDN).
       if (request.method === "GET" && (url.pathname === "/desktop" || url.pathname.startsWith("/desktop/"))) {
         const desktopRoot = resolve(import.meta.dirname, "../../apps/mother-desktop/dist");
+        // DESKTOP-RESTORE-01 : "/desktop/" (slash final) produisait rel="" -> 403 ; normalisé en index.html.
         const rel = url.pathname === "/desktop" || url.pathname === "/desktop/" ? "index.html" : url.pathname.slice("/desktop/".length);
         const target = resolve(desktopRoot, rel);
         if (!target.startsWith(desktopRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du cockpit." }); return; }
@@ -1493,7 +1494,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // Sonic Studio autonome (V4) : moteur Strudel buildé servi localement, sans Obsidian.
       if (request.method === "GET" && (url.pathname === "/sonic" || url.pathname.startsWith("/sonic/"))) {
         const sonicRoot = resolve(import.meta.dirname, "../../integrations/sonic-repl/dist");
-        const rel = url.pathname === "/sonic" ? "sonic-engine.html" : url.pathname.slice("/sonic/".length);
+        // DESKTOP-RESTORE-01 : le build vite produit index.html ; repli si sonic-engine.html absent.
+        const rel = url.pathname === "/sonic" ? "index.html" : url.pathname.slice("/sonic/".length);
         const target = resolve(sonicRoot, rel);
         if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
         // CSP dédiée à la route /sonic : le moteur Strudel compile les patterns via eval,
