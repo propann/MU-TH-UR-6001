@@ -385,6 +385,24 @@ export const SettingsMenuView: React.FC<SettingsMenuViewProps> = ({
           )}
         </div>
 
+        {/* COMMAND-HERO : calibration de la latence audio (compensation visuel/musique) */}
+        <div>
+          <div className="flex items-center justify-between text-xs font-bold text-[#38BDF8] mb-1.5">
+            <span>Latence audio (calibration)</span>
+            <span className="font-mono tabular-nums text-[#4ADE80]">{settings.audioLatencyMs} ms</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={500}
+            step={10}
+            value={settings.audioLatencyMs}
+            onChange={(e) => onUpdateSettings({ audioLatencyMs: Number(e.target.value) })}
+            aria-label="Calibration de la latence audio en millisecondes"
+            className="w-full accent-[#38BDF8] cursor-pointer"
+          />
+        </div>
+
         {/* Save Data Reset */}
         <div className="pt-2 border-t-2 border-[#2A3257] flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs text-slate-400">
