@@ -22,7 +22,7 @@ Base : `develop` @ **56ad8d9**. Recette 3250 active (SHA 5b370b). main = c1abba0
 ## LOT 07 — Moteurs IA réels
 - Pop!_OS (ce poste) : online, Ollama loopback 127.0.0.1:11434, **7 modèles** (qwen3:8b, qwen3.5:9b, qwen3.5:0.8b, mother-qwen3-8b-ablit, engineer-qwen2.5-coder, eye-qwen2.5-vl, huihui qwen3.5-9b, embeddinggemma 768d).
 - Windows (gamma) : OFFLINE (0 modèles, aucun port). Alpha ThinkPad : non contacté (hors portée de ce poste).
-- mother-link : processus présent (pid 2573) mais **le port 8766 est occupé par des docker-proxy freqtrade** (répond `interface: frequi-azoth`), dont un écoute sur l'IP LAN 192.168.2.132 — à corriger (8766 doit être mother-link, loopback). Pont temporaire 8899 non réactivé (conforme).
+- mother-link : processus présent (pid 2573). **Correction 8766 exécutée (autorisation opérateur, PR #27)** : l'exposition LAN 192.168.2.132:8766 retirée (lan-gateway ne publie plus que 8787, vérifié 200) ; 8766 loopback reste freqtrade-ui en attendant le rebranchement de mother-link (config /etc/mother-link root-only). Pont temporaire 8899 non réactivé (conforme).
 - Ollama bien en loopback uniquement. Aucune ACL Tailscale modifiée.
 
 ## LOT 08 — Inférences de bout en bout
@@ -36,5 +36,5 @@ Base : `develop` @ **56ad8d9**. Recette 3250 active (SHA 5b370b). main = c1abba0
 ## Blocages
 1. Taildrop inaccessible (droits root requis) + gamma sans ports → transfert Memory en attente.
 2. Bascule IONOS en attente de validation opérateur + transfert.
-3. Port 8766 occupé par freqtrade (proxy LAN exposé) — mother-link à rebrancher proprement.
+3. 8766 loopback encore sur freqtrade-ui ; rebranchement mother-link nécessite un accès root à /etc/mother-link/node.json.
 4. Inférence distante Gamma à re-tester quand gamma sera en ligne.
