@@ -77,5 +77,5 @@ Machine → serveur : heartbeat V06B (`/api/connect/heartbeat` sur le core Alpha
 
 ## 7. SHA et limitations
 
-- SHA du livrable : `549162590e1546c002a526d0a1ecf08657c8c27e` sur `feat/gamma-gpu-worker` (base c822745).
+- SHA du livrable : `e0ec30e511bc1db69196b0d6bb3d19916be69ae5` sur `feat/gamma-gpu-worker` (base c822745) ; SHA courant : `git rev-parse origin/feat/gamma-gpu-worker`.
 - Limitations : PyTorch absent (inférence 100 % via Ollama) ; WSL2/Docker/ComfyUI absents ; accès Internet direct du poste filtré (gateway Mother joignable via tailnet uniquement) ; seuls les types `inference`/`embedding` sont opérationnels, les 5 autres capacités V06 restent `planned` ; le routage serveur (sélection de machine) reste côté core Alpha — Gamma n'ordonnance jamais.
