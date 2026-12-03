@@ -129,3 +129,40 @@ Plan proposé : réserver 8000/6001/6002/8080 au réseau Tailscale — `ufw allo
 
 ### Rollback
 Redéployer les tags `:5f27c9984ca2…` dans le compose + `docker compose up -d`, ou restaurer la sauvegarde pré-release. Réconciliation : le prochain déploiement Coolify depuis la branche canonique produira le même résultat (label + redirect présents dans la source).
+
+## FLEET-01 — Qualification flotte distribuée (2026-12-03)
+
+### 1. Identités persistantes (Tailscale, vérifiées depuis Beta et Cloud)
+- mother-alpha 100.67.97.17 (Pop!_OS) · mother-beta 100.72.170.51 (ThinkPad) ·
+  mother-cloud 100.95.193.27 (IONOS web-01) · mother-gamma 100.70.76.71 (Windows, en ligne) ·
+  omarchy 100.87.191.72 (offline). Même tailnet tail872a97.ts.net, compte 000.enzo.000@.
+
+### 2–4. Mécanismes et états réels (depuis le domaine, auth)
+- `/api/modules` 200 (20 modules actifs) ; `/api/ai/nodes` 200 ; `/api/ai/metrics` 200 ;
+  `/api/system/overview` 200 ; `/api/connect/status` 200 (Mother Connect) ; Mother Link mTLS
+  existant (contrat V06, pas de nouveau protocole).
+- `/api/ai/nodes` côté cloud indique Pop!_OS/Windows `online:false` car le core cloud sonde
+  Ollama en loopback — état réel, non fictif.
+
+### 5–7. Moteurs IA et inférence réelle
+- Depuis Cloud : ping beta OK (direct, 45 ms) ; `https://mother-alpha.tail872a97.ts.net/api/chat/models`
+  → **401** (transport OK, auth appliquée, moteur joignable via Serve tailnet-only).
+- Ollama alpha/beta en loopback : **bloqués depuis le réseau** (conforme, jamais exposés sur Internet).
+- Moteur local Beta : 4 modèles réels (qwen2.5:3b, gemma2:9b, deepseek-r1:14b, qwen2.5-coder:14b) ;
+  inférence SSE réelle → réponse « OK » (node pop-os).
+- `/api/chat/models` sur le domaine Cloud → **503 : aucun moteur local côté cloud** (comportement
+  correct). La chaîne cloud→Alpha pour le chat passe par le pont cloud (Caddyfile.cloud-bridge,
+  périmètre ChatGPT) ; l'infférence authentifiée vers Alpha reste une action opérateur (credentials).
+
+### 8. Basculement
+- Modèle inexistant → erreur explicite `model '...' not found` (aucune donnée fictive).
+- Moteur local indisponible (cloud) → 503 explicite.
+
+### 9–10. Memory et persistance (réels)
+- Cloud (domaine) et recette Beta : `schemaVersion 2`, vault memory — cohérent.
+- Écriture sur le domaine → 201 ; fichier retrouvé dans le volume
+  `…_mother-state/_data/docs/fleet01-test.md` avec sha256 identique à la réponse API (accb4a02…).
+
+### 11–12. Reconnexions / autonomie Cloud
+- Desktop Cloud entièrement navigable moteurs IA hors ligne (qualifié Chromium, /api/chat/models 503 affiché comme tel).
+- Reconnexion Tailscale : nœuds beta/cloud/gamma en ligne ; procédure testée par ping (DERP/direct).
