@@ -41,3 +41,22 @@ Le dossier `docs/design/nostromo-foundation/` (branche `docs/nostromo-foundation
 ## NOSTROMO-05A (2026-12-02, integration/nostromo-v2-unified)
 
 Autonomie : Mother démarre et fonctionne sans Internet (recette namespace réseau isolé + navigateur DNS bloqué, zéro requête externe). Identité Mother CORE (SVG originaux dans `apps/mother-desktop/public/icons/`, favicon lié). Séquence de démarrage vectorielle à étapes réelles (BootSequence, sans temporisation décorative, reduced-motion OK). Stockage documentaire local versionné confirmé (`/api/docs/versions`). V19 Memory UX intégré sans dégrader Command Deck. 415/415 tests. Vague 1 de 35 branches proposée pour suppression dans BRANCH-INVENTORY.md — EN ATTENTE validation opérateur, toutes taguées archive/*.
+
+## GOUVERNANCE-01 (2026-12-03, branche canonique integration/nostromo-v2-unified)
+
+Règles impératives pour tous les agents, sans exception :
+
+1. **Aucune nouvelle branche sans autorisation explicite de l'opérateur.** Branche de travail canonique : `integration/nostromo-v2-unified` (base identifiée CONSOLIDATION-01 : c822745).
+2. Aucun fork fonctionnel d'un module existant ; réutilisation obligatoire des composants existants.
+3. Aucun nouveau framework sans justification et validation opérateur.
+4. Aucun rapport dans une branche dédiée : documentation et tests sur la même branche que le code.
+5. Vérification Git (`git fetch`, `git status`, SHA courant) avant chaque mission.
+6. Aucun écrasement du travail d'un autre agent ; aucun force-push ; aucune suppression de branche sans validation opérateur.
+7. Aucun déploiement automatique non autorisé ; productions 3210/3230, Tailscale/ACL, recette isolée 3250 à préserver.
+8. Registre partagé des missions/périmètres/commits : section « REGISTRE DES MISSIONS » ci-dessous, tenue à jour à chaque livraison (mission, branche, SHA, résultat, anomalies, blocages).
+
+### REGISTRE DES MISSIONS (canonique)
+| Mission | Branche | SHA | Résultat | Anomalies/blocages |
+|---|---|---|---|---|
+| CONSOLIDATION-01 | docs/consolidation-01 | 0a87107 | cartographie OK | base convergence = c822745 |
+| GOVERNANCE-01 / CONSOLIDATION-02 | integration/nostromo-v2-unified | (en cours) | LOT 0 appliqué | voir commits suivants |
