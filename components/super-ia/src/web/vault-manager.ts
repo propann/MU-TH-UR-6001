@@ -361,8 +361,27 @@ export class VaultManager {
 
   async attachment(id: string, rel: string): Promise<{ body: Buffer; mime: string }> {
     const { store } = await this.storeFor(id);
-    const target = await store.safeResolve(rel);
-    const info = await lstat(target).catch(() => null);
+    let target = await store.safeResolve(rel);
+    let info = await lstat(target).catch(() => null);
+    if (!info || !info.isFile() || info.isSymbolicLink()) {
+      // Repli compatible Obsidian : si le chemin relatif ne mène à rien, on résout
+      // par suffixe de chemin puis par nom de fichier dans tout le coffre indexé
+      // (les embeds ![[...]] ne sont pas toujours relatifs au dossier de la note).
+      const index = await this.readIndex(id);
+      const norm = rel.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase();
+      const base = norm.slice(norm.lastIndexOf("/") + 1);
+      const candidates = Object.keys(index.files)
+        .filter((p) => {
+          const pl = p.toLowerCase();
+          return pl === norm || pl.endsWith("/" + norm) || (!norm.includes("/") && pl.endsWith("/" + base));
+        })
+        .sort((a, b) => a.length - b.length); // chemin le plus court, comme Obsidian
+      for (const candidate of candidates) {
+        const alt = await store.safeResolve(candidate);
+        const altInfo = await lstat(alt).catch(() => null);
+        if (altInfo && altInfo.isFile() && !altInfo.isSymbolicLink()) { target = alt; info = altInfo; break; }
+      }
+    }
     if (!info || !info.isFile() || info.isSymbolicLink()) throw Object.assign(new Error("Pièce jointe introuvable."), { status: 404 });
     if (info.size > 20_000_000) throw Object.assign(new Error("Pièce jointe trop volumineuse."), { status: 413 });
     const ext = target.slice(target.lastIndexOf(".")).toLowerCase();
