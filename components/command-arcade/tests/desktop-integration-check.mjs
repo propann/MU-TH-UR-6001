@@ -33,8 +33,8 @@ let passed = 0; const check = (n, c) => { assert.ok(c, n); passed++; console.log
 
 await until(`document.querySelector('#root').children.length > 0`);
 await wait(1200);
-check('sélecteur affiché depuis l\'origine Mother (port 3210)', await ev(`document.body.textContent.includes('MOTHER ARCADE CENTER')`));
-check('0 requête externe depuis l'origine réelle', external.length === 0);
+check('sélecteur affiché depuis l origine Mother réelle', await ev(`document.body.textContent.includes('MOTHER ARCADE CENTER')`));
+check('0 requête externe depuis l origine réelle', external.length === 0);
 // vrai geste souris sur zone vide (déblocage audio)
 await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1000, y: 60, button: 'left', clickCount: 1 });
 await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1000, y: 60, button: 'left', clickCount: 1 });
