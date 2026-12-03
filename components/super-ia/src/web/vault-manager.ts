@@ -373,7 +373,7 @@ export class VaultManager {
       const candidates = Object.keys(index.files)
         .filter((p) => {
           const pl = p.toLowerCase();
-          return pl === norm || pl.endsWith("/" + norm) || (!norm.includes("/") && pl.endsWith("/" + base));
+          return pl === norm || pl.endsWith("/" + norm) || pl.endsWith("/" + base);
         })
         .sort((a, b) => a.length - b.length); // chemin le plus court, comme Obsidian
       for (const candidate of candidates) {
