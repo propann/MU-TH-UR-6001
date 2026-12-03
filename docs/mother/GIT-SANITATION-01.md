@@ -17,3 +17,19 @@ Aucune branche supprimée, aucun force-push, aucun reset/clean, aucun développe
 
 ## Suivi
 - Prochaine étape (mission suivante) : poser les tags manquants, présenter la liste exacte de suppression à l'opérateur, puis supprimer avec `git push origin --delete` après autorisation explicite.
+
+## LOT 4 — Plan de suppression (PRÉPARÉ, NON EXÉCUTÉ, attente autorisation opérateur)
+- Actuel : **89 branches distantes**, 48 locales. Cible après nettoyage : **43 distantes** (89 − 46 classe A) puis 2 permanentes (main, develop) + canonique à terme.
+- **46 candidates** : toutes classe A (ancêtres de la canonique, historique préservé), hors main/develop/canonique. 40 déjà taguées archive/*, 6 à taguer avant suppression.
+- Commande proposée (par branche, après autorisation) : `git tag archive/<branche> <sha> && git push origin --delete <branche>` — jamais de force-push.
+- Exclus : main, develop, integration/nostromo-v2-unified, + branches classe C (utilisées) et E (sonic-lab-finition, risque).
+
+## LOT 5 — Branches divergentes (matrice, AUCUNE intégration faite)
+- **Interdiction confirmée** : aucun merge global de feat/sonic-lab-finition (branche ancienne, −49 948 lignes).
+- `feat/network-11-ionos` : utile = runbooks NETWORK-11 réels (enrôlement mother-cloud 100.95.193.27 effectué, HTTPS IONOS→Alpha qualifié 401/200, ping 42 ms) → à intégrer sélectivement (docs + Caddyfile), risque faible, tests = relecture + recette.
+- `feat/network-10a/10b` : utiles = unités systemd recette + rapports ; déjà partiellement couverts ; intégration sélective des services documentés, tests = build + tests unitaires.
+- `feat/auth-02-activation` : utile = runbooks ACL (propositions seulement, aucune ACL appliquée) → intégrer la doc, garder les propositions non appliquées.
+- `feat/cloud-coolify-autonomy` : touche components/mother-cloud/ (périmètre ChatGPT) → **bloqué, coordination requise**, aucun merge.
+
+## LOT 6 — Gouvernance
+- AGENTS.md relu : SINGLE ENGINEER (dernier) prime sur les anciennes réservations Alpha/Beta (à réconcilier : plus de parallélisme). MES 1.0 à appliquer dans AGENTS.md/GIT-WORKFLOW.md existants (2 branches permanentes à terme, 1 mission, 1 développeur, commits atomiques, tests avant intégration, production identifiable, clôture de mission) — aucune nouvelle arborescence documentaire.
