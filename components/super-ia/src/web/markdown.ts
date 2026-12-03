@@ -146,6 +146,52 @@ export function tableOfContents(src: string): { level: number; text: string; anc
   return parseMarkdown(src).filter((b) => b.type === "heading").map((b) => ({ level: (b as { level: number }).level, text: (b as { text: string }).text, anchor: (b as { anchor: string }).anchor }));
 }
 
+/**
+ * KNOWLEDGE-STUDIO-02 — parseur Mermaid SÉCURISÉ, sous-ensemble `graph TD|LR|BT|RL`.
+ * Retourne des nœuds/arêtes typés (jamais de HTML) ; le rendu SVG est fait en React.
+ * Toute autre syntaxe Mermaid -> null (le Reader affiche alors la source étiquetée).
+ */
+export interface MermaidGraph { dir: string; nodes: { id: string; label: string; x: number; y: number }[]; edges: { from: string; to: string }[] }
+export function parseMermaidGraph(code: string): MermaidGraph | null {
+  const lines = code.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("%%"));
+  if (!lines.length || !/^graph\s+(TD|LR|BT|RL)\b/i.test(lines[0])) return null;
+  const dir = lines[0].split(/\s+/)[1].toUpperCase();
+  const nodes = new Map<string, string>();
+  const edges: { from: string; to: string }[] = [];
+  const edgeRe = /^([A-Za-z0-9_]+)(?:\[(.+?)\])?\s*(-->|---|->)\s*([A-Za-z0-9_]+)(?:\[(.+?)\])?/;
+  for (const line of lines.slice(1)) {
+    const m = line.match(edgeRe);
+    if (!m) return null; // syntaxe non supportée -> rendu source honnête
+    if (m[2]) nodes.set(m[1], m[2]);
+    if (m[5]) nodes.set(m[4], m[5]);
+    nodes.set(m[1], nodes.get(m[1]) ?? m[1]);
+    nodes.set(m[4], nodes.get(m[4]) ?? m[4]);
+    edges.push({ from: m[1], to: m[4] });
+  }
+  // disposition en couches par profondeur BFS depuis les racines
+  const depth = new Map<string, number>();
+  const roots = [...nodes.keys()].filter((n) => !edges.some((e) => e.to === n));
+  const queue = roots.length ? roots : [...nodes.keys()].slice(0, 1);
+  for (const r of queue) depth.set(r, 0);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const e of edges) {
+      const d = depth.get(e.from);
+      if (d !== undefined && (depth.get(e.to) ?? -1) < d + 1) { depth.set(e.to, d + 1); changed = true; }
+    }
+  }
+  for (const n of nodes.keys()) if (!depth.has(n)) depth.set(n, 0);
+  const layers = new Map<number, string[]>();
+  for (const [n, d] of depth) { const l = layers.get(d) ?? []; l.push(n); layers.set(d, l); }
+  const W = 140, H = 48;
+  const placed = [...layers.entries()].sort((a, b) => a[0] - b[0]).map(([d, ids]) => {
+    const ordered = ids.sort();
+    return ordered.map((id, i) => ({ id, label: nodes.get(id) ?? id, x: d * (W + 60) + 20, y: i * (H + 28) + 20 }));
+  }).flat();
+  return { dir, nodes: placed, edges };
+}
+
 /** Coloration syntaxique légère : retourne des tokens texte/code (rendu en nœuds texte). */
 export function highlightCode(code: string, lang: string): { text: string; isKeyword: boolean }[] {
   const kw = /\b(const|let|var|function|return|if|else|for|while|import|export|from|new|class|extends|async|await|try|catch|throw|switch|case|break|def|print|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|int|string|void|public|private|static|interface|type|struct|fn|func|package|use|mod|pub|match|loop|in|not|and|or)\b/i;

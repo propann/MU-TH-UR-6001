@@ -2,7 +2,7 @@
 // zoom, recherche dans le document, favoris, historique, annotations (stockées hors coffre).
 // Aucun HTML brut : tout passe par des nœuds texte React (pas de scripts issus des documents).
 import { useEffect, useMemo, useState } from 'react';
-import { parseMarkdown, inlineTokens, highlightCode, tableOfContents, frontmatter } from '../../../dist/web/markdown.js';
+import { parseMarkdown, inlineTokens, highlightCode, tableOfContents, frontmatter, parseMermaidGraph } from '../../../dist/web/markdown.js';
 import { apiGet, apiPost } from './api';
 
 interface Annotation { id: string; quote: string; note: string; createdAt: string }
@@ -71,13 +71,39 @@ function Block({ block, onLink, currentDir, vault, zoom, query }: { block: any; 
       </div>
     );
     case 'quote': return <blockquote>{mark(block.text)}</blockquote>;
-    // KNOWLEDGE-STUDIO-01 : diagramme Mermaid rendu en bloc de code étiqueté (pas de rendu simulé).
-    case 'diagram': return (
-      <div className="mermaid-block" style={{ border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, margin: '0.8em 0', padding: '0.6em 0.8em', background: 'rgba(120,200,150,0.05)' }}>
-        <div className="muted" style={{ fontSize: '0.75em', marginBottom: '0.4em' }}>Diagramme Mermaid (source)</div>
-        <pre style={{ margin: 0, overflowX: 'auto' }}><code>{block.code}</code></pre>
-      </div>
-    );
+    // KNOWLEDGE-STUDIO-02 : vrai rendu graphique SVG (React, sans HTML brut) pour graph TD/LR ;
+    // autres syntaxes Mermaid -> source étiquetée (jamais présentée comme un diagramme fonctionnel).
+    case 'diagram': {
+      const g = parseMermaidGraph(block.code);
+      if (!g) return (
+        <div className="mermaid-block" style={{ border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, margin: '0.8em 0', padding: '0.6em 0.8em', background: 'rgba(120,200,150,0.05)' }}>
+          <div className="muted" style={{ fontSize: '0.75em', marginBottom: '0.4em' }}>Diagramme Mermaid (source, rendu non supporté)</div>
+          <pre style={{ margin: 0, overflowX: 'auto' }}><code>{block.code}</code></pre>
+        </div>
+      );
+      const w = Math.max(...g.nodes.map((n) => n.x)) + 160;
+      const h = Math.max(...g.nodes.map((n) => n.y)) + 70;
+      const pos = new Map(g.nodes.map((n) => [n.id, n]));
+      const horiz = g.dir === 'LR' || g.dir === 'RL';
+      return (
+        <svg role="img" aria-label="Diagramme Mermaid" viewBox={`0 0 ${w} ${h}`} style={{ maxWidth: '100%', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}>
+          {g.edges.map((e, i) => {
+            const a = pos.get(e.from), b = pos.get(e.to);
+            if (!a || !b) return null;
+            const x1 = horiz ? a.x + 140 : a.x + 70, y1 = horiz ? a.y + 24 : a.y + 48;
+            const x2 = horiz ? b.x : b.x + 70, y2 = horiz ? b.y + 24 : b.y;
+            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#7ee787" strokeWidth="1.5" markerEnd="url(#arrow)" />;
+          })}
+          <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#7ee787" /></marker></defs>
+          {g.nodes.map((n) => (
+            <g key={n.id}>
+              <rect x={n.x} y={n.y} width="140" height="48" rx="6" fill="rgba(120,200,150,0.08)" stroke="#7ee787" strokeOpacity="0.5" />
+              <text x={n.x + 70} y={n.y + 28} textAnchor="middle" fill="#c9f5d8" fontSize="12">{n.label}</text>
+            </g>
+          ))}
+        </svg>
+      );
+    }
     case 'hr': return <hr />;
     default: return null;
   }

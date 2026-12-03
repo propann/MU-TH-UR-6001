@@ -213,13 +213,34 @@ export class DocumentStore {
     return { ok: true, path: rel };
   }
 
-  async rename(from: string, to: string): Promise<{ ok: boolean; from: string; to: string }> {
+  async rename(from: string, to: string): Promise<{ ok: boolean; from: string; to: string; linksRewritten: number }> {
     const src = await this.safeResolve(from);
     const dst = await this.safeResolve(to);
     try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status === 409) throw e; }
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
-    return { ok: true, from, to };
+    // KNOWLEDGE-STUDIO-02 : préservation des liens internes (wikilinks [[...]] et
+    // liens relatifs .md) pointant vers l'ancien chemin dans tout le coffre.
+    const fromBase = from.split("/").pop()!.replace(/\.md$/i, "");
+    const toBase = to.split("/").pop()!.replace(/\.md$/i, "");
+    let linksRewritten = 0;
+    const walk = async (rel: string): Promise<void> => {
+      const nodes = await this.list(rel);
+      for (const n of nodes) {
+        const p = rel ? `${rel}/${n.name}` : n.name;
+        if (n.type === "dir") { await walk(p); continue; }
+        if (!/\.md$/i.test(n.name) || p === to) continue;
+        const target = await this.safeResolve(p);
+        const content = await readFile(target, "utf8");
+        const next = content
+          .replaceAll(`[[${fromBase}]]`, `[[${toBase}]]`)
+          .replaceAll(`[[${fromBase}|`, `[[${toBase}|`)
+          .replaceAll(`](${from})`, `](${to})`);
+        if (next !== content) { await writeFile(target, next, "utf8"); linksRewritten++; }
+      }
+    };
+    await walk("");
+    return { ok: true, from, to, linksRewritten };
   }
 
   async delete(rel: string): Promise<{ ok: boolean; trash: string }> {
