@@ -12,7 +12,9 @@ const DIST = new URL('../dist/', import.meta.url).pathname;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.mp3': 'audio/mpeg', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
   try {
-    const p = join(DIST, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
+    // Le build a base '/arcade/' (déploiement same-origin sous /arcade) : on strippe le préfixe.
+    const path = (req.url === '/' || req.url === '/arcade' || req.url === '/arcade/') ? 'index.html' : req.url.split('?')[0].replace(/^\/arcade/, '');
+    const p = join(DIST, path);
     const body = await readFile(p);
     res.writeHead(200, { 'Content-Type': MIME[extname(p)] || 'application/octet-stream' });
     res.end(body);
@@ -22,7 +24,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 const chrome = spawn(process.env.CHROME_BIN || '/snap/bin/chromium', [
-  '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
+  '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
   '--remote-debugging-port=0', `--user-data-dir=${await import('node:fs/promises').then(fs => fs.mkdtemp('/tmp/arcade-recette-'))}`,
   '--window-size=1280,900', base,
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
