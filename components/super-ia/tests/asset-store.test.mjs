@@ -313,3 +313,18 @@ test("RELEASE-01 : dédup par hash — réimport du même contenu = même id, pa
     assert.equal((await service.backendStats()).originals, 1);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+test("RELEASE-01 : trashOnly — la vue corbeille ne montre que les assets supprimés", async () => {
+  const { home, service } = await makeService();
+  try {
+    const a = await service.putOriginal("a.txt", new TextEncoder().encode("a"), {});
+    await service.putOriginal("b.txt", new TextEncoder().encode("b"), {});
+    await service.trash(a.id);
+    assert.equal((await service.list({ trashOnly: true })).length, 1);
+    assert.equal((await service.list({ trashOnly: true }))[0].id, a.id);
+    assert.equal((await service.list({ includeTrashed: true })).length, 2);
+    assert.equal((await service.list()).length, 1);
+    assert.equal((await service.search("b", 50, false, true)).length, 0);
+    assert.equal((await service.search("a", 50, false, true)).length, 1);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
