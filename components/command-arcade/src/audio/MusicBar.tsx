@@ -75,7 +75,9 @@ export const MusicBar: React.FC<MusicBarProps> = ({
   };
 
   return (
-    <div className="shrink-0 border-t border-[#2A3257] bg-[#0F1122] px-4 py-2 flex justify-end">
+    // GAMMA-02 LOT 03 : lecteur compact flottant (ne participe pas à la hauteur de page,
+    // donc aucun défilement pendant le combat).
+    <div className="fixed bottom-0 right-0 z-50 border-t border-[#2A3257] bg-[#0F1122] px-4 py-2 flex justify-end shadow-[0_-4px_0px_#060710] max-w-full">
       <input
         ref={folderInputRef}
         type="file"
