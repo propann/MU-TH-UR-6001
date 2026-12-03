@@ -38,3 +38,26 @@ Aucune branche supprimée, aucun force-push, aucun reset/clean, aucun développe
 - **42 branches supprimées** par 3 lots avec vérification SHA distant avant chaque suppression (aucune divergence, aucun skip) : 89 → **47 branches distantes**.
 - **Contrôle final OK** : main @c1abba0 intacte, develop @22eb2d4 intact, canonique @30d697f intacte, 90 tags archive/* présents, historique accessible, 22 entrées locales intactes.
 - Exclusions respectées : feat/alpha-creative-finalisation (worktree), ci/mother-ai-lab (PR #6), classe C/E.
+
+## GIT-SANITATION-03 — Consolidation sélective (2026-12-03, base fb160a5, 47 branches restantes)
+
+### LOT 1/2 — Familles
+- **SONIC** : feat/sonic-lab-finition = branche ancienne, delta sonic-repl = 4 fichiers dont suppression de notre fix `base:'/sonic/'` → décision **E/D** (ne pas intégrer, archiver).
+- **CLOUD** : cloud-coolify-autonomy (ChatGPT, bloqué), cloud-canonical-desktop (desktop canonique candidat), mother-cloud-coolify, fix-cloud-02, integration/mother-cloud-rc2 → préserver label Traefik, volumes, projet Docker, auth, Desktop canonique ; décisions **B (sélectif)** pour canonical-desktop, **C** pour les rapports.
+- **AUTH** : auth-01-simplification, auth-02-activation, link-security-01 → runbooks/propositions ACL uniquement, **C** (doc), aucune ACL appliquée.
+- **NETWORK** : network-09/09b/07a/10a/10b/11 + docs/network-11 + private-gateway + fix/network-remote-chat → utiles = systemd, Caddyfiles, runbooks NETWORK-11 (mother-cloud enrôlé) → **B sélectif** (docs/configs), **A** pour le code déjà intégré.
+- **KNOWLEDGE** : mother-memory-ux, obsidian-mcp → KS canonique préservé, décisions **A/C**.
+- **Recherche/Quant** : eio-hyperliquid, quant-trading, gamma-gpu-worker, research/* → **protégées**, conservation.
+
+### LOT 3 — PR #6 (ci/mother-ai-lab @cb85e60)
+Contenu **déjà intégré** (ancêtre de la canonique, taggé archive). Recommandation documentée : **clôturable après archivage** (fermeture non exécutée, décision opérateur).
+
+### LOT 5 — Matrice (décisions)
+- A (déjà intégré) : la majorité du code network/gateway/knowledge.
+- B (intégration sélective, par priorité) : 1) docs NETWORK-11 + Caddyfile cloud-bridge, 2) unités systemd recette, 3) desktop canonique (cloud-canonical-desktop) après revue, 4) rapports auth-02.
+- C (doc à récupérer) : runbooks auth/network, rapports.
+- D/E : sonic-lab-finition (archiver), expérimentations obsolètes.
+- F : cloud-coolify-autonomy (coordination ChatGPT requise).
+
+### LOT 6 — Deuxième vague
+- Actuel : 47 branches. Récupérables (classe C utiles) : ~10. Archivables après traitement : ~30. À conserver : main, develop, canonique + recherche Quant (4) + coordination (1). **Cible réaliste : ~10-12 branches**. Blocages : cloud-coolify-autonomy (ChatGPT), PR #6 à clôturer sur décision, worktrees à nettoyer après livraison (3 actifs, aucun supprimé ici).
