@@ -188,7 +188,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
   }, [shortcutMastery]);
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-6 py-6 space-y-6">
       {/* Player RPG Header Card */}
       <div className="pixel-box rounded-sm p-6 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-start gap-4">

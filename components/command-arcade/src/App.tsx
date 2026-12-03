@@ -302,7 +302,7 @@ export default function App() {
     <div data-profile={profile} className="min-h-screen flex flex-col bg-[#0D0E1B] text-[#F1F5F9]">
       {/* 3-Zone Game Top Bar */}
       <header className="border-b-2 border-[#353E6B] bg-[#131629] sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => setView('MAIN_MENU')}
@@ -412,7 +412,7 @@ export default function App() {
       {/* Single-Screen Game Viewport */}
       <main className="flex-1">
         {(view === 'MAIN_MENU' || view === 'ENCYCLOPEDIA') && (
-          <div className="max-w-7xl mx-auto px-6 py-5 space-y-5">
+          <div className="max-w-6xl mx-auto px-6 py-6 space-y-5">
             {/* Compact 16-Bit Game Launch Bar & Player Telemetry */}
             <div className="pixel-box rounded-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -566,7 +566,7 @@ export default function App() {
       </main>
 
       <footer className="border-t-2 border-[#2A3257] bg-[#0F1122] py-3 px-6 text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 sm:pr-72">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 sm:pr-72">
           <span className="font-medium text-slate-300">
             <span className="font-display text-[#FBBF24]">Azoth Création</span>
             {' · '}TR9 Command Arena
