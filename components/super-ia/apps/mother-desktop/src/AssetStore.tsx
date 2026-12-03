@@ -62,7 +62,7 @@ export default function AssetStoreSpace() {
     try {
       setError('');
       const params = new URLSearchParams();
-      if (showTrash) params.set('includeTrashed', '1');
+      if (showTrash) params.set('trash', '1');
       if (category) params.set('category', category);
       if (collection) params.set('collection', collection);
       if (onlyFav) params.set('favorite', '1');
@@ -83,7 +83,7 @@ export default function AssetStoreSpace() {
     try {
       setError('');
       const params = new URLSearchParams({ q });
-      if (showTrash) params.set('includeTrashed', '1');
+      if (showTrash) params.set('trash', '1');
       const r = await apiGet<{ assets: AssetDescriptor[] }>(`/api/assets/search?${params.toString()}`);
       setAssets(r.assets);
     } catch (e) { setError(String((e as Error).message || e)); }

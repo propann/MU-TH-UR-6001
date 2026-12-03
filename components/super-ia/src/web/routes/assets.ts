@@ -40,6 +40,7 @@ export async function handleAssetsRoute(
       sendJson(response, 200, {
         assets: await service.list({
           includeTrashed: sp.get("includeTrashed") === "1",
+          trashOnly: sp.get("trash") === "1",
           category: (sp.get("category") || undefined) as never,
           collection: sp.get("collection") || undefined,
           favorite: sp.get("favorite") === "1",
@@ -56,7 +57,7 @@ export async function handleAssetsRoute(
       return true;
     }
     if (path === "/api/assets/search" && method === "GET") {
-      sendJson(response, 200, { assets: await service.search(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? 50), url.searchParams.get("includeTrashed") === "1") });
+      sendJson(response, 200, { assets: await service.search(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? 50), url.searchParams.get("includeTrashed") === "1", url.searchParams.get("trash") === "1") });
       return true;
     }
     if (path === "/api/assets/import" && method === "POST") {

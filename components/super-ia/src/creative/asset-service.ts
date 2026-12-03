@@ -270,10 +270,11 @@ export class AssetService implements AssetStore {
     };
   }
 
-  async list(options: { includeTrashed?: boolean; category?: AssetCategory; collection?: string; favorite?: boolean } = {}): Promise<AssetDescriptor[]> {
+  async list(options: { includeTrashed?: boolean; trashOnly?: boolean; category?: AssetCategory; collection?: string; favorite?: boolean } = {}): Promise<AssetDescriptor[]> {
     let out = Object.values(this.index.assets).map((a) => this.normalize(a));
-    const { includeTrashed, category, collection, favorite } = options;
-    if (!includeTrashed) out = out.filter((a) => !a.trashedAt);
+    const { includeTrashed, trashOnly, category, collection, favorite } = options;
+    if (trashOnly) out = out.filter((a) => !!a.trashedAt);
+    else if (!includeTrashed) out = out.filter((a) => !a.trashedAt);
     if (category) out = out.filter((a) => a.category === category);
     if (collection) out = out.filter((a) => (a.collections ?? []).includes(collection));
     if (favorite) out = out.filter((a) => a.favorite);
@@ -298,9 +299,9 @@ export class AssetService implements AssetStore {
     return (await this.list()).filter((a) => a.project === project);
   }
 
-  async search(query: string, limit = 50, includeTrashed = false): Promise<AssetDescriptor[]> {
+  async search(query: string, limit = 50, includeTrashed = false, trashOnly = false): Promise<AssetDescriptor[]> {
     const q = query.trim().toLowerCase();
-    const base = await this.list({ includeTrashed });
+    const base = await this.list({ includeTrashed, trashOnly });
     if (!q) return base;
     return base
       .filter((a) => a.logicalPath.toLowerCase().includes(q) || a.tags.some((t) => t.includes(q)) || JSON.stringify(a.metadata).toLowerCase().includes(q) || (a.project ?? "").toLowerCase().includes(q) || (a.collections ?? []).some((c) => c.toLowerCase().includes(q)))
