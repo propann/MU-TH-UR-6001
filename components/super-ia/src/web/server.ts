@@ -980,7 +980,8 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/ai/metrics" && request.method === "GET") {sendJson(response,200,motherMetrics.snapshot());return;}
       if (url.pathname === "/api/ai/nodes" && request.method === "GET") {
-        const nodes=await Promise.all(([11434,11435] as const).map(async port=>{
+        const localPorts=([11434,11435] as const).filter((p)=>p===11434||targets.some((t)=>t.port===p));
+        const nodes=await Promise.all(localPorts.map(async port=>{
           const name=port===11434?(process.platform==="win32"?os.hostname():"Pop!_OS"):"Windows";
           try{
             const query=async(path:string)=>{const res=await fetch("http://127.0.0.1:"+port+path,{redirect:"error",signal:AbortSignal.timeout(2500)});if(!res.ok)throw Error("HTTP "+res.status);return res.json();};
