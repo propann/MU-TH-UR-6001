@@ -1515,6 +1515,25 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         return;
       }
 
+      // DESKTOP-RESTORE-02 : Command Arcade (composant autonome) servi statiquement sous /arcade/.
+      if (request.method === "GET" && (url.pathname === "/arcade" || url.pathname.startsWith("/arcade/"))) {
+        const arcadeRoot = resolve(import.meta.dirname, "../../../command-arcade/dist");
+        const rel = url.pathname === "/arcade" || url.pathname === "/arcade/" ? "index.html" : url.pathname.slice("/arcade/".length);
+        const target = resolve(arcadeRoot, rel);
+        if (!target.startsWith(arcadeRoot + sep)) { sendJson(response, 403, { error: "Chemin hors de l'arcade." }); return; }
+        response.setHeader("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+        try {
+          const body = await readFile(target);
+          const ext = target.slice(target.lastIndexOf("."));
+          const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : ext === ".json" ? "application/json; charset=utf-8" : ext === ".mp3" ? "audio/mpeg" : "application/octet-stream";
+          response.setHeader("Cache-Control", "no-store");
+          send(response, 200, mime, body.toString());
+        } catch {
+          sendJson(response, 404, { error: "Arcade absente (build components/command-arcade/dist manquant ?)." });
+        }
+        return;
+      }
+
       // Centre de contrôle System : mesures RÉELLES uniquement, exportables, sans aucun secret.
       if (request.method === "GET" && url.pathname === "/api/system/overview") {
         const home = options.controlHome ?? resolveSuperIaHome();
