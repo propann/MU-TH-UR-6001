@@ -45,16 +45,17 @@ export function anchorOf(text: string, used: Set<string>): string {
 /** Découpe le inline Markdown en tokens sûrs (texte = nœud texte React). */
 export function inlineTokens(text: string): MdToken[] {
   const out: MdToken[] = [];
-  const re = /(!\[([^\]]*)\]\(([^)]+)\))|(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\*([^*]+)\*)|(\[([^\]]+)\]\(([^)]+)\))/g;
+  const re = /(!\[\[([^\]]+)\]\])|(!\[([^\]]*)\]\(([^)]+)\))|(\[\[([^\]]+)\]\])|(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\*([^*]+)\*)|(\[([^\]]+)\]\(([^)]+)\))/g;
   let last = 0; let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push({ kind: "text", text: text.slice(last, m.index) });
-    if (m[2] !== undefined) out.push({ kind: "image", alt: m[2], target: m[3], text: m[1] });
-    else if (m[5] !== undefined) out.push({ kind: "wikilink", target: m[5].split("|")[0].trim(), text: m[5] });
-    else if (m[7] !== undefined) out.push({ kind: "bold", text: m[7] });
-    else if (m[9] !== undefined) out.push({ kind: "code", text: m[9] });
-    else if (m[11] !== undefined) out.push({ kind: "italic", text: m[11] }); // V19 : italique rendu <em>
-    else if (m[13] !== undefined) out.push({ kind: "link", text: m[13], target: m[14] });
+    if (m[2] !== undefined) out.push({ kind: "image", alt: m[2], target: m[2].split("|")[0].trim(), text: m[1] }); // embed Obsidian ![[...]]
+    else if (m[4] !== undefined) out.push({ kind: "image", alt: m[4], target: m[5], text: m[3] });
+    else if (m[7] !== undefined) out.push({ kind: "wikilink", target: m[7].split("|")[0].trim(), text: m[7] });
+    else if (m[9] !== undefined) out.push({ kind: "bold", text: m[9] });
+    else if (m[11] !== undefined) out.push({ kind: "code", text: m[11] });
+    else if (m[13] !== undefined) out.push({ kind: "italic", text: m[13] }); // V19 : italique rendu <em>
+    else if (m[15] !== undefined) out.push({ kind: "link", text: m[15], target: m[16] });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ kind: "text", text: text.slice(last) });
