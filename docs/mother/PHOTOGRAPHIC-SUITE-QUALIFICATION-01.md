@@ -174,3 +174,11 @@ Aucun disque définitif sélectionné, aucune photo déplacée, aucun stockage I
 ## Livraison
 
 Commit intégrable : **b18ba19** dans `C:\Users\azoth\wt-photo-integration` (base origin/develop 103ac06 + patch photo, 0 conflit). Aucun push effectué — coordination Alpha requise.
+
+## FINAL INTEGRATION (branche fix/photographic-suite-final)
+
+- Base : develop @ **04e3f81** (refspec corrigé durablement : `git remote set-branches origin '*'`).
+- Commits : **41d9542** (patch photo, 0 conflit) + **2b92b39** (anomalies TS PhotoLab/Darkroom : 11→8 erreurs desktop, 0 dans Photo Lab/Darkroom) + **cd75cc2** (test raw-engine : fileURLToPath Windows + RSS portable).
+- Tests : photo **44/44** ; raw-engine **8/8** ; suite générale **418 pass / 35 fail**, les 35 étant préexistants/environmentaux (Linux-only : bubblewrap, 0600, /proc), **0 dans les modules photographiques**.
+- Branche pushée : `fix/photographic-suite-final` (HEAD cd75cc2). PR à ouvrir : https://github.com/propann/MU-TH-UR-6001/compare/develop...fix/photographic-suite-final?expand=1 (API 401 sans token — préparation dans C:\Users\azoth\PR-photographic-suite-final.md).
+- Recette maintenue : http://127.0.0.1:3299
