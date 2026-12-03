@@ -61,3 +61,22 @@ Contenu **déjà intégré** (ancêtre de la canonique, taggé archive). Recomma
 
 ### LOT 6 — Deuxième vague
 - Actuel : 47 branches. Récupérables (classe C utiles) : ~10. Archivables après traitement : ~30. À conserver : main, develop, canonique + recherche Quant (4) + coordination (1). **Cible réaliste : ~10-12 branches**. Blocages : cloud-coolify-autonomy (ChatGPT), PR #6 à clôturer sur décision, worktrees à nettoyer après livraison (3 actifs, aucun supprimé ici).
+
+## GIT-SANITATION-04 — Intégration sélective (2026-12-03, base 9abbcbc)
+
+### Récupéré (commit 3a0e672)
+- Docs NETWORK-10A/10B/11 (+ exécution réelle) depuis network-10a/10b/11-ionos.
+- Unités systemd recette `install/systemd-user/` (systemd-analyze verify OK).
+- Runbooks AUTH-01/02 + proposition ACL (aucune ACL appliquée).
+
+### Volontairement écarté
+- **cloud-coolify-autonomy** : son compose renomme le projet (`mother-cloud-autonomy`) et supprime `traefik.docker.network=coolify` → viole les invariants de production, écarté intégralement (aucun déploiement IONOS).
+- sonic-lab-finition : aucun merge global (tag archive posé en SANITATION-02).
+- Recherche Quant / Gamma / trading : préservées, non intégrées en production.
+
+### Tests (LOT 7/8)
+- Build backend OK ; tests 15/15 OK (web, markdown, knowledge-studio-02) ; recette 3250 healthz 200. PR #6 : contenu intégralement accessible depuis la canonique (ancêtre cb85e60) — clôture proposée avec commentaire de convergence au prochain manifeste (non exécutée).
+
+### LOT 9 — Manifeste vague 2 (PRÉPARÉ, aucune suppression)
+- 47 branches actuelles → **37 candidates** (liste : `docs/mother/GIT-SANITATION-04-vague2.txt`), après exclusions : main, develop, canonique, recherche Quant (4), coordination, cloud-canonical-desktop, cloud-coolify-autonomy, worktree actif (alpha-creative-finalisation), PR ouvertes (#4-#8).
+- Cible réaliste après vague 2 : **~10 branches**. Tags archive à poser avant suppression, autorisation opérateur requise. Blocages : PR #4-#8 à traiter, coordination cloud.
