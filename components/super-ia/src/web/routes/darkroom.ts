@@ -1,4 +1,5 @@
 import type { DarkroomService } from "../../darkroom/service.js";
+import { photoStoragePolicy } from "../../photo/storage-policy.js";
 
 /**
  * V16 — Mother Darkroom : API HTTP (loopback).
@@ -37,9 +38,15 @@ export async function handleDarkroomRoute(
 ): Promise<boolean> {
   const path = url.pathname;
   const method = request.method;
+  // Même politique que Photo Lab : aucun import/traitement photographique sur le profil Cloud.
+  const storage = photoStoragePolicy();
+  if (!storage.allowed && method !== "GET") {
+    sendJson(response, 403, { ok: false, storageAvailable: false, error: storage.reason });
+    return true;
+  }
   try {
     if (path === "/api/darkroom/health" && method === "GET") {
-      sendJson(response, 200, { ok: true, ...(await service.health()) });
+      sendJson(response, 200, { ok: true, storageAvailable: storage.allowed, ...(await service.health()) });
       return true;
     }
     if (path === "/api/darkroom/rolls" && method === "GET") {

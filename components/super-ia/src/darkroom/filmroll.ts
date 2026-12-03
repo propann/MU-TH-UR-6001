@@ -1,4 +1,6 @@
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+
+import { writeFileAtomicRetried } from "../creative/asset-service.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
@@ -70,24 +72,15 @@ export class FilmRollStore {
   }
 
   private persistQueue: Promise<void> = Promise.resolve();
-  private persistSeq = 0;
   private persist(): Promise<void> {
-    // sérialise les écritures + tmp unique (même correctif Windows que l'Asset Store :
-    // sous Windows, rename peut remonter EPERM quand la destination existe ou est verrouillée
-    // brièvement par l'AV ; on supprime le tmp et on vérifie que la destination est bien là).
-    this.persistQueue = this.persistQueue.then(async () => {
-      const tmp = `${this.file}.tmp-${process.pid}-${++this.persistSeq}`;
-      await writeFile(tmp, JSON.stringify({ rolls: [...this.rolls.values()] }, null, 2), "utf8");
-      try {
-        await rename(tmp, this.file);
-      } catch (error) {
-        await unlink(tmp).catch(() => {});
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT" && code !== "EPERM" && code !== "EEXIST") throw error;
-        try { await stat(this.file); } catch { throw error; }
-      }
-    });
-    return this.persistQueue;
+    // Écriture atomique avec retries bornés (writeFileAtomicRetried) : en cas d'échec
+    // définitif, l'ancienne version reste intacte et l'erreur est remontée via `run` ;
+    // la file d'écriture reste utilisable (persistQueue assainie).
+    const run = this.persistQueue.then(() =>
+      writeFileAtomicRetried(this.file, JSON.stringify({ rolls: [...this.rolls.values()] }, null, 2)),
+    );
+    this.persistQueue = run.catch(() => {});
+    return run;
   }
 
   list(): FilmRoll[] { return [...this.rolls.values()]; }

@@ -1,4 +1,6 @@
-import { mkdir, readFile, rename, stat, unlink, writeFile, readdir, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, rm } from "node:fs/promises";
+
+import { writeFileAtomicRetried } from "../creative/asset-service.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -68,21 +70,10 @@ export class CreativeProjectStore {
 
   private file(id: string) { return join(this.dir, `${id}.json`); }
 
-  private seq = 0;
-
-  /** Écriture atomique Windows : tmp unique + rename ; en cas d'EPERM/EEXIST/ENOENT
-   *  (destination verrouillée ou déjà écrite), on nettoie le tmp et on vérifie la cible. */
+  /** Écriture atomique avec retries bornés (writeFileAtomicRetried) : ancienne version
+   *  préservée et erreur remontée en cas d'échec définitif. */
   private async atomicWriteJson(path: string, data: unknown): Promise<void> {
-    const tmp = `${path}.tmp-${process.pid}-${++this.seq}`;
-    await writeFile(tmp, JSON.stringify(data, null, 2), "utf8");
-    try {
-      await rename(tmp, path);
-    } catch (error) {
-      await unlink(tmp).catch(() => {});
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "ENOENT" && code !== "EPERM" && code !== "EEXIST") throw error;
-      try { await stat(path); } catch { throw error; }
-    }
+    await writeFileAtomicRetried(path, JSON.stringify(data, null, 2));
   }
 
   private async writeIndex(): Promise<void> {

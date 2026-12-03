@@ -231,3 +231,102 @@ test("V15 import : limite relevée pour RAW/TIFF, maintenue à 25 Mo sinon (rég
     await rm(home, { recursive: true, force: true });
   }
 });
+
+// --- SAFETY FIX : persistance atomique robuste + politique stockage local ---
+
+test("writeFileAtomicRetried : succès, contenu relu correct (régression)", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    await writeFileAtomicRetried(f, '{"v":1}');
+    assert.equal(await readFile(f, "utf8"), '{"v":1}');
+    assert.equal((await readdir(dir)).filter((n) => n.includes(".tmp-")).length, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("writeFileAtomicRetried : EPERM injecté permanent -> erreur remontée, ancienne destination préservée, tmp nettoyé", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile, writeFile, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { rename } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    await writeFile(f, '{"old":true}', "utf8"); // ancienne destination existante
+    const eperm = () => { const e = new Error("EPERM injecté"); e.code = "EPERM"; return e; };
+    await assert.rejects(() => writeFileAtomicRetried(f, '{"new":true}', () => Promise.reject(eperm())), /EPERM/);
+    // l'ancienne version est intacte (rename jamais effectué)
+    assert.equal(await readFile(f, "utf8"), '{"old":true}');
+    // aucun tmp résiduel
+    assert.equal((await readdir(dir)).filter((n) => n.includes(".tmp-")).length, 0);
+    // après l'échec, une écriture normale fonctionne encore (file/utilisable)
+    await writeFileAtomicRetried(f, '{"new":true}', rename);
+    assert.equal(await readFile(f, "utf8"), '{"new":true}');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("writeFileAtomicRetried : EPERM transitoire x2 puis succès (retry borné)", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { rename } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    let n = 0;
+    const flaky = (t, d) => { if (n++ < 2) { const e = new Error("EPERM"); e.code = "EPERM"; return Promise.reject(e); } return rename(t, d); };
+    await writeFileAtomicRetried(f, '{"v":2}', flaky);
+    assert.equal(await readFile(f, "utf8"), '{"v":2}');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("FilmRollStore : contenu réellement persisté après réouverture (redémarrage)", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { FilmRollStore } = await import("../dist/darkroom/filmroll.js");
+  const dir = await mkdtemp(join(tmpdir(), "roll-persist-"));
+  try {
+    const s1 = await FilmRollStore.open(dir);
+    const r = s1.create({ label: "Persist-test", format: "24x36" });
+    s1.addView(r.id, { number: "1", assetId: "a".repeat(64), frame: null, rotation: 0 });
+    for (let i = 0; i < 40; i++) { await new Promise((res) => setTimeout(res, 50)); const s2 = await FilmRollStore.open(dir); if (s2.get(r.id)?.views.length === 1) break; }
+    const s3 = await FilmRollStore.open(dir); // "redémarrage"
+    assert.equal(s3.get(r.id)?.label, "Persist-test");
+    assert.equal(s3.get(r.id)?.views.length, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("politique stockage : refus Cloud IONOS côté API (403), pas seulement UI", async () => {
+  const { photoStoragePolicy, PHOTO_STORAGE_DENIED_REASON } = await import("../dist/photo/storage-policy.js");
+  const { handlePhotosRoute } = await import("../dist/web/routes/photos.js");
+  // unité
+  assert.equal(photoStoragePolicy({}).allowed, true);
+  assert.equal(photoStoragePolicy({ MOTHER_MACHINE_PROFILE: "cloud" }).allowed, false);
+  assert.equal(photoStoragePolicy({ MOTHER_MACHINE_PROFILE: "IONOS" }).allowed, false);
+  assert.equal(photoStoragePolicy({ MOTHER_PHOTO_STORAGE: "deny" }).allowed, false);
+  // niveau route : POST import refusé 403 sur profil cloud
+  process.env.MOTHER_MACHINE_PROFILE = "cloud";
+  try {
+    const body = JSON.stringify({ logicalPath: "x.jpg", contentBase64: "" });
+    const req = Object.assign(async function* () { yield Buffer.from(body); }, { method: "POST" });
+    let sent = null;
+    const handled = await handlePhotosRoute({}, req, new URL("http://x/api/photos/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(handled, true);
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+    assert.match(sent.p.error, /Cloud IONOS|machines personnelles/);
+    // GET health reste lisible mais signale l'indisponibilité
+    let h = null;
+    await handlePhotosRoute({ jobTypes: async () => ({}) }, { method: "GET" }, new URL("http://x/api/photos/health"), (r, s, p) => { h = { s, p }; }, {});
+    assert.equal(h.p.storageAvailable, false);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
+  // profil personnel : pas de refus
+  assert.equal(PHOTO_STORAGE_DENIED_REASON.length > 0, true);
+});
