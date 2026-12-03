@@ -1,5 +1,12 @@
+import os from "node:os";
 import { linkFetch, verifyLink, type LinkTarget } from "./mother-link.js";
 import { LocalOllama } from "../providers/local-ollama.js";
+
+/** Libellé du nœud local : nom d'hôte réel sous Windows (évite un faux « pop-os » sur Gamma), « pop-os » ailleurs (Linux). */
+export function localNodeLabel(port: 11434 | 11435): string {
+  if (port === 11435) return "windows";
+  return process.platform === "win32" ? os.hostname().toLowerCase() : "pop-os";
+}
 // Configuration opérateur uniquement. Les URL ne proviennent jamais du chat.
 export type ChatTarget={port:11434|11435;model:string;digest:string};
 export function configuredChatTargets(raw:string|undefined):ChatTarget[]{
@@ -52,7 +59,7 @@ export class ChatNodePool{
         await this.verifyTarget(t);
         if(signal.aborted)throw Error("Requête annulée.");
         let released=false;
-        return {url:"http://127.0.0.1:"+t.port+"/api/chat",node:t.port===11434?"pop-os":"windows",release:()=>{if(!released){released=true;this.busy.delete(t.port);}}};
+        return {url:"http://127.0.0.1:"+t.port+"/api/chat",node:localNodeLabel(t.port),release:()=>{if(!released){released=true;this.busy.delete(t.port);}}};
       }catch{this.busy.delete(t.port);}
     }
     throw Error("Aucun nœud local validé et disponible pour ce modèle.");

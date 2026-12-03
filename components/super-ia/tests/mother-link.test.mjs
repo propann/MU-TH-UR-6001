@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {configuredLinkTargets,projectLinkRuntime,projectLinkGpu} from "../dist/web/mother-link.js";
-import {ChatNodePool} from "../dist/web/chat-node-pool.js";
+import {ChatNodePool, localNodeLabel} from "../dist/web/chat-node-pool.js";
 const target={id:"node-002",url:"https://192.168.2.128:8766",ca:"/private/node.crt",cert:"/private/client.crt",key:"/private/client.key",model:"qwen3:8b",digest:"a".repeat(64)};
 test("explicit link target validation",()=>{
  assert.deepEqual(configuredLinkTargets(JSON.stringify([target])),[target]);
@@ -13,7 +13,7 @@ test("link candidate failure falls back to local but not duplicate SSH transport
  const ports=[];
  const pool=new ChatNodePool([{port:11434,model:target.model,digest:target.digest},{port:11435,model:target.model,digest:target.digest}],true,async t=>{ports.push(t.port)},undefined,[target]);
  const lease=await pool.acquire(target.model,new AbortController().signal);
- assert.equal(lease.node,"pop-os");assert.deepEqual(ports,[11434]);
+ assert.equal(lease.node, localNodeLabel(11434));assert.deepEqual(ports,[11434]);
  await assert.rejects(pool.acquire(target.model,new AbortController().signal));
  lease.release();
 });
@@ -36,13 +36,13 @@ test("local lease can be released and reacquired without duplicate SSH fallback"
  const pool=new ChatNodePool([{port:11434,model:target.model,digest:target.digest},{port:11435,model:target.model,digest:target.digest}],true,async t=>{ports.push(t.port)},undefined,[target]);
  const signal=new AbortController().signal;
  const first=await pool.acquire(target.model,signal);
- assert.equal(first.node,"pop-os");
+ assert.equal(first.node, localNodeLabel(11434));
  first.release();
  const second=await pool.acquire(target.model,signal);
  try{
   first.release();
   await assert.rejects(pool.acquire(target.model,signal));
-  assert.equal(second.node,"pop-os");
+  assert.equal(second.node, localNodeLabel(11434));
   assert.deepEqual(ports,[11434,11434]);
  }finally{second.release();}
 });

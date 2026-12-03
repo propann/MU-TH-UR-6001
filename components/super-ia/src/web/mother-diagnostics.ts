@@ -1,4 +1,5 @@
 import {execFile} from "node:child_process";
+import { localNodeLabel } from "./chat-node-pool.js";
 import {promisify} from "node:util";
 import {networkInterfaces} from "node:os";
 import {cpus,totalmem,freemem,loadavg,uptime,platform} from "node:os";
@@ -37,7 +38,7 @@ export async function diagnosticRead(name:string,args:unknown,request:typeof fet
  }
  if(name!=="ollama_runtime")throw Error("Outil inconnu.");
  return {nodes:await Promise.all(([11434,11435] as const).map(async port=>{
-  const node=port===11434?"pop-os":"windows";
+  const node=localNodeLabel(port);
   try{
    const res=await request("http://127.0.0.1:"+port+"/api/ps",{method:"GET",redirect:"error",signal:AbortSignal.timeout(2500)});
    if(!res.ok)throw Error("HTTP "+res.status);

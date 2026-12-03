@@ -56,3 +56,16 @@ Branche : `fix/ai-system-restoration-01`. Checkpoint après chaque lot validé.
 | Cloud → Alpha | — | idem | **À COORDONNER** |
 
 Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
+
+## LOT 05 — Routeur IA (2026-12-03)
+
+- Correction : libellé du nœud local codé en dur « pop-os » sur machine Windows → `localNodeLabel()` (hostname sous Windows, « pop-os » sous Linux). Fichiers : `chat-node-pool.ts`, `server.ts` (liste nœuds + 4 fallbacks), `mother-diagnostics.ts`, `mother-metrics.ts`. Tests adaptés (17/17 OK : chat-node-pool-gpu, mother-link, mother-metrics, mother-link-v2).
+- Vérifié sur Gamma : `/api/ai/nodes` → `azoth-1 online 9 modèles`, `Windows (11435) offline` ; router `local`. Sélection manuelle modèle OK (qwen3:8b → « Quattro », qwen2.5-coder:7b → code python correct, node `azoth-1`). Modèle inconnu → erreur explicite `model '...' not found`. Streaming OK (événements SSE `done` avec usage). Aucune substitution silencieuse, aucune API externe (vérifié : `/api/chat/models?provider=x` → 403).
+
+## LOT 06 — AI Lab (2026-12-03)
+
+- Desktop `/desktop/` → CHAT · AI LAB : liste des 9 modèles locaux affichée ; nœuds `azoth-1:online` / `Windows:offline` (tunnel 11435 historique, correctement hors ligne). Pas de refonte graphique.
+
+## LOT 07 — Chat Mother (2026-12-03)
+
+- Conversation simple OK (non-stream + streaming SSE), modèle = modèle réellement exécuté (vérifié `node`/`model` dans la réponse), historique persisté (conversation sauvée), erreur modèle absent claire. Annulation : voir LOT 08.
