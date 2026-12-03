@@ -90,3 +90,15 @@ Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
 - Consommateurs IA de `/api/chat` dans Desktop : Chat Mother/AI Lab (`App.tsx`), Command Deck, Creative Lab — tous via le routeur local (Ollama loopback), aucun appel externe (403 si provider distant demandé).
 - Mother Watch : aucun appel IA (déterministe) — inchangé. Sonic Studio : pas de dépendance IA. Quant : indépendant du LLM (tools quant séparés, `quantTools`).
 - Aucun contrat obsolète identifié sur Gamma ; erreurs de routage corrigées en LOT 05 (libellé nœud).
+
+## LOT 11 — Livraison (2026-12-03)
+
+- Branche `fix/ai-system-restoration-01` (base develop 5418e20). Commits : 98c69f0 (LOT 01-02), 6706d55 (LOT 05-07 + fix libellé nœud), 504b1c5 (LOT 08), 390fd4a (LOT 09-10), + commit final.
+- Tests applicables : 67/69 (chat-node-pool-gpu, mother-link, mother-link-v2, mother-metrics, mother-router, local-ollama, local-compute-router, gamma-agent, provider-router, ollama-stream, chat-policy, web). Les 2 échecs sont les défauts Windows préexistants de `web.test.mjs` (regex `\` et symlink EPERM), déjà présents sur develop sans ces changements.
+- PR ouverte vers develop pour Alpha. Déploiement Cloud à coordonner avec Beta (aucune modification IONOS).
+
+### Synthèse des blocages
+
+- Gamma→Alpha : Alpha écoute sur IP LAN périmée (192.168.2.132:8767) — fix côté Alpha, admin requis.
+- Beta→Gamma et Cloud→Gamma/Alpha : aucun accès (ports/credentials) — à coordonner.
+- Arrêt d'Ollama non testable sans élévation (processus protégé).
