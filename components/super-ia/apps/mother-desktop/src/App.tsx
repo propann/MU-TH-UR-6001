@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiGet, apiPost, chatStream, setBearerToken, type Health, type ModuleInventory, type ModelsResponse, type NodesResponse } from './api';
 import MemorySpace from './Memory';
 import PhotoLabSpace from './PhotoLab';
@@ -121,15 +121,65 @@ function moduleState(inventory: ModuleInventory | null, moduleId: string | undef
 
 // Sonic Studio autonome (V4) servi par le cockpit via /sonic, iframe sandboxée (sans Obsidian).
 function SonicSpace() {
+  // ALPHA FINALISATION-01 : persistance des projets via les API documentaires existantes
+  // (vault memory, dossier Musique/, format Markdown canonique avec bloc Strudel).
+  const [saved, setSaved] = useState<string[]>([]);
+  const [msg, setMsg] = useState('');
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const readCode = () => {
+    const d = frameRef.current?.contentDocument;
+    const ta = d?.querySelector('#editor textarea') as HTMLTextAreaElement | null;
+    return ta?.value ?? '';
+  };
+  const listSaved = async () => {
+    try {
+      const r = await apiGet<{ items?: { path: string }[] }>(`/api/docs/tree?vault=memory&path=Musique`);
+      setSaved((r.items ?? []).map((i) => i.path).filter((p) => p.endsWith('.md')));
+    } catch { setSaved([]); }
+  };
+  useEffect(() => { void listSaved(); }, []);
+  const saveProject = async () => {
+    const code = readCode();
+    if (!code.trim()) { setMsg('Rien à enregistrer.'); return; }
+    const name = `projet-${new Date().toISOString().replace(/[:.]/g, '-')}.md`;
+    const content = `---\nformat: sonic-project-v1\nsource: mother-desktop\n---\n\n# ${name}\n\n\`\`\`strudel\n${code}\n\`\`\`\n`;
+    const r = await apiPost<{ ok?: boolean }>('/api/docs/file', { vault: 'memory', path: `Musique/${name}`, content });
+    setMsg(r && (r as { ok?: boolean }).ok === false ? 'Échec' : `Enregistré : Musique/${name}`);
+    await listSaved();
+  };
+  const openProject = async (path: string) => {
+    const r = await apiGet<{ content?: string }>(`/api/docs/file?vault=memory&path=${encodeURIComponent(path)}`);
+    const m = /```strudel\n([\s\S]*?)```/.exec(r.content ?? '');
+    const d = frameRef.current?.contentDocument;
+    const ta = d?.querySelector('#editor textarea') as HTMLTextAreaElement | null;
+    if (ta && m) {
+      const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(ta, m[1]); ta.dispatchEvent(new Event('input', { bubbles: true }));
+      d?.querySelector('#update')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      setMsg(`Ouvert : ${path}`);
+    }
+  };
   return (
     <div>
       <h1>Sonic Studio</h1>
       <p className="muted">Moteur Strudel V4 autonome, servi localement par Mother (route <code>/sonic</code>), iframe sandboxée, aucune ressource externe.</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <button onClick={saveProject}>💾 Enregistrer le projet</button>
+        <button onClick={() => void listSaved()}>↻ Projets</button>
+        <span className="muted">{msg}</span>
+        {saved.length > 0 && (
+          <select onChange={(e) => e.target.value && void openProject(e.target.value)} defaultValue="">
+            <option value="">Ouvrir…</option>
+            {saved.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        )}
+      </div>
       <iframe
+        ref={frameRef}
         src="/sonic"
         title="Sonic Studio"
         sandbox="allow-scripts allow-same-origin allow-forms"
-        style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+        style={{ width: '100%', height: '70vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
       />
     </div>
   );
@@ -245,8 +295,12 @@ const fmtBytes = (n: number | null | undefined) => n == null ? '—' : n >= 1073
 function Home({ health, inventory, onReload }: { health: Health | null; inventory: ModuleInventory | null; onReload: () => void }) {
   const [sys, setSys] = useState<SystemOverview | null>(null);
   const [sysError, setSysError] = useState('');
+  const [speech, setSpeech] = useState<{ available: boolean; engine?: string } | null>(null);
+  const [online, setOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const loadSys = useCallback(() => {
     apiGet<SystemOverview>('/api/system/overview').then((s) => { setSys(s); setSysError(''); }).catch((e) => setSysError(String(e.message || e)));
+    apiGet<{ available: boolean; engine?: string }>('/api/speech/status').then(setSpeech).catch(() => setSpeech({ available: false }));
+    setOnline(navigator.onLine);
   }, []);
   useEffect(() => { loadSys(); }, [loadSys]);
   const exportDiag = () => {
@@ -322,6 +376,31 @@ function Home({ health, inventory, onReload }: { health: Health | null; inventor
             </table>
           </div>
         )}
+        {/* NOSTROMO-05B LOT 5 — centre de contrôle : local vs distant, jamais de mélange */}
+        <div className="panel">
+          <h2>Centre de contrôle</h2>
+          <table>
+            <tbody>
+              <tr><td className="muted">Identité unique</td><td><code>{sys && typeof sys.connect === 'object' && sys.connect && 'identity' in (sys.connect as object) ? (sys.connect as { identity: { id: string; fingerprint: string } }).identity.id : 'mother-core'}</code>{sys && typeof sys.connect === 'object' && sys.connect && 'identity' in (sys.connect as object) && <span className="muted"> · empreinte {(sys.connect as { identity: { fingerprint: string } }).identity.fingerprint.slice(0, 12)}…</span>}</td></tr>
+              <tr><td className="muted">Version / SHA</td><td>{sys?.mother.version ?? '…'} · <code>{sys?.mother.gitSha ?? '—'}</code></td></tr>
+              <tr><td className="muted">Machine</td><td>{sys?.runtime.platform ?? '…'} · mode {sys?.mother.installMode ?? '…'}</td></tr>
+              <tr><td className="muted">État réseau</td><td><span className={`badge ${online ? 'ok' : 'err'}`}>{online ? 'connecté' : 'HORS LIGNE — mode autonome'}</span></td></tr>
+              <tr><td className="muted">Voix locale</td><td>{speech ? (speech.available ? `prête (${speech.engine || 'piper'})` : 'indisponible (facultatif)') : '…'}</td></tr>
+              <tr><td className="muted">Modèles locaux</td><td>{sys?.ollama.reachable ? (sys.ollama.models?.length ? sys.ollama.models.join(', ') : 'aucun modèle') : 'Ollama indisponible (dégradé, non bloquant)'}</td></tr>
+            </tbody>
+          </table>
+          <h3 style={{ marginTop: 10 }}>Capacités LOCALES (autonomes)</h3>
+          <p className="muted" style={{ fontSize: 12 }}>
+            {(inventory?.modules || []).filter((m) => m.state === 'active' && m.health.ok).map((m) => m.id).join(' · ') || '…'}
+          </p>
+          <h3 style={{ marginTop: 10 }}>Capacités DISTANTES (jamais présentées comme locales)</h3>
+          <table>
+            <tbody>
+              <tr><td>Watch (veille RSS)</td><td><span className={`badge ${online ? 'ok' : 'err'}`}>{online ? 'requiert Internet' : 'indisponible hors ligne'}</span></td></tr>
+              <tr><td>Mother Link (machines distantes)</td><td><span className="badge active">{sys && typeof sys.connect === 'object' && sys.connect && 'machines' in (sys.connect as object) ? `${(sys.connect as { machines: number }).machines} machine(s) appairée(s)` : '—'}</span></td></tr>
+            </tbody>
+          </table>
+        </div>
         <div className="panel">
           <h2>Modules ({inventory?.modules.length ?? '…'})</h2>
           <table>
