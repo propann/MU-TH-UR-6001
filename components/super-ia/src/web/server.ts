@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { lstat, mkdir, readdir, readFile, realpath, statfs, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import os from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -1498,8 +1499,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // Sonic Studio autonome (V4) : moteur Strudel buildé servi localement, sans Obsidian.
       if (request.method === "GET" && (url.pathname === "/sonic" || url.pathname.startsWith("/sonic/"))) {
         const sonicRoot = resolve(import.meta.dirname, "../../integrations/sonic-repl/dist");
-        // DESKTOP-RESTORE-01 : le build vite produit index.html ; repli si sonic-engine.html absent.
-        const rel = url.pathname === "/sonic" ? "index.html" : url.pathname.slice("/sonic/".length);
+        // SONIC-WATCH-DELIVERY : servir sonic-engine.html (assets inlinés, 100 % autonome)
+        // en priorité à la racine ; repli sur index.html (build vite base '/sonic/').
+        const rel = url.pathname === "/sonic" || url.pathname === "/sonic/"
+          ? (existsSync(resolve(sonicRoot, "sonic-engine.html")) ? "sonic-engine.html" : "index.html")
+          : url.pathname.slice("/sonic/".length);
         const target = resolve(sonicRoot, rel);
         if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
         // CSP dédiée à la route /sonic : le moteur Strudel compile les patterns via eval,
