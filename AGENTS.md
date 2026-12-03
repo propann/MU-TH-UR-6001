@@ -99,3 +99,20 @@ Règles consolidées (suppriment les contradictions historiques Alpha/Beta ; SIN
 
 ### Definition of Done commune (grille MES)
 1. Besoin satisfait. 2. Périmètre respecté. 3. Build réussi. 4. Tests réussis. 5. Fonctionnalité réelle vérifiée. 6. Données préservées. 7. Diff relu. 8. Documentation actualisée. 9. SHA identifiable. 10. Mission clôturée. — Production : + sauvegarde, rollback, validation réelle.
+
+## Livraison progressive (CONTINUOUS DELIVERY, 2026-12-03)
+
+Principe : déployer progressivement chaque outil qualifié et intégré (branche mergée + tests + CI),
+sans attendre la finalisation de tous les autres. Ne jamais déployer de branche expérimentale.
+
+### Release Cloud 2026-12-03 — SHA 0f2a65c (develop)
+| Outil | Version intégrée | Version déployée (prod IONOS app ID 8) | URL | État réel | Dernière qualification |
+|---|---|---|---|---|---|
+| Mother Desktop | develop 0f2a65c | core 0f2a65c / gateway 5b370b1 | https://mu-th-ur-6001.duckdns.org/desktop/ | 200, Command Deck OK | Chromium 2026-12-03 |
+| Command Arcade | develop 0f2a65c (PR #16/#19) | core 0f2a65c | https://mu-th-ur-6001.duckdns.org/arcade | 200, jeu lancé depuis HTTPS, 0 erreur | harnais 12/12 + Chromium prod |
+| Sonic Studio | develop 0f2a65c | core 0f2a65c | /sonic | 200 | build sonic OK |
+| Core/Storage | develop 0f2a65c | healthy | /healthz | 200 | docker ps healthy |
+| Traefik | label traefik.docker.network=coolify | compose déployé | — | vérifié sur conteneur | CLOUD-RECOVERY-01 |
+
+Sauvegarde pré-release : mother-backup-pre-cd-20261203-133645.tar.gz. Rollback : tags image précédents + compose up -d.
+Vérifié : auth 401/200, volumes persistants (non touchés), /desktop/ 200, /arcade 200, jeu lancé en Chromium depuis HTTPS.
