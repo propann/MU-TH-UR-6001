@@ -77,3 +77,16 @@ Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
 - Arrêt du worker Mother Link (PID tué) → depuis Alpha : **HTTP 000** (indisponibilité claire, pas de réponse fantôme) ; redémarrage → **HTTP 200**, inférence qwen3:8b `done:true` (réponse 3*3 reçue). Reconnexion OK.
 - Arrêt d'Ollama : **non exécutable** (processus protégé, kill refusé sans élévation) — couvert par le nœud 11435 offline et les erreurs explicites ci-dessus.
 - Pas de jobs fantômes observés ; file d'attente V06 vide (`~/.mother/gamma/queue`).
+
+## LOT 09 — Démarrage automatique (2026-12-03)
+
+- Existant et vérifié : service `MotherLink` AUTO_START DELAYED (port d'origine 8766, IP LAN périmée — documenté) ; dossier Startup utilisateur : `Ollama.lnk` (Ollama au login) + `MotherGammaWorker.cmd` (worker V06 `gamma-cli.js run`, garde-fou anti-double).
+- Ajouté : `MotherLinkTailscale.cmd` dans Startup → démarre l'instance utilisateur Mother Link **100.70.76.71:8767** au login si le port n'est pas déjà en écoute (garde-fou anti-double, aucun admin requis).
+- Worker Gamma relancé et actif (`gamma-agent 0.1.0`, boucle 2000 ms). super-ia web relancé (3210 loopback). Omarchy : offline (dual boot même machine) — qualification différée sans installation, aucune modification.
+- Aucune machine redémarrée.
+
+## LOT 10 — Intégrations applications (2026-12-03)
+
+- Consommateurs IA de `/api/chat` dans Desktop : Chat Mother/AI Lab (`App.tsx`), Command Deck, Creative Lab — tous via le routeur local (Ollama loopback), aucun appel externe (403 si provider distant demandé).
+- Mother Watch : aucun appel IA (déterministe) — inchangé. Sonic Studio : pas de dépendance IA. Quant : indépendant du LLM (tools quant séparés, `quantTools`).
+- Aucun contrat obsolète identifié sur Gamma ; erreurs de routage corrigées en LOT 05 (libellé nœud).
