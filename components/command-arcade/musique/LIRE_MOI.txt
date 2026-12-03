@@ -1,0 +1,22 @@
+Dossier "musique" — TR9 Command Arena · Azoth Creation (12 Symphonies 16-Bit)
+================================================================================
+
+Ce dossier contient les 12 symphonies 16-bit MP3 multi-mouvements du jeu :
+- 01_Symphonie_Terminal_Chill.mp3
+- 02_Arcade_Laser_16Bit.mp3
+- 03_Kernel_Overdrive_16Bit.mp3
+- 04_Symphonie_Omarchy_Neon.mp3
+- 05_Symphonie_Firewall_Boss.mp3
+- 06_Symphonie_Nuit_Sysadmin.mp3
+- 07_Symphonie_Cyber_DHCP.mp3
+- 08_Symphonie_Privilege_Root.mp3
+- 09_Symphonie_Tunnel_SSH.mp3
+- 10_Symphonie_Victoire_TSSR.mp3
+- 11_Symphonie_Matrice_Linux.mp3
+- 12_Symphonie_Finale_Hyperespace.mp3
+
+Toutes ces symphonies sont deja integrees dans "JOUER_TR9_SANS_INSTALLATION.html"
+pour jouer directement sous Windows sans installation ni connexion Internet.
+
+Pour lire d'autres MP3 depuis votre PC pendant une partie :
+Cliquez sur le lecteur musique en bas a droite > "Dossier musique" ou "Ajouter MP3".

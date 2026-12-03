@@ -15,7 +15,7 @@ import { speak as voiceSpeak, stopVoice, type VoicePreset } from './voice';
 import CreativeLabSpace from './CreativeLab';
 import { loadPrefs, savePrefs } from './ui';
 
-type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings';
+type Space = 'deck' | 'home' | 'chat' | 'memory' | 'graph' | 'library' | 'canvas' | 'projects' | 'watch' | 'sonic' | 'quant' | 'engineering' | 'link' | 'system' | 'photo' | 'darkroom' | 'creative' | 'assets' | 'settings' | 'arcade';
 
 const FAMILIES: { name: string; items: { id: Space; label: string; module?: string }[] }[] = [
   { name: 'MOTHER', items: [
@@ -46,6 +46,9 @@ const FAMILIES: { name: string; items: { id: Space; label: string; module?: stri
     { id: 'link', label: 'Connections · Link', module: 'mother-link' },
     { id: 'home', label: 'Diagnostics' },
     { id: 'settings', label: 'Settings' },
+  ] },
+  { name: 'ARCADE', items: [
+    { id: 'arcade', label: 'Command Arcade', module: 'command-arcade' },
   ] },
 ];
 const SPACES = FAMILIES.flatMap((f) => f.items);
@@ -125,6 +128,22 @@ function SonicSpace() {
       <iframe
         src="/sonic"
         title="Sonic Studio"
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+      />
+    </div>
+  );
+}
+
+// DESKTOP-RESTORE-02 — Command Arcade (composant autonome) servi via /arcade, iframe sandboxée.
+function ArcadeSpace() {
+  return (
+    <div>
+      <h1>Command Arcade</h1>
+      <p className="muted">Jeu embarqué servi localement par Mother (route <code>/arcade</code>), aucune ressource externe.</p>
+      <iframe
+        src="/arcade"
+        title="Command Arcade"
         sandbox="allow-scripts allow-same-origin allow-forms"
         style={{ width: '100%', height: '76vh', border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
       />
@@ -575,6 +594,7 @@ export default function App() {
         {space === 'canvas' && currentState === 'active' && <CanvasWrapper />}
         {space === 'canvas' && currentState !== 'active' && <Planned label="Canvas" state={currentState} />}
         {space === 'sonic' && <SonicSpace />}
+        {space === 'arcade' && <ArcadeSpace />}
         {space === 'assets' && currentState === 'active' && <AssetSpace />}
         {space === 'assets' && currentState !== 'active' && <Planned label="Asset Store" state={currentState} />}
         {space === 'photo' && currentState === 'active' && <PhotoLabSpace />}
