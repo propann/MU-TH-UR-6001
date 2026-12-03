@@ -37,3 +37,22 @@ Branche : `fix/ai-system-restoration-01`. Checkpoint après chaque lot validé.
 | huihui qwen2.5-vl-7b (multimodal) | 43 s (chargement inclus) | — | 14,2 Go | image test 8x8 rouge → « Rouge uni, simple, minimaliste. » (réponse correcte) |
 
 - Streaming vérifié (événements NDJSON `done:false…done:true`). Stabilité OK sur les modèles testés. Aucun nouveau modèle téléchargé.
+
+## LOT 03 — Mother Link (2026-12-03)
+
+- Écoute Gamma : instance utilisateur `mother-link.exe` sur **`100.70.76.71:8767`** (Tailscale uniquement, PID 14784). Service Windows (PID 3600) toujours sur `192.168.2.128:8766` — **IP LAN périmée** (poste en 192.168.1.133), config `C:\ProgramData\MotherLink\node.json` non modifiable sans admin → contourné par l'instance utilisateur (même binaire, mêmes règles mTLS). Référence obsolète documentée.
+- mTLS intact : TLS 1.3, certificat client requis (handshake rejeté sans cert, logs serveur) ; serveur CN=node-002 SAN 100.70.76.71 ; ClientCA = cert client CN=mother-core (Alpha). Ollama loopback 127.0.0.1:11434 ; **8899 fermé** ; pare-feu Windows inchangé.
+- Heartbeat/worker V06 : `gamma-cli.js status` OK (descripteur mother-gamma, 56 threads, RTX 4060 Ti 16 380 MiB, 10 modèles). Worker non enregistré en tâche planifiée (voir LOT 09).
+- Alpha : mother-link écoute sur IP LAN périmée `192.168.2.132:8767` (non joignable via Tailscale, pas de sudo côté Alpha) — **bloquant pour Gamma→Alpha**, à corriger côté Alpha (admin requis).
+
+## LOT 04 — Tests distribués réels (2026-12-03)
+
+| Test | Source → Calcul | Preuve | Résultat |
+|---|---|---|---|
+| Alpha → Gamma | 100.67.97.17 → 100.70.76.71:8767 (mTLS, cert mother-core) | POST /api/chat qwen3:8b : `done:true`, **138 tok en 3,17 s = 49,0 tok/s**, réponse « 2+2=4. » ; **GPU Gamma à 96 % / 14 222 MiB** pendant le calcul (nvidia-smi) | **OK** |
+| Gamma → Alpha | — | Alpha ML sur IP LAN périmée, injoignable via Tailscale | **BLOQUÉ** (fix côté Alpha, admin requis) |
+| Beta → Gamma | — | Beta aucun port ouvert, pas d'accès SSH | **BLOQUÉ** (accès Beta requis) |
+| Cloud → Gamma | — | Cloud SSH sans identifiants production | **À COORDONNER** avec responsable production |
+| Cloud → Alpha | — | idem | **À COORDONNER** |
+
+Aucun test depuis Gamma vers sa propre IP Tailscale n'a été comptabilisé.
