@@ -1,0 +1,151 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Silkscreen', 'JetBrains Mono', monospace;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0D0E1B;
+    color: #F1F5F9;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp 16-bit cartridge bezel & hard pixel drop shadow */
+.pixel-box {
+  background-color: #181B30;
+  border: 2px solid #353E6B;
+  box-shadow: 4px 4px 0px #060710;
+}
+
+.pixel-box-dark {
+  background-color: #0F1122;
+  border: 2px solid #2A3257;
+  box-shadow: 3px 3px 0px #060710;
+}
+
+.pixel-btn {
+  border: 2px solid #060710;
+  box-shadow: 3px 3px 0px #060710;
+  transition: transform 80ms cubic-bezier(0.16, 1, 0.3, 1), background-color 120ms ease;
+}
+
+.pixel-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #060710;
+}
+
+.crt-scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+@keyframes shake-subtle {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.animate-shake {
+  animation: shake-subtle 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes pulse-beam {
+  0% { opacity: 0.9; transform: scaleX(0.2); }
+  60% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1.05); }
+}
+
+.animate-beam {
+  animation: pulse-beam 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes shockwave-ring {
+  0% { opacity: 0.95; transform: scale(0.35); }
+  70% { opacity: 0.65; transform: scale(1.35); }
+  100% { opacity: 0; transform: scale(1.75); }
+}
+
+.animate-shockwave {
+  animation: shockwave-ring 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes spark-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  75% { opacity: 0.9; transform: translate(var(--dx, 24px), var(--dy, -24px)) scale(0.95); }
+  100% { opacity: 0; transform: translate(calc(var(--dx, 24px) * 1.25), calc(var(--dy, -24px) * 1.25)) scale(0.3); }
+}
+
+.animate-spark {
+  animation: spark-fly 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes float-score-up {
+  0% { opacity: 0; transform: translate(-50%, 4px) scale(0.85); }
+  20% { opacity: 1; transform: translate(-50%, -6px) scale(1.06); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(1); }
+}
+
+.animate-float-score {
+  animation: float-score-up 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes star-drift {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+
+.animate-star-slow {
+  animation: star-drift 9s linear infinite;
+}
+
+.animate-star-fast {
+  animation: star-drift 4.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake,
+  .animate-beam,
+  .animate-shockwave,
+  .animate-spark,
+  .animate-float-score,
+  .animate-star-slow,
+  .animate-star-fast {
+    animation: none !important;
+  }
+}
+
+/* ARCADE-01 LOT 3 — profils graphiques (les couleurs d'accent de l'interface
+   passent par des variables CSS ; le catalogue pédagogique reste indépendant). */
+#root [data-profile] {
+  background-color: var(--arcade-bg);
+  color: var(--arcade-text);
+}
+#root [data-profile='debian'] { --arcade-bg:#1a0b12; --arcade-panel:#2a0f1a; --arcade-accent:#e11d48; --arcade-accent-2:#fb7185; --arcade-text:#ffe4e6; --arcade-border:#9f1239; }
+#root [data-profile='kali'] { --arcade-bg:#05070d; --arcade-panel:#0b1220; --arcade-accent:#2563eb; --arcade-accent-2:#60a5fa; --arcade-text:#dbeafe; --arcade-border:#1e3a8a; }
+#root [data-profile='nostromo'] { --arcade-bg:#060a07; --arcade-panel:#0b120d; --arcade-accent:#22c55e; --arcade-accent-2:#4ade80; --arcade-text:#dcfce7; --arcade-border:#14532d; }
+#root [data-profile] .arcade-accent { color: var(--arcade-accent-2); }
+#root [data-profile] .arcade-accent-bg { background-color: var(--arcade-accent); color: #060710; }
+#root [data-profile] .arcade-panel { background-color: var(--arcade-panel); border-color: var(--arcade-border); }
