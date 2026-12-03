@@ -29,7 +29,8 @@ WORKDIR /app
 COPY --from=build /src/components/super-ia/dist ./lib/dist
 COPY --from=build /src/components/super-ia/apps/mother-desktop/dist ./lib/apps/mother-desktop/dist
 COPY --from=build /src/components/super-ia/integrations/sonic-repl/dist ./lib/integrations/sonic-repl/dist
-COPY --from=build /src/components/command-arcade/dist ./lib/command-arcade/dist
+# La route /arcade résout ../../../command-arcade/dist depuis lib/dist/web → /app/command-arcade/dist
+COPY --from=build /src/components/command-arcade/dist ./command-arcade/dist
 COPY --from=build /src/components/super-ia/package.json ./lib/core-package.json
 
 # État persistant (identités, index, sessions) dans le volume /state — PAS le coffre.
