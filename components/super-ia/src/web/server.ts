@@ -1103,7 +1103,15 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         const contextStarted=Date.now();
         let ragWarning:string|null=null;
         const sources = provider === "ollama" && policy.vault && !identityOnly
-          ? await documentBudget.run(async()=> (await knowledge()).search(configuredVault(), question, process.env.MOTHER_RAG_LEXICAL_ONLY!=="0")).catch((e:unknown)=>{ragWarning=e instanceof Error?e.message:"Recherche indisponible.";return [];})
+          ? await documentBudget.run(async()=>{
+              // Repli Mother Memory : sans coffre Obsidian configuré, les citations
+              // proviennent du coffre documentaire local (docsStore) au lieu d'échouer.
+              const vaultPath = configuredVault();
+              if (!vaultPath) {
+                return (await (await docsStore()).search(question)).map((h)=>({ path: h.path, excerpt: h.excerpt, section: undefined, startLine: undefined, endLine: undefined, sha256: undefined }));
+              }
+              return (await knowledge()).search(vaultPath, question, process.env.MOTHER_RAG_LEXICAL_ONLY!=="0").catch((e:unknown)=>{ragWarning=e instanceof Error?e.message:"Recherche indisponible.";return [];});
+            })
           : [];
         if(ragWarning){messages.unshift({role:"system",content:"Recherche documentaire indisponible pour cette réponse. Indique clairement cette limite, ne prétends pas avoir consulté le coffre."});if(stream)writeChatEvent(response,{type:"status",phase:"context",message:"RAG indisponible : "+ragWarning});}
         const useMemory = provider === "ollama" && policy.memory && !identityOnly;
