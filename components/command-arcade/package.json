@@ -8,7 +8,8 @@
     "dev": "vite --port 5180 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 5181 --strictPort",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:catalog": "esbuild tests/catalog-entry.ts --bundle --format=esm --outfile=tests/catalog.bundle.mjs && node --test tests/catalog-validation.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

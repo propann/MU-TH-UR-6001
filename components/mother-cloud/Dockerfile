@@ -17,6 +17,11 @@ RUN cd components/super-ia && npm ci --ignore-scripts && npm run build \
 # (npm run build = vite build ne produit que index.html → /sonic 404, anomalie f73274c+).
 COPY components/super-ia/integrations/sonic-repl ./components/super-ia/integrations/sonic-repl
 RUN cd components/super-ia/integrations/sonic-repl && npm ci --ignore-scripts && npm run build && node build-embedded.mjs
+# Command Arcade autonome (servi sous /arcade par le core) : build embarqué dans l'image.
+COPY components/command-arcade/package*.json components/command-arcade/tsconfig.json components/command-arcade/vite.config.ts components/command-arcade/index.html ./components/command-arcade/
+COPY components/command-arcade/src ./components/command-arcade/src
+COPY components/command-arcade/musique ./components/command-arcade/musique
+RUN cd components/command-arcade && npm ci --ignore-scripts && npm run build
 
 FROM node:22-bookworm-slim AS runner
 ENV NODE_ENV=production
@@ -24,6 +29,7 @@ WORKDIR /app
 COPY --from=build /src/components/super-ia/dist ./lib/dist
 COPY --from=build /src/components/super-ia/apps/mother-desktop/dist ./lib/apps/mother-desktop/dist
 COPY --from=build /src/components/super-ia/integrations/sonic-repl/dist ./lib/integrations/sonic-repl/dist
+COPY --from=build /src/components/command-arcade/dist ./lib/command-arcade/dist
 COPY --from=build /src/components/super-ia/package.json ./lib/core-package.json
 
 # État persistant (identités, index, sessions) dans le volume /state — PAS le coffre.
