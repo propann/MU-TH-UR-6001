@@ -57,7 +57,10 @@ Date : 2026-12-03. Base : integration/nostromo-v2-unified. Branche mission : `fi
 - Recette autonome : `npm run dev` → **http://localhost:5180/arcade/** (port 5180, conservée accessible).
 - Harnais navigateur exécuté avec Microsoft Edge headless (`CHROME_BIN="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`) : **24/24 vérifications PASS à 1366×768 et 1920×1080**, 0 requête externe (hors ligne) — sélecteur 2×2, lancement clavier (Entrée) et souris, file NEXT 5 commandes avec descriptions, aucun défilement en partie (scrollHeight == viewport), frappe clavier, pause Échap, retour au sélecteur avec arrêt du son (isPlaying=false), navigation réduite (Entraînement/Missions/Logs retirés).
 - Captures : `docs/captures/gamma-02-arcade-center/` (sélecteur + 3 entrées planifiées + jeu en action, 2 résolutions).
-- Convergence : PR #43 fusionnée dans `develop` (04e3f81) ; merge-tree propre sauf 3 hunks dans `App.tsx` (largeurs develop supersédées par la V2). Aucun merge effectué — en attente de validation opérateur.
+- Convergence : PR #43 fusionnée dans `develop` (04e3f81). Merge `origin/develop` réalisé dans un worktree indépendant (093c010) : seul conflit `App.tsx`, résolu en faveur de la V2 (les ajustements develop n'étaient que des largeurs supersédées) ; corrections Desktop PR #43 et travaux photo PR #44 préservés. Tests relancés après convergence : typecheck OK, catalogue 650/105 0 défaut, NEXT 7/7, build OK.
+- Intégration Desktop vérifiée : `tests/desktop-integration-check.mjs` contre l'origine réelle servie par Mother (7/7 — sélecteur, hors ligne, clavier, NEXT, pas de défilement dans la fenêtre iframe 1366×816, son actif puis arrêté au retour). Note : l'instance 3210 préexistante sert une copie mp3 ancienne/illisible par Edge headless (NotSupportedError) — artefact de cette instance, pas du build (le dist de la branche joue les 12 MP3, prouvé en recette isolée).
+- Recette : http://localhost:5180/arcade/ maintenue accessible.
+- Publication : branche `fix/command-arcade-layout` poussée, PR ouverte vers `develop` (non fusionnée).
 - Limites connues : Network Rescue et émulateurs non développés (planifiés, par conception).
 
 ## Limites et règles
