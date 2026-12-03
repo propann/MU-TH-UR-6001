@@ -16,7 +16,7 @@ RUN cd components/super-ia && npm ci --ignore-scripts && npm run build \
 # Sonic Studio autonome : sonic-engine.html n'est produit QUE par build-embedded.mjs
 # (npm run build = vite build ne produit que index.html → /sonic 404, anomalie f73274c+).
 COPY components/super-ia/integrations/sonic-repl ./components/super-ia/integrations/sonic-repl
-RUN cd components/super-ia/integrations/sonic-repl && npm ci --ignore-scripts && node build-embedded.mjs
+RUN cd components/super-ia/integrations/sonic-repl && npm ci --ignore-scripts && npm run build && node build-embedded.mjs
 
 FROM node:22-bookworm-slim AS runner
 ENV NODE_ENV=production
