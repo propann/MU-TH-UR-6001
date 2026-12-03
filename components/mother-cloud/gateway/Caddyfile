@@ -23,6 +23,9 @@
 		basic_auth {
 			mother __BASIC_HASH__
 		}
+		# CLOUD-DESKTOP-RELEASE-01 : la racine sert l'ancienne page legacy du core ;
+		# après authentification, on redirige vers le Desktop canonique.
+		redir / /desktop/ 302
 		# Host forcé vers le nom interne du core : aucun en-tête client ne traverse
 		# (anti DNS-rebinding / SSRF côté core, qui a sa propre allowlist Host).
 		reverse_proxy mother-core:3230 {
