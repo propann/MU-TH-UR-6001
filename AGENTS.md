@@ -71,3 +71,11 @@ Règles impératives pour tous les agents, sans exception :
 - Correctifs réseau Cloud : label `traefik.docker.network=coolify` obligatoire sur mother-gateway (test de non-régression dans components/mother-cloud/tests/).
 - Secrets : `.env` IONOS en 640 root:9999 ; jamais de secret dans Git, logs ou rapports.
 - Sauvegardes : archive chiffrée en intégrité sha256 + copie hors serveur + restauration vérifiée en isolé avant déclaration de fonctionnement.
+
+## RELEASE FREEZE (2026-12-03, directive opérateur)
+
+Objectif : livrer une première version stable utilisable, plus d'extension. Périmètre prioritaire : **Knowledge Studio**, **Sonic Studio**, **Mother Watch**.
+
+Répartition : ALPHA = Sonic Studio, Mother Watch, infrastructure/livraison Cloud, moteurs IA existants. BETA = Knowledge Studio, Mother Memory, lecture/écriture Markdown, recherche documentaire, notes/articles. Périmètres distincts, non chevauchants.
+
+Règles immédiates : aucune nouvelle branche, aucun nouveau module/framework, aucune duplication, réutilisation des contrats/moteurs existants, intégration progressive des corrections qualifiées, Mother Cloud maintenue fonctionnelle, données réelles préservées, anomalies documentées sans nouveau chantier. Gel de fin de mission : tests + vérification réelle + intégration + doc canonique + push, puis libération du périmètre et arrêt — ne pas enchaîner spontanément. Consolidation finale / nettoyage Git / MOTHER V2 STABLE confiés ensuite à un agent unique.
