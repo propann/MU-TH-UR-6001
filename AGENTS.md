@@ -73,6 +73,7 @@ Règles impératives pour tous les agents, sans exception :
 - Correctifs réseau Cloud : label `traefik.docker.network=coolify` obligatoire sur mother-gateway (test de non-régression dans components/mother-cloud/tests/).
 - Secrets : `.env` IONOS en 640 root:9999 ; jamais de secret dans Git, logs ou rapports.
 - Sauvegardes : archive chiffrée en intégrité sha256 + copie hors serveur + restauration vérifiée en isolé avant déclaration de fonctionnement.
+- **Aucune intelligence artificielle sur IONOS (règle non négociable, 2026-12-03)** : IONOS héberge exclusivement applications Web, API, authentification, documents/Memory, stockage, orchestration, routage, files de tâches et sauvegardes. Interdit sur IONOS : Ollama, modèles de langage, moteurs d'embeddings, de vision, de génération d'images, moteurs audio IA, et tout basculement automatique vers une API IA externe. Toutes les inférences s'exécutent sur les machines personnelles (Alpha, Beta, Gamma). Si aucun moteur local autorisé n'est disponible, afficher clairement l'indisponibilité — jamais de substitution silencieuse. Ollama reste strictement en loopback sur chaque machine.
 
 ## RELEASE FREEZE (2026-12-03, directive opérateur)
 
