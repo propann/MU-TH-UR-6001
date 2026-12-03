@@ -13,7 +13,7 @@ export function configuredLinkTargets(raw:string|undefined):LinkTarget[]{
   if(!r||typeof r.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.id)||typeof r.url!=="string"||typeof r.model!=="string"||!/^[a-zA-Z0-9._:/-]{1,180}$/.test(r.model)||/cloud/i.test(r.model)||typeof r.digest!=="string"||!/^(?:sha256:)?[a-f0-9]{64}$/i.test(r.digest))throw Error("Identité Mother Link invalide.");
   const u=new URL(r.url);
   if(u.protocol!=="https:"||!u.port||u.username||u.password||u.pathname!=="/"||u.search||u.hash)throw Error("URL Mother Link invalide.");
-  for(const k of ["ca","cert","key"])if(typeof r[k]!=="string"||!r[k].startsWith("/"))throw Error("Chemin de certificat absolu requis.");
+  for(const k of ["ca","cert","key"])if(typeof r[k]!=="string"||!(r[k].startsWith("/")||/^[A-Za-z]:[\/]/.test(r[k])))throw Error("Chemin de certificat absolu requis.");
   const identity=JSON.stringify([u.origin,r.ca,r.cert,r.key]);
   if(nodes.has(r.id)&&nodes.get(r.id)!==identity||urls.has(u.origin)&&urls.get(u.origin)!==r.id)throw Error("Identité de nœud ambiguë.");
   nodes.set(r.id,identity);urls.set(u.origin,r.id);

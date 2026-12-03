@@ -83,7 +83,7 @@ export const ScenarioLab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="max-w-6xl mx-auto px-6 py-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-[#FBBF24]">
