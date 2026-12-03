@@ -67,6 +67,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   simulateSuperWithAlt: true,
   musicEnabled: true,
   musicVolume: 0.45,
+  audioLatencyMs: 0,
 };
 
 /**
@@ -115,6 +116,10 @@ export default function App() {
             typeof parsed.musicVolume === 'number'
               ? Math.min(1, Math.max(0, parsed.musicVolume))
               : 0.45,
+          audioLatencyMs:
+            typeof parsed.audioLatencyMs === 'number'
+              ? Math.min(500, Math.max(0, parsed.audioLatencyMs))
+              : 0,
         };
       }
     } catch {
@@ -528,6 +533,7 @@ export default function App() {
             commands={allCommands}
             speedMultiplier={settings.arcadeSpeed}
             onSpeedChange={(arcadeSpeed) => updateSettings({ arcadeSpeed })}
+            audioLatencyMs={settings.audioLatencyMs}
             soundMuted={settings.soundMuted}
             onToggleMute={() =>
               updateSettings({ soundMuted: !settings.soundMuted })

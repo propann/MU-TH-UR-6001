@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Maximize,
+  Minimize,
   Minus,
   Pause,
   Play,
@@ -18,6 +20,12 @@ import type {
   DifficultyLevel,
   ShortcutSystem,
 } from '../engine/types';
+import { STRUDEL_PATTERNS } from '../audio/strudelPatterns';
+
+/** COMMAND-HERO : facteur de tempo — la chute et le spawn sont calés sur le BPM
+ *  de la boucle de jeu (Thème Boss, 130 BPM) : plus la musique est rapide, plus ça tombe vite. */
+const GAMEPLAY_BPM = STRUDEL_PATTERNS.boss.bpm;
+const TEMPO_FACTOR = GAMEPLAY_BPM / 120;
 import { ALL_SHORTCUTS } from '../catalog/index';
 import { soundFx } from '../audio/soundFx';
 import { getCategoryTheme, getShortcutSystemTheme } from '../themes/systemThemes';
@@ -179,6 +187,7 @@ interface ArcadeDefenseGameProps {
   commands: CommandEntry[];
   speedMultiplier: number;
   onSpeedChange: (speed: number) => void;
+  audioLatencyMs: number;
   soundMuted: boolean;
   onToggleMute: () => void;
   onOpenSettings: () => void;
@@ -244,6 +253,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
   commands,
   speedMultiplier,
   onSpeedChange,
+  audioLatencyMs,
   soundMuted,
   onToggleMute,
   onOpenSettings,
@@ -251,6 +261,17 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
   onSessionComplete,
 }) => {
   const [gameState, setGameState] = useState<ArcadeState>('TITLE_MENU');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void containerRef.current?.requestFullscreen();
+  };
   const [selectedCats, setSelectedCats] = useState<Set<CommandCategory>>(
     () => initialSelection(loadStored<unknown>(STORAGE_ARCADE_CATEGORIES, null), CATEGORY_ORDER)
   );
@@ -581,7 +602,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
       const dt = Math.min(0.1, (now - lastFrameRef.current) / 1000);
       lastFrameRef.current = now;
 
-      const mult = speedRef.current;
+      const mult = speedRef.current * TEMPO_FACTOR;
       const spec =
         LEVEL_SPECS[Math.min(MAX_LEVEL - 1, Math.max(0, levelRef.current - 1))];
 
@@ -645,7 +666,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
           .filter((shot) => shot.progress < 1)
       );
 
-      const effectiveInterval = spec.spawnInterval / mult;
+      const effectiveInterval = spec.spawnInterval / mult; // mult inclut TEMPO_FACTOR
       spawnTimerRef.current += dt;
       if (
         spawnTimerRef.current >= effectiveInterval &&
@@ -914,7 +935,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
 
   if (gameState === 'TITLE_MENU') {
     return (
-      <div className="max-w-5xl mx-auto px-6 py-5">
+      <div ref={containerRef} className="max-w-5xl mx-auto px-6 py-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch pixel-box rounded-sm overflow-hidden">
           <div className="lg:col-span-5 relative min-h-[240px] bg-[#0F1122] border-b-2 lg:border-b-0 lg:border-r-2 border-[#353E6B]">
             <img
@@ -1082,6 +1103,16 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
               >
                 <Sliders className="w-4 h-4 text-[#FBBF24]" />
                 <span>Réglages</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Plein écran"
+                title="Plein écran"
+                className="py-3 px-4 bg-[#232A4A] hover:bg-[#353E6B] text-slate-100 font-bold text-xs rounded-xs pixel-btn flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                {isFullscreen ? <Minimize className="w-4 h-4 text-[#38BDF8]" /> : <Maximize className="w-4 h-4 text-[#38BDF8]" />}
+                <span>{isFullscreen ? 'Quitter' : 'Plein écran'}</span>
               </button>
             </div>
           </div>
@@ -1412,11 +1443,14 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
           const isHitFlash = Date.now() < pkt.hitFlashUntil;
           const pktTheme = entryTheme(pkt.entry);
 
+          // COMMAND-HERO : compensation de latence audio — le visuel avance d'autant
+          // que la latence mesurée, pour rester calé sur la musique perçue.
+          const latencyOffset = pkt.speed * speedRef.current * TEMPO_FACTOR * (audioLatencyMs / 1000);
           return (
             <div
               key={pkt.uid}
               style={{
-                top: `${pkt.yPercent}%`,
+                top: `${Math.min(96, pkt.yPercent + latencyOffset)}%`,
                 left: `${pkt.lane * 33.333 + 2}%`,
                 width: '29.333%',
               }}

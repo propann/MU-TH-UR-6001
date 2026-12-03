@@ -137,6 +137,8 @@ export interface GameSettings {
   simulateSuperWithAlt: boolean;
   musicEnabled: boolean;
   musicVolume: number;
+  /** COMMAND-HERO : calibration de la latence audio (ms), persistée. */
+  audioLatencyMs: number;
 }
 
 /** Vues de navigation de l'application. */
