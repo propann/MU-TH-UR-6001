@@ -1,0 +1,19 @@
+{
+  "//": "AUTH-01 — PROPOSITION, à valider par l'opérateur avant application. Ne remplace pas les ACL existantes sans revue : fusionner avec les règles en console admin. Objectif : entrée privée Alpha 443 réservée aux nœuds autorisés, SSH préservé pour l'admin, tout le reste refusé.",
+  "tagOwners": {
+    "tag:alpha": ["000.enzo.000@"],
+    "tag:cloud": ["000.enzo.000@"]
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["tag:cloud", "mother-beta"],
+      "dst": ["tag:alpha:443"]
+    },
+    {
+      "action": "accept",
+      "src": ["mother-beta"],
+      "dst": ["tag:alpha:22", "mother-cloud:22"]
+    }
+  ]
+}
