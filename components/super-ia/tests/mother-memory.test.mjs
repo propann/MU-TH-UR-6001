@@ -92,7 +92,41 @@ test("V08 : cycle complet note — création, lecture, sauvegarde versionnée, c
     assert.equal(trash.entries.length, 1);
     res = await fetch(`${base}/api/docs/restore`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: trash.entries[0].path }) });
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).path, "renomme.md");
+    // MEMORY-MIGRATION-02 : la restauration retrouve le dossier d'origine.
+    assert.equal((await res.json()).path, "Projets/renomme.md");
+    const back = await (await fetch(`${base}/api/docs/file?path=${encodeURIComponent("Projets/renomme.md")}`)).json();
+    assert.match(back.content, /Test v2/);
+  });
+});
+
+test("V08 : restauration corbeille — dossier d'origine, collision refusée sans écrasement, chemins non autorisés refusés", async () => {
+  await withServer(async (base) => {
+    const post = (p, b) => fetch(`${base}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    // Note dans un sous-dossier
+    await post("/api/docs/file", { path: "Dossier/Profondeur/note.md", content: "# Note profonde\n" });
+    // Suppression -> corbeille
+    let res = await post("/api/docs/delete", { path: "Dossier/Profondeur/note.md" });
+    assert.equal(res.status, 200);
+    const trash = await (await fetch(`${base}/api/docs/trash`)).json();
+    assert.equal(trash.entries.length, 1);
+    assert.ok(!trash.entries[0].name.endsWith(".json"), "sidecars exclus du listing");
+    // Restauration : retrouve Dossier/Profondeur/
+    res = await post("/api/docs/restore", { path: trash.entries[0].path });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).path, "Dossier/Profondeur/note.md");
+    // Collision : on remet la note en corbeille puis on recrée un fichier au même chemin ;
+    // la restauration doit alors être refusée (409) sans écraser le fichier recréé.
+    await post("/api/docs/delete", { path: "Dossier/Profondeur/note.md" });
+    res = await fetch(`${base}/api/docs/file`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "Dossier/Profondeur/note.md", content: "# Remplacé\n" }) });
+    assert.equal(res.status, 200);
+    const trash2 = await (await fetch(`${base}/api/docs/trash`)).json();
+    res = await post("/api/docs/restore", { path: trash2.entries[0].path });
+    assert.equal(res.status, 409);
+    const still = await (await fetch(`${base}/api/docs/file?path=${encodeURIComponent("Dossier/Profondeur/note.md")}`)).json();
+    assert.match(still.content, /Remplacé/);
+    // Chemin de corbeille invalide refusé
+    res = await post("/api/docs/restore", { path: "../hors-coffre.md" });
+    assert.equal(res.status, 403);
   });
 });
 
@@ -115,9 +149,11 @@ test("V08 : sécurité documentaire — traversées, répertoires réservés et 
   await withServer(async (base, home) => {
     const docsRoot = join(home, "docs");
     await mkdir(docsRoot, { recursive: true });
-    // Lien symbolique vers l'extérieur du coffre.
+    // Lien symbolique vers l'extérieur du coffre (ignoré si le symlink est interdit par l'OS, ex. Windows sans mode développeur).
     await writeFile(join(home, "secret.txt"), "secret");
-    await symlink(join(home, "secret.txt"), join(docsRoot, "secret-link.md"));
+    let hasSymlink = true;
+    try { await symlink(join(home, "secret.txt"), join(docsRoot, "secret-link.md")); }
+    catch (e) { if (e && e.code === "EPERM") hasSymlink = false; else throw e; }
 
     let res = await fetch(`${base}/api/docs/file?path=${encodeURIComponent("../control.sqlite")}`);
     assert.equal(res.status, 403);
@@ -125,8 +161,10 @@ test("V08 : sécurité documentaire — traversées, répertoires réservés et 
     assert.equal(res.status, 403);
     res = await fetch(`${base}/api/docs/file?path=${encodeURIComponent(".meta/recent.json")}`);
     assert.equal(res.status, 403);
-    res = await fetch(`${base}/api/docs/file?path=${encodeURIComponent("secret-link.md")}`);
-    assert.equal(res.status, 403);
+    if (hasSymlink) {
+      res = await fetch(`${base}/api/docs/file?path=${encodeURIComponent("secret-link.md")}`);
+      assert.equal(res.status, 403);
+    }
     res = await fetch(`${base}/api/docs/file`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "../echappe.md", content: "x" }) });
     assert.equal(res.status, 403);
     res = await fetch(`${base}/api/docs/file`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "note.txt", content: "x" }) });
