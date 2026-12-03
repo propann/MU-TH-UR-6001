@@ -1,0 +1,11 @@
+# DESKTOP-RESTORE-01 — rapport (2026-12-02)
+
+- **Machine** : pop-os = mother-alpha (100.67.97.17). Branche `feat/desktop-restore-01` depuis `integration/nostromo-v2-unified` @c822745, worktree `/home/azoth/drestore`.
+- **URL de recette (instance isolée, SUPERIA_HOME distinct)** : **http://127.0.0.1:3250/desktop** — healthz OK, desktop 200. Production 3210/3230 non touchées.
+- **Versions** : super-ia 0.20.0, mother-desktop 0.1.0 ; builds `tsc` + `vite` propres ; sonic-repl rebuild (dist manquant).
+- **Anomalies corrigées** : 1) `GET /desktop/` (slash final) → 403 « Chemin hors du cockpit » : normalisé en `index.html` ; 2) `GET /sonic` → 404 : le build vite produit `index.html`, le serveur cherchait `sonic-engine.html` : repli sur `index.html`. Tests web 10/10 OK.
+- **Recette Chromium (CDP, 1440×900)** : 19 espaces parcourus avec captures (`/tmp/dr-shots/`) ; navigation OK ; **aucune erreur JS** sur le cockpit ; tous les appels API **same-origin** 3250 (`/api/modules`, `/api/chat/models`, `/api/connect/status`, `/api/docs/*`, `/api/vaults*`, `/api/watch/*`, `/api/assets`, `/api/photos`, `/api/darkroom/rolls`, `/api/creative-lab/projects`, `/api/system/overview`, `/api/speech/status`, `/api/ai/nodes`, `/api/connect/invitations`). Aucune IP LAN / localhost codé en dur dans le frontend.
+- **Modules fonctionnels** : Command Deck (20 modules actifs), Memory, Graphe, Library, Watch/RSS, Sonic Studio (iframe `/sonic` 200), Photo Lab, Darkroom, Creative Lab, Asset Store, Chat·AI Lab (liste modèles réelle Ollama), Machines·Connect, Connections·Link, Diagnostics, Settings. **Partiels/honnêtes** : Projects, Automation, Quant Studio (placeholders « mission ultérieure », aucune donnée inventée). **Non présent** : Command Arcade (suspendu après fc12b39).
+- **Anomalie restante** : la page `/sonic` embarque sa propre meta CSP (`script-src 'unsafe-inline' 'unsafe-eval'` sans `'self'`) qui bloque ses assets `/assets/*` dans l'iframe — à corriger côté sonic-repl (hors périmètre desktop).
+- **Raccordements backend restants** : aucun bloquant côté desktop ; Quant Studio/Projects/Automation à implémenter (missions ultérieures) ; chat SSE réel déjà qualifié en NETWORK-09B/10B.
+- SHA : voir `git log` de la branche.
