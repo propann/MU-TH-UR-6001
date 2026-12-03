@@ -22,7 +22,7 @@ function dirOf(path: string): string {
   return i < 0 ? '' : path.slice(0, i);
 }
 
-export default function MemorySpace() {
+export default function MemorySpace({ cloud = false }: { cloud?: boolean }) {
   const [root, setRoot] = useState<DocNode[]>([]);
   const [openDirs, setOpenDirs] = useState<Record<string, DocNode[] | undefined>>({ '': undefined });
   const [current, setCurrent] = useState<DocContent | null>(null);
@@ -88,7 +88,7 @@ export default function MemorySpace() {
       const [tree, rec, v, fav, hist] = await Promise.all([
         apiGet<{ entries: DocNode[] }>(`/api/docs/tree?vault=${vault}&path=`),
         apiGet<{ recent: string[] }>(`/api/docs/recent?vault=${vault}`),
-        apiGet<{ vaults: Vault[]; defaultVault: string | null }>('/api/vaults'),
+        cloud ? Promise.resolve({ vaults: [{ id: 'memory', name: 'Mother Memory', root: '', mode: 'read-write', available: true, files: 0, scannedAt: '', isDefault: true }], defaultVault: 'memory' }) : apiGet<{ vaults: Vault[]; defaultVault: string | null }>('/api/vaults'),
         apiGet<{ favorites: string[] }>(`/api/reading/favorites?vault=${vault}`).catch(() => ({ favorites: [] as string[] })),
         apiGet<{ history: string[] }>(`/api/reading/history?vault=${vault}`).catch(() => ({ history: [] as string[] })),
       ]);
@@ -106,7 +106,7 @@ export default function MemorySpace() {
       }
       setError('');
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
-  }, [vault]);
+  }, [vault, cloud]);
 
   useEffect(() => { void refreshRoot(); }, [refreshRoot]);
 
@@ -308,7 +308,7 @@ export default function MemorySpace() {
           {vaults.map((v) => <option key={v.id} value={v.id}>{v.name} {v.mode === 'read-only' ? '(RO)' : ''}</option>)}
         </select>
         {readonly && <span className="badge planned">lecture seule</span>}
-        <button onClick={() => setShowMount(!showMount)}>+ Coffre</button>
+        {!cloud && <button onClick={() => setShowMount(!showMount)}>+ Coffre</button>}
         {vault !== 'memory' && <button onClick={async () => { await apiPost('/api/vaults/unmount', { id: vault }); setVault('memory'); }}>Démonter</button>}
         {vault !== 'memory' && <button onClick={() => void setAsDefault(vault)}>{defaultVault === vault ? '★ défaut' : 'Définir défaut'}</button>}
         <span className="spacer" />
@@ -319,9 +319,9 @@ export default function MemorySpace() {
         <button onClick={() => void newFolder()}>+ Dossier</button>
         <button onClick={() => void openJournal()}>Journal</button>
         <button onClick={() => void openTrash()}>Corbeille</button>
-        <button onClick={() => void rescan()}>Réindexer</button>
+        {!cloud && <button onClick={() => void rescan()}>Réindexer</button>}
       </div>
-      {showMount && (
+      {!cloud && showMount && (
         <div className="panel" style={{ padding: 8 }}>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <input placeholder="Chemin absolu du coffre…" value={mountPath} onChange={(e) => setMountPath(e.target.value)} style={{ minWidth: 240 }} />

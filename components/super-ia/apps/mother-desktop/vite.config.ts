@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 
 // Mother Desktop : servi en local uniquement. Base '/desktop/' quand servi
 // par le serveur Mother ; en dev, proxy des API vers 127.0.0.1:3210 (port distinct).
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: { __MOTHER_CLOUD__: JSON.stringify(mode === 'cloud') },
   base: '/desktop/',
   plugins: [react()],
   build: { outDir: 'dist', sourcemap: false },
@@ -13,4 +14,4 @@ export default defineConfig({
     proxy: { '/api': 'http://127.0.0.1:3210', '/healthz': 'http://127.0.0.1:3210' },
   },
   preview: { port: 5174, strictPort: true },
-});
+}));

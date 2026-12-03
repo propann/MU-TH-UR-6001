@@ -1479,7 +1479,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const ext = target.slice(target.lastIndexOf("."));
           const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : "application/octet-stream";
           response.setHeader("Cache-Control", "no-store");
-          send(response, 200, mime, body.toString());
+          response.statusCode = 200; response.setHeader("Content-Type", mime); response.end(body);
         } catch {
           sendJson(response, 404, { error: "Ressource cockpit introuvable (build absente ?)." });
         }
@@ -1495,7 +1495,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       if (request.method === "GET" && (url.pathname === "/sonic" || url.pathname.startsWith("/sonic/"))) {
         const sonicRoot = resolve(import.meta.dirname, "../../integrations/sonic-repl/dist");
         // DESKTOP-RESTORE-01 : le build vite produit index.html ; repli si sonic-engine.html absent.
-        const rel = url.pathname === "/sonic" ? "index.html" : url.pathname.slice("/sonic/".length);
+        const rel = url.pathname === "/sonic" || url.pathname === "/sonic/" ? "index.html" : url.pathname.slice("/sonic/".length);
         const target = resolve(sonicRoot, rel);
         if (!target.startsWith(sonicRoot + sep)) { sendJson(response, 403, { error: "Chemin hors du studio." }); return; }
         // CSP dédiée à la route /sonic : le moteur Strudel compile les patterns via eval,
@@ -1508,9 +1508,28 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           const ext = target.slice(target.lastIndexOf("."));
           const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : ext === ".json" ? "application/json; charset=utf-8" : "application/octet-stream";
           response.setHeader("Cache-Control", "no-store");
-          send(response, 200, mime, body.toString());
+          response.statusCode = 200; response.setHeader("Content-Type", mime); response.end(body);
         } catch {
           sendJson(response, 404, { error: "Moteur Sonic absent (build integrations/sonic-repl/dist manquant ?)." });
+        }
+        return;
+      }
+
+      // DESKTOP-RESTORE-02 : Command Arcade (composant autonome) servi statiquement sous /arcade/.
+      if (request.method === "GET" && (url.pathname === "/arcade" || url.pathname.startsWith("/arcade/"))) {
+        const arcadeRoot = resolve(import.meta.dirname, "../../../command-arcade/dist");
+        const rel = url.pathname === "/arcade" || url.pathname === "/arcade/" ? "index.html" : url.pathname.slice("/arcade/".length);
+        const target = resolve(arcadeRoot, rel);
+        if (!target.startsWith(arcadeRoot + sep)) { sendJson(response, 403, { error: "Chemin hors de l'arcade." }); return; }
+        response.setHeader("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: blob: data:; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'");
+        try {
+          const body = await readFile(target);
+          const ext = target.slice(target.lastIndexOf("."));
+          const mime = ext === ".html" ? "text/html; charset=utf-8" : ext === ".js" ? "text/javascript; charset=utf-8" : ext === ".css" ? "text/css; charset=utf-8" : ext === ".svg" ? "image/svg+xml" : ext === ".json" ? "application/json; charset=utf-8" : ext === ".mp3" ? "audio/mpeg" : "application/octet-stream";
+          response.setHeader("Cache-Control", "no-store");
+          response.statusCode = 200; response.setHeader("Content-Type", mime); response.end(body);
+        } catch {
+          sendJson(response, 404, { error: "Arcade absente (build components/command-arcade/dist manquant ?)." });
         }
         return;
       }
