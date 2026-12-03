@@ -15,9 +15,6 @@ import {
 } from 'lucide-react';
 import type { GameSettings, KeyboardLayoutType } from './types';
 import { musicPlayer, type MusicPlayerSnapshot } from '../audio/musicPlayer';
-import { arcadeAudio } from '../audio/arcadeAudio';
-import { STRUDEL_SYMPHONIES } from '../audio/strudelSymphonies';
-import { playPattern } from '../audio/strudelEngine';
 
 /** Props du panneau de configuration global du jeu. */
 interface SettingsMenuViewProps {
@@ -246,39 +243,6 @@ export const SettingsMenuView: React.FC<SettingsMenuViewProps> = ({
               {settings.simulateSuperWithAlt ? 'ON' : 'OFF'}
             </span>
           </button>
-        </div>
-
-        {/* ARCADE-02 LOT 3 — Audio dynamique (moteur Strudel) : volumes indépendants, mute, STOP */}
-        <div className="p-4 rounded-xs bg-[#0F1122] border-2 border-[#2A3257] space-y-3">
-          <strong>Audio Arcade (Strudel)</strong>
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-slate-400">Volume musique</label>
-            <input type="range" min={0} max={1} step={0.05} defaultValue={arcadeAudio.getMusicVolume()}
-              onChange={(e) => arcadeAudio.setMusicVolume(Number(e.target.value))} aria-label="Volume musique" />
-          </div>
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-slate-400">Volume effets</label>
-            <input type="range" min={0} max={1} step={0.05} defaultValue={1}
-              onChange={(e) => arcadeAudio.setSfxVolume(Number(e.target.value))} aria-label="Volume effets" />
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <button onClick={() => arcadeAudio.setMuted(!arcadeAudio.muted)}>{arcadeAudio.muted ? 'Unmute' : 'Mute'}</button>
-            <button onClick={() => arcadeAudio.stopAll()}>■ STOP (aucune relance auto)</button>
-            <button onClick={() => { arcadeAudio.resume(); void arcadeAudio.play('menu'); }}>▶ Reprise volontaire</button>
-          </div>
-          <p className="text-xs text-slate-500">Statut : {JSON.stringify(arcadeAudio.status())}</p>
-          <div className="flex items-center gap-3">
-            <label className="text-xs text-slate-400">Symphonie (Strudel)</label>
-            <select
-              aria-label="Symphonie"
-              defaultValue=""
-              onChange={(e) => { const s = STRUDEL_SYMPHONIES.find((x) => x.id === e.target.value); if (s) void playPattern(s.id, s.source); }}
-              className="px-2 py-1.5 text-xs rounded-xs border-2 border-[#353E6B] bg-[#131629] text-slate-200"
-            >
-              <option value="">— choisir une symphonie —</option>
-              {STRUDEL_SYMPHONIES.map((s) => <option key={s.id} value={s.id}>{s.file.replace('.mp3', '')} ({s.durationSec.toFixed(0)} s)</option>)}
-            </select>
-          </div>
         </div>
 
         {/* Music & /musique/ Folder */}

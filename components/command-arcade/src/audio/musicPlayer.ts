@@ -24,11 +24,8 @@ export interface MusicPlayerSnapshot {
   autoplayBlocked: boolean;
 }
 
-// ARCADE-02 LOT 5 : les MP3 originaux restent versionnés dans /musique/ (sources,
-// hors build final) mais ne sont PLUS embarqués dans le bundle — la musique est
-// produite par le moteur Strudel (strudelEngine.ts). Lecteur MP3 local conservé
-// pour les fichiers ajoutés manuellement par le joueur.
-const bundledMusiqueModules: Record<string, string> = {};
+// Restaurer les pistes originales locales du dossier musique, sans CDN.
+const bundledMusiqueModules = import.meta.glob<string>('/musique/*.{mp3,wav,ogg,m4a,flac,aac,opus}', { eager: true, query: '?url', import: 'default' });
 
 function formatTrackTitle(fileName: string): string {
   return fileName
@@ -50,14 +47,7 @@ const BUILTIN_MUSIQUE_TRACKS: MusicTrack[] = Object.entries(bundledMusiqueModule
     };
   });
 
-const SYNTH_FALLBACK_TRACKS: MusicTrack[] = [
-  {
-    id: 'synth-16bit-loop',
-    title: 'TR9 Chiptune Synth (Intégré)',
-    fileName: 'synth_16bit.internal',
-    source: 'synth',
-  },
-];
+const SYNTH_FALLBACK_TRACKS: MusicTrack[] = [];
 
 /**
  * Contrôleur audio singleton gérant la lecture MP3, le chargement de dossiers locaux
@@ -81,18 +71,7 @@ class MusicPlayerEngine {
   private synthTimer: number | null = null;
   private synthStep = 0;
 
-  constructor() {
-    if (typeof window !== 'undefined') {
-      const unlockHandler = () => {
-        if (this.enabled && this.autoplayBlocked && !this.isPlaying) {
-          this.autoplayBlocked = false;
-          void this.play();
-        }
-      };
-      window.addEventListener('pointerdown', unlockHandler, { passive: true });
-      window.addEventListener('keydown', unlockHandler, { passive: true });
-    }
-  }
+  private playRevision = 0;
 
   /** Abonne un composant aux changements d'état du lecteur et renvoie la fonction de désabonnement. */
   public subscribe(fn: (snap: MusicPlayerSnapshot) => void): () => void {
@@ -127,15 +106,10 @@ class MusicPlayerEngine {
       this.audio.preload = 'auto';
       this.audio.volume = this.volume;
       this.audio.addEventListener('ended', () => {
-        this.next(true);
+        if (this.isPlaying && this.enabled) this.next(true);
       });
       this.audio.addEventListener('error', () => {
-        if (this.tracks.length > 1) {
-          this.next(true);
-        } else {
-          this.stopAllAudio();
-          this.startSynthFallback();
-        }
+        this.pause();
       });
     }
     return this.audio;
@@ -196,11 +170,12 @@ class MusicPlayerEngine {
 
   public async play() {
     if (!this.enabled) return;
+    const revision = ++this.playRevision;
     const track = this.tracks[this.currentIndex];
     if (!track) return;
 
     if (track.source === 'synth' || !track.url) {
-      this.startSynthFallback();
+      this.pause();
       return;
     }
 
@@ -215,10 +190,12 @@ class MusicPlayerEngine {
 
     try {
       await audio.play();
+      if (revision !== this.playRevision) { if (!this.isPlaying) audio.pause(); return; }
       this.isPlaying = true;
       this.autoplayBlocked = false;
       this.emit();
     } catch {
+      if (revision !== this.playRevision) return;
       this.isPlaying = false;
       this.autoplayBlocked = true;
       this.emit();
@@ -226,6 +203,7 @@ class MusicPlayerEngine {
   }
 
   public pause() {
+    this.playRevision++;
     this.stopAllAudio();
     this.isPlaying = false;
     this.autoplayBlocked = false;
@@ -245,6 +223,7 @@ class MusicPlayerEngine {
 
   public selectTrack(index: number, autoplay = true) {
     if (index < 0 || index >= this.tracks.length) return;
+    this.pause();
     this.currentIndex = index;
     if (this.audio) {
       this.audio.pause();
@@ -285,8 +264,6 @@ class MusicPlayerEngine {
     this.enabled = enabled;
     if (!enabled) {
       this.pause();
-    } else {
-      void this.play();
     }
     this.emit();
   }
