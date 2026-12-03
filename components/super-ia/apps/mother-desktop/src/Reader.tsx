@@ -2,7 +2,7 @@
 // zoom, recherche dans le document, favoris, historique, annotations (stockées hors coffre).
 // Aucun HTML brut : tout passe par des nœuds texte React (pas de scripts issus des documents).
 import { useEffect, useMemo, useState } from 'react';
-import { parseMarkdown, inlineTokens, highlightCode, tableOfContents } from '../../../dist/web/markdown.js';
+import { parseMarkdown, inlineTokens, highlightCode, tableOfContents, frontmatter } from '../../../dist/web/markdown.js';
 import { apiGet, apiPost } from './api';
 
 interface Annotation { id: string; quote: string; note: string; createdAt: string }
@@ -71,6 +71,13 @@ function Block({ block, onLink, currentDir, vault, zoom, query }: { block: any; 
       </div>
     );
     case 'quote': return <blockquote>{mark(block.text)}</blockquote>;
+    // KNOWLEDGE-STUDIO-01 : diagramme Mermaid rendu en bloc de code étiqueté (pas de rendu simulé).
+    case 'diagram': return (
+      <div className="mermaid-block" style={{ border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, margin: '0.8em 0', padding: '0.6em 0.8em', background: 'rgba(120,200,150,0.05)' }}>
+        <div className="muted" style={{ fontSize: '0.75em', marginBottom: '0.4em' }}>Diagramme Mermaid (source)</div>
+        <pre style={{ margin: 0, overflowX: 'auto' }}><code>{block.code}</code></pre>
+      </div>
+    );
     case 'hr': return <hr />;
     default: return null;
   }
@@ -101,6 +108,9 @@ export default function Reader({ doc, vault, onLink, width = 'full', fontSize, t
 
   const blocks = useMemo(() => parseMarkdown(doc.content), [doc.content]);
   const toc = useMemo(() => tableOfContents(doc.content), [doc.content]);
+  // KNOWLEDGE-STUDIO-01 : métadonnées YAML (titre, auteur, date, source, tags) affichées en tête.
+  const meta = useMemo(() => frontmatter(doc.content), [doc.content]);
+  const metaLine = ['title', 'author', 'date', 'source', 'tags'].filter((k) => meta[k]).map((k) => `${k}: ${meta[k]}`).join(' · ');
   const isPdf = doc.path.toLowerCase().endsWith('.pdf');
   const isImage = /\.(png|jpe?g|gif|webp|svg)$/i.test(doc.path);
 
@@ -124,6 +134,7 @@ export default function Reader({ doc, vault, onLink, width = 'full', fontSize, t
     <img alt={doc.path} src={`/api/docs/attachment?vault=${vault}&path=${encodeURIComponent(doc.path)}`} style={{ maxWidth: '100%' }} />
   ) : (
     <div className="reader-doc" style={{ fontSize: `${(baseSize * zoom).toFixed(1)}px`, lineHeight: 1.65 }}>
+      {metaLine && <div className="muted" style={{ fontSize: '0.8em', borderBottom: '1px solid rgba(120,200,150,0.2)', paddingBottom: '0.5em', marginBottom: '0.8em' }}>{metaLine}</div>}
       {blocks.map((b, i) => <Block key={i} block={b} onLink={onLink} currentDir={currentDir} vault={vault} zoom={zoom} query={query} />)}
     </div>
   );

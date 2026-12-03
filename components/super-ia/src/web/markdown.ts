@@ -15,7 +15,21 @@ export type MdBlock =
   | { type: "quote"; text: string }
   // V19 : callout compatible Obsidian (> [!note] …) — kind en minuscules, texte jamais en HTML brut
   | { type: "callout"; kind: string; title: string; text: string }
+  // KNOWLEDGE-STUDIO-01 : bloc ```mermaid rendu tel quel (pas de rendu graphique simulé)
+  | { type: "diagram"; code: string }
   | { type: "hr" };
+
+/** Métadonnées YAML frontmatter (clé: valeur simples), sans dépendance. */
+export function frontmatter(src: string): Record<string, string> {
+  const m = src.replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---\n?/);
+  if (!m) return {};
+  const out: Record<string, string> = {};
+  for (const line of m[1].split("\n")) {
+    const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (kv) out[kv[1].toLowerCase()] = kv[2].trim().replace(/^["']|["']$/g, "");
+  }
+  return out;
+}
 
 export interface MdToken { kind: "text" | "bold" | "italic" | "code" | "link" | "wikilink" | "image"; text: string; target?: string; alt?: string }
 
@@ -49,7 +63,9 @@ export function inlineTokens(text: string): MdToken[] {
 
 /** Parse le document en blocs structurés. */
 export function parseMarkdown(src: string): MdBlock[] {
-  const lines = src.replace(/\r\n/g, "\n").split("\n");
+  // KNOWLEDGE-STUDIO-01 : le frontmatter YAML n'est pas un paragraphe.
+  const body = src.replace(/\r\n/g, "\n").replace(/^---\n[\s\S]*?\n---\n?/, "");
+  const lines = body.split("\n");
   const blocks: MdBlock[] = [];
   const used = new Set<string>();
   let i = 0;
@@ -64,7 +80,8 @@ export function parseMarkdown(src: string): MdBlock[] {
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++; }
       i++; // fence fermant
-      blocks.push({ type: "code", lang, code: code.join("\n") });
+      if (lang.toLowerCase() === "mermaid") blocks.push({ type: "diagram", code: code.join("\n") });
+      else blocks.push({ type: "code", lang, code: code.join("\n") });
       continue;
     }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
