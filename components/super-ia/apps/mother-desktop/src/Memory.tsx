@@ -5,6 +5,7 @@
 // préférences persistées en localStorage.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
+import { SaveController, type SaveTransportResult } from '../../../dist/web/save-controller.js';
 import Reader from './Reader';
 import Writer from './Writer';
 import { loadPrefs, savePrefs, setConcentration, type UiPrefs } from './ui';
@@ -15,8 +16,6 @@ interface DocContent {
   path: string; content: string; sha256: string; mtime: string;
   frontmatter: Record<string, string>; tags: string[]; links: string[];
 }
-interface SaveResult { ok: boolean; path: string; sha256: string; conflict: boolean; currentSha256?: string }
-
 function dirOf(path: string): string {
   const i = path.lastIndexOf('/');
   return i < 0 ? '' : path.slice(0, i);
@@ -27,7 +26,10 @@ export default function MemorySpace() {
   const [openDirs, setOpenDirs] = useState<Record<string, DocNode[] | undefined>>({ '': undefined });
   const [current, setCurrent] = useState<DocContent | null>(null);
   const [draft, setDraft] = useState('');
-  const [baseSha, setBaseSha] = useState('');
+  // Référence unique de contenu confirmé (chargé à l'ouverture, puis chaque
+  // écriture réussie) tenue par le SaveController ; mirror React pour l'UI.
+  const [savedContent, setSavedContent] = useState('');
+  const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ path: string; excerpt: string; score: number }[] | null>(null);
@@ -48,6 +50,29 @@ export default function MemorySpace() {
   const [history, setHistory] = useState<string[]>([]);
   const [autosave, setAutosave] = useState(false);
   const defaultApplied = useRef(false);
+
+  // Contrôleur de sauvegarde unique : bouton principal, bouton du Writer,
+  // Ctrl+S/Cmd+S et autosave passent tous par ce parcours.
+  const ctrlRef = useRef<SaveController | null>(null);
+  if (!ctrlRef.current) {
+    ctrlRef.current = new SaveController(
+      { put: (v, path, content, baseSha256) => apiPut<SaveTransportResult>('/api/docs/file', { vault: v, path, content, baseSha256 }) },
+      (ev) => {
+        if (ev.type === 'busy') setSaving(ev.saving);
+        else if (ev.type === 'saved') {
+          setSavedContent(ev.content);
+          setCurrent((c) => (c && c.path === ev.path ? { ...c, sha256: ev.sha256 } : c));
+          setConflict(null);
+          setStatus(`Enregistré · ${ev.sha256.slice(0, 12)}`);
+        } else if (ev.type === 'conflict') {
+          setConflict(`Conflit : le fichier a changé sur le serveur (SHA256 ${ev.currentSha256?.slice(0, 12)}…). Recharge la version serveur ou écrase.`);
+        } else if (ev.type === 'error') {
+          setError(ev.message);
+        }
+      },
+    );
+  }
+  const ctrl = ctrlRef.current;
 
   // V19 — préférences d'affichage + onglets + historique de navigation
   const [prefs, setPrefs] = useState<UiPrefs>(loadPrefs);
@@ -134,7 +159,8 @@ export default function MemorySpace() {
   const openDoc = async (path: string, nav = true) => {
     try {
       const doc = await apiGet<DocContent>(`/api/docs/file?vault=${vault}&path=${encodeURIComponent(path)}`);
-      setCurrent(doc); setDraft(doc.content); setBaseSha(doc.sha256); setConflict(null); setResults(null);
+      ctrl.open(vault, path, doc.content, doc.sha256);
+      setCurrent(doc); setDraft(doc.content); setSavedContent(doc.content); setConflict(null); setResults(null);
       apiGet<{ backlinks: string[] }>(`/api/docs/backlinks?vault=${vault}&path=${encodeURIComponent(path)}`).then((b) => setBacklinks(b.backlinks)).catch(() => setBacklinks([]));
       setError('');
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
@@ -151,7 +177,7 @@ export default function MemorySpace() {
       const next = t.filter((x) => x !== path);
       if (current?.path === path) {
         const fallback = next[next.length - 1];
-        if (fallback) void openDoc(fallback, false); else { setCurrent(null); setDraft(''); }
+        if (fallback) void openDoc(fallback, false); else { ctrl.invalidate(); setCurrent(null); setDraft(''); setSavedContent(''); }
       }
       return next;
     });
@@ -162,17 +188,13 @@ export default function MemorySpace() {
     if (idx >= 0 && idx < navHist.length) { setNavIdx(idx); void openDoc(navHist[idx], false); }
   };
 
+  // Parcours de sauvegarde unique (bouton, Writer, Ctrl+S/Cmd+S, autosave).
+  // Le mode lecture seule ne part jamais, même au clavier. Sur 409 ou erreur
+  // réseau, le brouillon reste disponible et l'échec reste visible.
   const save = async () => {
-    if (!current) return;
-    try {
-      const res = await apiPut<SaveResult>('/api/docs/file', { vault, path: current.path, content: draft, baseSha256: baseSha });
-      setBaseSha(res.sha256); setConflict(null); setStatus(`Enregistré · ${res.sha256.slice(0, 12)}`);
-      void refreshRoot();
-    } catch (e) {
-      const err = e as Error & { status?: number; data?: { currentSha256?: string } };
-      if (err.status === 409) setConflict(`Conflit : le fichier a changé sur le serveur (SHA256 ${err.data?.currentSha256?.slice(0, 12)}…). Recharge la version serveur ou écrase.`);
-      else setError(err.message);
-    }
+    if (!current || readonly) return;
+    const outcome = await ctrl.save(vault, current.path, draft);
+    if (outcome === 'saved') void refreshRoot();
   };
 
   const newNote = async () => {
@@ -203,7 +225,7 @@ export default function MemorySpace() {
 
   const deleteDoc = async () => {
     if (!current || !confirm(`Envoyer « ${current.path} » à la corbeille ?`)) return;
-    try { await apiPost('/api/docs/delete', { vault, path: current.path }); setCurrent(null); setDraft(''); setStatus('Note dans la corbeille (récupérable).'); void refreshRoot(); }
+    try { await apiPost('/api/docs/delete', { vault, path: current.path }); ctrl.invalidate(); setCurrent(null); setDraft(''); setSavedContent(''); setStatus('Note dans la corbeille (récupérable).'); void refreshRoot(); }
     catch (e) { setError((e as Error).message); }
   };
 
@@ -304,7 +326,7 @@ export default function MemorySpace() {
       {/* V19 — barre compacte unique : fil d'Ariane + coffre + actions */}
       <div className="mem-topbar">
         <span className="crumb" title={crumb}>▸ {crumb}</span>
-        <select value={vault} onChange={(e) => { setVault(e.target.value); setCurrent(null); setResults(null); }}>
+        <select value={vault} onChange={(e) => { ctrl.invalidate(); setVault(e.target.value); setCurrent(null); setDraft(''); setSavedContent(''); setResults(null); setConflict(null); }}>
           {vaults.map((v) => <option key={v.id} value={v.id}>{v.name} {v.mode === 'read-only' ? '(RO)' : ''}</option>)}
         </select>
         {readonly && <span className="badge planned">lecture seule</span>}
@@ -373,7 +395,7 @@ export default function MemorySpace() {
           <>
             <span className="spacer" style={{ flex: 1 }} />
             <button className={prefs.propsOpen ? 'active' : ''} onClick={() => updatePrefs({ propsOpen: !prefs.propsOpen })}>Propriétés</button>
-            <button className="primary" onClick={() => void save()} disabled={draft === current.content || readonly}>Enregistrer</button>
+            <button className="primary" onClick={() => void save()} disabled={draft === savedContent || readonly || saving}>Enregistrer</button>
             <button onClick={() => void renameDoc()} disabled={readonly}>Renommer</button>
             <button onClick={() => void deleteDoc()} disabled={readonly}>Corbeille</button>
             <span className="muted">SHA256 {current.sha256.slice(0, 12)}…</span>
@@ -453,7 +475,7 @@ export default function MemorySpace() {
               ) : (prefs.mode === 'edition' || prefs.mode === 'concentration') && prefs.preview && !concentration ? (
                 <div className="edit-split" id="edit-split">
                   <div className="edit-pane" style={{ width: `${prefs.split}%` }}>
-                    <Writer value={draft} onChange={setDraft} onSave={() => void save()} readonly={readonly}
+                    <Writer value={draft} onChange={setDraft} onSave={() => void save()} savedValue={savedContent} readonly={readonly}
                       autosave={autosave} onToggleAutosave={() => setAutosave(!autosave)} />
                   </div>
                   <div className="resizer" onMouseDown={startSplit} />
@@ -462,7 +484,7 @@ export default function MemorySpace() {
                   </div>
                 </div>
               ) : (
-                <Writer value={draft} onChange={setDraft} onSave={() => void save()} readonly={readonly}
+                <Writer value={draft} onChange={setDraft} onSave={() => void save()} savedValue={savedContent} readonly={readonly}
                   autosave={autosave} onToggleAutosave={() => setAutosave(!autosave)} />
               )}
             </>
