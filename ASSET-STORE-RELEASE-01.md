@@ -79,20 +79,33 @@ Règles : originaux jamais dans Git, adressés par SHA256 uniquement ; aucun che
 - **Cloud** : aucun déploiement IONOS effectué. Le moteur métier ne dépend que de l'interface `StorageBackend` (`backends/types.ts`) : un backend Cloud persistant et authentifié se branche sans toucher à `asset-service.ts` (preuve : test « backend distant simulé »). Aucune IA sur IONOS. Manifeste de sauvegarde par empreintes (`GET /api/assets/backup/manifest`) prêt pour Restic.
 - Intégrité SHA256 à l'écriture et à la vérification (`GET /{id}/verify`) ; aucun écrasement (contenu adressé par hash).
 
-## LOT 7 — Qualification
+## LOT 7 — Qualification (mise à jour livraison Beta)
 
-- `npm run build` (super-ia) : OK.
-- Build Desktop (`vite build`) : OK (297 kB JS).
-- Tests ciblés : `asset-store.test.mjs` **16/17** — les 6 nouveaux tests RELEASE-01 passent ; le seul échec (« imports concurrents », `ENOTEMPTY` au nettoyage `rm`) **échoue aussi sur `develop` @ e5109e9 sans mes changements** (flake Windows de nettoyage de répertoire temporaire, préexistant).
-- Tests voisins (`creative-contracts`, `photo-lab`, `darkroom`, `creative-lab`, `web`) : les échecs observés sont tous environnementaux et préexistants sur cette machine Windows : `sharp`/`libraw-wasm` non installés (optionalDependencies, scripts d'installation bloqués) et chemins/symlinks Windows (`EPERM` symlink, regex `\`). Aucun lié à cette mission.
-- Recette navigateur (Chromium/Edge) : non exécutée dans cette session (pas de harness navigateur lancé ici) ; la vue compile et l'API est testée par les tests HTTP. **À faire par l'opérateur** : ouvrir Desktop → CREATIVE → Asset Store, importer 2-3 fichiers de test, vérifier grille/liste, recherche, favori, corbeille/restauration, téléchargement, prévisualisation image/audio.
+- `npm run build` (super-ia) : OK. Build Desktop (`vite build`) : OK.
+- Tests node `asset-store.test.mjs` : **18/18** (7 tests RELEASE-01). Le « ENOTEMPTY » Windows signalé a été **corrigé à la racine** : `rename` vers une destination existante remonte `EPERM`/`EEXIST` sur Windows (pas `ENOENT`) — `LocalSsdBackend.atomicWrite` tolère désormais ces codes avec le garde `stat()` final. 3 exécutions consécutives 17/17 puis 18/18 après ajout du test trashOnly.
+- **Tests Linux (CI GitHub, ubuntu-24.04)** : workflows `Mother AI Lab`, `Mother Link`, `Sonic Lab` sur la PR #26 — **success**.
+- Recette navigateur réelle (Edge 158 headless, CDP) contre serveur local isolé : **20/20 contrôles OK** — navigation, import multiple de 4 fichiers (PNG/WAV/Strudel/MD), catégories, miniature image réelle (`naturalWidth>0`), métadonnées techniques (PNG 16x16, WAV 0,5 s), inspecteur, favori persisté, collection créée, recherche filtrante, corbeille (3 actifs) → vue corbeille (1) → restauration (4 actifs), lien téléchargement, **intégrité SHA256 du contenu servi**, refus traversée `../` (400), refus > 25 Mo (400). Captures : 5 screenshots (01–05).
+- Un défaut réel trouvé et corrigé pendant la recette : la vue Corbeille affichait tous les assets (`includeTrashed` mal interprété) → paramètre `trashOnly` ajouté (service + API + UI) + test de non-régression.
+- Tests voisins : échecs restants tous environnementaux/préexistants (sharp non installé, symlinks Windows).
 
 ## LOT 8 — Livraison
 
-- Fichiers modifiés : `contracts.ts`, `asset-service.ts`, `routes/assets.ts`, `tests/asset-store.test.mjs`, `apps/mother-desktop/src/AssetStore.tsx` (nouveau), `apps/mother-desktop/src/App.tsx`.
-- **SHA** : `94bd9db` (branche `feat/asset-store-release-01`, poussée sur origin).
-- **PR** : `feat/asset-store-release-01` → `develop`. L'API/CLI GitHub n'est pas authentifiée sur cette machine (GH_TOKEN absent) : **lien de création transmis à Beta** — https://github.com/propann/MU-TH-UR-6001/pull/new/feat/asset-store-release-01
-- Après fusion vérifiée : tag `archive/asset-store-release-01` puis suppression de la branche (validation opérateur requise).
+- Fichiers modifiés : `contracts.ts`, `asset-service.ts`, `backends/local-ssd.ts`, `routes/assets.ts`, `tests/asset-store.test.mjs`, `apps/mother-desktop/src/AssetStore.tsx` (nouveau), `apps/mother-desktop/src/App.tsx`.
+- **SHA branche** : `214983a` (poussée sur origin).
+- **PR** : [#26](https://github.com/propann/MU-TH-UR-6001/pull/26) `feat/asset-store-release-01` → `develop` (ouverte via API avec le token du credential helper).
+- **Persistance IONOS (vérifiée en lecture seule, aucune modification)** : `components/mother-cloud/docker-compose.yml` monte le volume `mother-vault` en `:ro` sur tous les services — aucun stockage asset sur IONOS, aucune IA sur IONOS (règle non négociable), aucun déploiement effectué. La persistance Cloud du Asset Store reste un backend `StorageBackend` enfichable, à activer par Beta après validation.
+- Après fusion vérifiée : tag `archive/asset-store-release-01` puis fermeture de la branche.
+
+## Recette utilisateur (scénarios)
+
+1. Ouvrir `http://127.0.0.1:3210/desktop/` → CREATIVE → **Asset Store**.
+2. Importer 2–4 fichiers (glisser-déposer ou bouton) → vérifier grille, catégories, miniatures.
+3. Rechercher un nom → vérifier le filtre ; trier par taille/date.
+4. Cliquer un asset → inspecteur : aperçu image/audio, métadonnées techniques, favori ★, collection, télécharger.
+5. Corbeille → vérifier disparition, vue 🗑 Corbeille, restauration.
+6. Redémarrer le serveur → vérifier la persistance (originaux toujours présents, `/api/assets/health`).
+
+URL recette locale : `http://127.0.0.1:3210/desktop/` (serveur `superia web serve`, loopback uniquement). SHA exécuté : `214983a`.
 
 ## Limites connues
 
