@@ -4,6 +4,12 @@
 # L'image embarque UNIQUEMENT les artefacts compilés (jamais le dépôt Git, jamais de secrets).
 
 FROM node:22-bookworm-slim AS build
+# SHA de release injecté à la construction (Coolify build arg MOTHER_BUILD_SHA=develop@d8e74c1)
+# pour que /healthz expose un build identifiable même sans .git dans le contexte.
+ARG MOTHER_BUILD_SHA=""
+ARG MOTHER_BUILD_BRANCH=""
+ENV MOTHER_BUILD_SHA=${MOTHER_BUILD_SHA}
+ENV MOTHER_BUILD_BRANCH=${MOTHER_BUILD_BRANCH}
 WORKDIR /src
 COPY components/super-ia/package*.json components/super-ia/tsconfig.json ./components/super-ia/
 COPY components/super-ia/src ./components/super-ia/src

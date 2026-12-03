@@ -16,11 +16,12 @@ const git = (args) => { try { return execFileSync("git", args, { cwd: root, enco
 const info = {
   name: pkg.name,
   version: pkg.version,
-  sha: git(["rev-parse", "HEAD"]),
-  branch: git(["rev-parse", "--abbrev-ref", "HEAD"]),
+  // En conteneur (pas de .git dans le contexte de build) : SHA passé par ARG/ENV (Coolify build arg).
+  sha: process.env.MOTHER_BUILD_SHA || git(["rev-parse", "HEAD"]),
+  branch: process.env.MOTHER_BUILD_BRANCH || git(["rev-parse", "--abbrev-ref", "HEAD"]),
   builtAt: new Date().toISOString(),
   channel: process.env.BUILD_CHANNEL || "development",
-  dirty: git(["status", "--porcelain"]) ? true : false,
+  dirty: process.env.MOTHER_BUILD_SHA ? false : (git(["status", "--porcelain"]) ? true : false),
 };
 mkdirSync(resolve(root, "dist"), { recursive: true });
 writeFileSync(resolve(root, "dist/build-info.json"), JSON.stringify(info, null, 2) + "\n");
