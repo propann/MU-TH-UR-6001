@@ -23,15 +23,18 @@ réelle** ≠ **disponibilité du nœud** ≠ **état réel du service**.
 Extension optionnelle de `ModuleDescriptor` (champ `deployment`, déjà proposé dans l'étude hybride) :
 
 ```ts
+type AppMode = "LOCAL" | "CLOUD" | "HYBRIDE";
+
 deployment?: {
-  platforms: string[];                       // linux-x64, win-x64…
-  modes: ("LOCAL" | "CLOUD" | "HYBRIDE" | "OFFLINE")["required" | "supported"][];
+  platforms: string[];                       // ex. ["linux-x64", "win-x64"]
+  modes: { mode: AppMode; support: "required" | "supported" }[];  // OFFLINE est une capacité, pas un mode
+  offlineCapable: boolean;                   // fonctionne sans aucune requête externe
   localDeps: string[];                       // ex. ["ollama"] pour AI Lab
-  networkDeps: string[];                     // tailscale, mother-link
+  networkDeps: string[];                     // ex. ["tailscale", "mother-link"]
   install: { package: string; entry: string; sizeMiB: number };  // issu de build-local-all
   dataPath: string;                          // var/lib/mother/... (jamais écrasé)
   serviceState?: "running" | "stopped" | "unavailable";
-  rollback: string;                          // "restore mother-pop-os.bak-<ts>"
+  rollback: string;                          // ex. "restore mother-pop-os.bak-<ts>"
 }
 ```
 
@@ -51,14 +54,18 @@ existe sur disque (vérification identique à install-pop-os-user.sh) ; « activ
 
 ## 4. Plan d'implémentation progressif
 
-| Phase | Contenu | Dépendances | Validation |
-|---|---|---|---|
-| P1 | Étendre `ModuleDescriptor.deployment` (optionnel) + remplir Arcade, Sonic, Desktop, Core | aucune | tests registre existants (444/444) |
-| P2 | Vue « Applications » dans Settings Desktop : liste locale + état réel health | P1 | recette 3250, comparaison état affiché/réel |
-| P3 | Inventaire multi-machines via Mother Link 8767 + registre V06 (Alpha, Beta, Gamma) | P1, machines appairées | matrice machine × app × état réel |
-| P4 | Install/update/rollback local automatisé via la chaîne packaging (boutons grisés hors LOCAL) | P2, PR #40 | recette isolée, rollback testé |
-| P5 | Modes CLOUD/HYBRIDE pour les apps qualifiées (hors IA sur IONOS) | P3, déploiement IONOS | recette cloud |
-| P6 | OFFLINE : badge par app selon `offlineCapable`, test déconnexion | P2 | test sans réseau |
+**Harmonisation** : l'ancien plan P1–P6 est remplacé par le plan **APP-01 → APP-07** (section
+DESIGN 01 ci-dessous), qui le couvre intégralement :
+
+| Ancien | Repris par |
+|---|---|
+| P1 (contrat `deployment`) | APP-01 + APP-02 |
+| P2 (vue Applications locale) | APP-03 |
+| P3 (inventaire multi-machines) | APP-05 |
+| P4 (install/update/rollback local) | APP-04 |
+| P5 (modes CLOUD/HYBRIDE) | APP-06 |
+| P6 (badge OFFLINE) | APP-06 |
+| — (config souhaitée par machine) | APP-07 |
 
 Règles : aucune IA sur IONOS ; Quant reste sur 8766, Mother Link sur 8767 ; pas de synchro
 bidirectionnelle incontrôlée des données ; rollback systématique avant toute mise à jour.
@@ -78,8 +85,20 @@ le gestionnaire est une **vue orchestrée** sur ces registres existants.
 Source unique : le `ModuleRegistry` local (`/api/modules`), étendu du champ `deployment`.
 Le catalogue = descripteurs des apps packagées par la chaîne qualifiée
 (`build-local-all.mjs` → `stage-pop-os.sh` → manifeste `build-local-manifest.json`) :
-Core, Desktop, Sonic Studio, Command Arcade (+ modules déclarés `planned-modules.ts`).
-Une app n'existe dans le catalogue que si son paquet est produit et vérifié (4 entrées contrôlées).
+Core, Desktop, Sonic Studio, Command Arcade.
+
+**Trois états distincts, jamais confondus** :
+- **planifié** : `state: "planned"` dans le registre (déclaré, non livré) ;
+- **disponible** : paquet produit et vérifié dans le catalogue (peut être installé) ;
+- **réellement installé** : `deployment.entry` présent sur disque + `INSTALLED.json` à jour
+  (lu, jamais déduit du catalogue).
+
+**Paquet global actuel vs installation applicative indépendante** : le paquet actuel
+(`mother-pop-os-stage.tar.gz`) est un **paquet OS global** — il embarque Core + Desktop + Sonic +
+Arcade atomiquement, sauvegarde/restaure toute l'application (`mother-pop-os.bak-<ts>`).
+L'installation applicative indépendante (cible APP-04+) packagera **chaque app séparément**
+(paquet + manifeste SHA256 par app, backup et rollback par app), tout en restant compatible
+du paquet global pendant la transition.
 
 ## 2.2 Versions
 
@@ -123,8 +142,15 @@ pas de heartbeat reçu — jamais affiché comme sain).
 
 Rejoue la chaîne qualifiée PR #40 sur la machine cible : build vérifié → stage → install avec
 vérification pré/post des 4 entrées → backup `mother-pop-os.bak-<ts>` → **rollback** = restaurer
-le backup le plus récent (testé en recette). Côté distant, le paquet est transféré via Mother
-Link mTLS 8767. Paquet incomplet = rejet avant modification (testé).
+le backup le plus récent (testé en recette).
+
+**Encadrement des opérations distantes** (Mother Link mTLS 8767, jamais de shell arbitraire) :
+- paquets transférés avec **manifeste SHA256 vérifié à réception** (rejet si écart, comme en local) ;
+- **liste blanche d'opérations autorisées** : `install`, `update`, `activate`, `deactivate`,
+  `rollback`, `status` — exécutées uniquement si la machine appelante possède la permission
+  `app-manage` et la route dédiée Mother Link ; aucune commande libre, aucun accès au coffre,
+  aucune inférence IA sur IONOS ;
+- chaque opération distante est **auditée** (qui, quelle app, quel paquet, quel SHA, résultat).
 
 ## 2.8 Permissions de gestion
 
