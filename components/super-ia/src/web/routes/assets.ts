@@ -36,11 +36,27 @@ export async function handleAssetsRoute(
       return true;
     }
     if (path === "/api/assets" && method === "GET") {
-      sendJson(response, 200, { assets: await service.list() });
+      const sp = url.searchParams;
+      sendJson(response, 200, {
+        assets: await service.list({
+          includeTrashed: sp.get("includeTrashed") === "1",
+          category: (sp.get("category") || undefined) as never,
+          collection: sp.get("collection") || undefined,
+          favorite: sp.get("favorite") === "1",
+        }),
+      });
+      return true;
+    }
+    if (path === "/api/assets/categories" && method === "GET") {
+      sendJson(response, 200, { categories: await service.listCategories() });
+      return true;
+    }
+    if (path === "/api/assets/collections" && method === "GET") {
+      sendJson(response, 200, { collections: await service.listCollections() });
       return true;
     }
     if (path === "/api/assets/search" && method === "GET") {
-      sendJson(response, 200, { assets: await service.search(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? 50)) });
+      sendJson(response, 200, { assets: await service.search(url.searchParams.get("q") ?? "", Number(url.searchParams.get("limit") ?? 50), url.searchParams.get("includeTrashed") === "1") });
       return true;
     }
     if (path === "/api/assets/import" && method === "POST") {
@@ -55,6 +71,29 @@ export async function handleAssetsRoute(
         provenance: { source: body.source, tool: "mother-desktop", toolVersion: "0.1.0" },
       });
       sendJson(response, 200, descriptor);
+      return true;
+    }
+    if (path === "/api/assets/import/batch" && method === "POST") {
+      const body = JSON.parse(await readBody(request, 120_000_000) || "{}");
+      if (!Array.isArray(body.files) || !body.files.length || body.files.length > 50) {
+        throw Object.assign(new Error("files doit être un tableau (max 50)."), { status: 400 });
+      }
+      const results: { ok: boolean; descriptor?: unknown; logicalPath?: string; error?: string }[] = [];
+      for (const f of body.files) {
+        try {
+          const bin = Buffer.from(String(f.contentBase64 ?? ""), "base64").subarray(0).toString("latin1");
+          const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+          if (!bytes.byteLength) throw new Error("contentBase64 requis.");
+          const descriptor = await service.putOriginal(String(f.logicalPath ?? ""), bytes, {
+            mime: f.mime, metadata: f.metadata, tags: f.tags, project: f.project,
+            provenance: { source: f.source, tool: "mother-desktop", toolVersion: "0.1.0" },
+          });
+          results.push({ ok: true, descriptor, logicalPath: String(f.logicalPath ?? "") });
+        } catch (error) {
+          results.push({ ok: false, logicalPath: String(f?.logicalPath ?? ""), error: (error as Error).message });
+        }
+      }
+      sendJson(response, 200, { results, imported: results.filter((r) => r.ok).length });
       return true;
     }
     if (path === "/api/assets/backup/manifest" && method === "GET") {
@@ -87,6 +126,36 @@ export async function handleAssetsRoute(
       if (sub === "/metadata" && method === "POST") {
         const body = JSON.parse(await readBody(request, 1_000_000) || "{}");
         sendJson(response, 200, await service.updateMetadata(id, body));
+        return true;
+      }
+      if (sub === "/favorite" && method === "POST") {
+        const body = JSON.parse(await readBody(request, 1_000) || "{}");
+        sendJson(response, 200, await service.setFavorite(id, body.favorite === true));
+        return true;
+      }
+      if (sub === "/collections" && method === "POST") {
+        const body = JSON.parse(await readBody(request, 10_000) || "{}");
+        if (!Array.isArray(body.collections)) throw Object.assign(new Error("collections doit être un tableau."), { status: 400 });
+        sendJson(response, 200, await service.setCollections(id, body.collections));
+        return true;
+      }
+      if (sub === "/trash" && (method === "POST" || method === "DELETE")) {
+        sendJson(response, 200, await service.trash(id));
+        return true;
+      }
+      if (sub === "/restore" && method === "POST") {
+        sendJson(response, 200, await service.restore(id));
+        return true;
+      }
+      if (sub === "/download" && method === "GET") {
+        const bytes = await service.getOriginal(id);
+        if (!bytes) { sendJson(response, 404, { error: "Original absent du backend." }); return true; }
+        const descriptor = await service.getDescriptor(id);
+        const name = (descriptor?.logicalPath.split("/").pop() ?? id).replace(/[^\w.()\[\]-]/g, "_");
+        response.setHeader("Content-Type", descriptor?.mime ?? "application/octet-stream");
+        response.setHeader("Content-Length", String(bytes.byteLength));
+        response.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+        response.end(bytes);
         return true;
       }
       if (sub === "/versions" && method === "GET") { sendJson(response, 200, { versions: await service.listVersions(id) }); return true; }
