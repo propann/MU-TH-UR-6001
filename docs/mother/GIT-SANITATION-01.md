@@ -80,3 +80,9 @@ Contenu **déjà intégré** (ancêtre de la canonique, taggé archive). Recomma
 ### LOT 9 — Manifeste vague 2 (PRÉPARÉ, aucune suppression)
 - 47 branches actuelles → **31 candidates** (liste : `docs/mother/GIT-SANITATION-04-vague2.txt`), après exclusions : main, develop, canonique, recherche Quant (4), coordination, cloud-canonical-desktop, cloud-coolify-autonomy, worktree actif (alpha-creative-finalisation), PR ouvertes (#4-#8).
 - Cible réaliste après vague 2 : **~10 branches**. Tags archive à poser avant suppression, autorisation opérateur requise. Blocages : PR #4-#8 à traiter, coordination cloud.
+
+## GIT-SANITATION-05 — Vague 2 (2026-12-03, base 7d41328)
+- Sauvegarde : bundle `MU-TH-UR-6001-sanitation-05.bundle` vérifié (SHA256 8e56bcbe…), 22 entrées locales intactes.
+- Vérification individuelle des 31 candidates (`GIT-SANITATION-05-verif.txt`) : toutes classe C (non-ancêtres), 0 worktree, 0 PR ouverte parmi elles, tags archive à poser (nommage dashé) avant suppression. Contenu utile déjà récupéré sélectivement en SANITATION-04 ; le reste = rapports/obsolete.
+- **PR #6 (ci/mother-ai-lab)** : contenu intégralement accessible depuis la canonique (ancêtre cb85e60, taggé) → clôture proposée avec le commentaire de convergence (en attente autorisation).
+- **Manifeste définitif** : 31 branches supprimables après tags, 47 → **16 branches** restantes (main, develop, canonique, 4 recherche/Quant, coordination, cloud-canonical-desktop, cloud-coolify-autonomy, alpha-creative-finalisation(worktree), 5 PR ouvertes). Voir GIT-SANITATION-04-vague2.txt + verif.
