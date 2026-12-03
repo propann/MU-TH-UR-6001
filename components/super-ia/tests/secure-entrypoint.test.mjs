@@ -33,7 +33,14 @@ test("l'adresse d'écoute par défaut est la boucle locale et /healthz répond",
       assert.equal(server.host, "127.0.0.1");
       const response = await fetch(`http://127.0.0.1:${server.port}/healthz`);
       assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { ok: true, localOnly: true });
+      const health = await response.json();
+      assert.equal(health.ok, true);
+      assert.equal(health.localOnly, true);
+      // MES-02 LOT 5 : métadonnées de build présentes quand dist/build-info.json existe.
+      if (health.build) {
+        assert.equal(health.build.name, "super-ia");
+        assert.match(health.build.sha, /^[0-9a-f]{40}$/);
+      }
     } finally {
       await server.close();
     }

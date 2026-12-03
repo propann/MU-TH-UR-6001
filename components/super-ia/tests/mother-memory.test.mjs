@@ -24,7 +24,10 @@ test("P1 : par défaut aucune entrée LAN Obsidian n'est ouverte", async () => {
     assert.equal(server.obsidianPort, undefined);
     // Le port privé répond toujours en loopback.
     const health = await (await fetch(`${base}/healthz`)).json();
-    assert.deepEqual(health, { ok: true, localOnly: true });
+    assert.equal(health.ok, true);
+    assert.equal(health.localOnly, true);
+    // MES-02 LOT 5 : clé build présente si dist/build-info.json existe.
+    if (health.build) assert.match(health.build.sha, /^[0-9a-f]{40}$/);
   });
 });
 

@@ -748,7 +748,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       if (request.method === "GET" && url.pathname === "/healthz") {
         // MES-02 LOT 5 : métadonnées de build générées à la construction (dist/build-info.json).
         let build: unknown = null;
-        try { build = JSON.parse(await readFile(resolve(import.meta.dirname, "build-info.json"), "utf8")); } catch {}
+        try { build = JSON.parse(await readFile(resolve(import.meta.dirname, "..", "build-info.json"), "utf8")); } catch {}
         // MES-03 : la clé build n'est présente que si les métadonnées existent (compat tests).
         sendJson(response, 200, build ? { ok: true, localOnly: true, build } : { ok: true, localOnly: true });
         return;
