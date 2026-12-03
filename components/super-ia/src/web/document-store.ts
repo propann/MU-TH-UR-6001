@@ -249,6 +249,8 @@ export class DocumentStore {
     const dst = await this.safeResolveInternal(trashRel);
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
+    // Sidecar : conserve le chemin d'origine pour une restauration fidèle (dossier inclus).
+    await writeFile(`${dst}.json`, JSON.stringify({ original: rel.split(sep).join("/"), deletedAt: new Date().toISOString() }), { encoding: "utf8", mode: 0o600 });
     return { ok: true, trash: trashRel.split(sep).join("/") };
   }
 
@@ -257,18 +259,33 @@ export class DocumentStore {
       const dir = await this.safeResolveInternal(".trash");
       const entries = await readdir(dir, { withFileTypes: true });
       return entries
-        .filter((e) => !e.name.startsWith("."))
+        .filter((e) => !e.name.startsWith(".") && !e.name.endsWith(".json")) // sidecars exclus du listing
         .map((e) => ({ name: e.name, path: `.trash/${e.name}`, type: e.isDirectory() ? "dir" : "file", size: 0, mtime: "" }));
     } catch { return []; }
   }
 
   async restore(trashRel: string): Promise<{ ok: boolean; path: string }> {
     if (!trashRel.startsWith(".trash/")) throw Object.assign(new Error("Chemin de corbeille invalide."), { status: 403 });
-    const name = basename(trashRel);
-    const original = name.replace(/^\d+-/, "");
     const src = await this.safeResolveInternal(trashRel);
+    // Chemin d'origine : sidecar prioritaire, repli legacy (basename à la racine).
+    let original: string | null = null;
+    try {
+      const sidecar = JSON.parse(await readFile(`${src}.json`, "utf8"));
+      if (typeof sidecar.original === "string" && sidecar.original.length < 500) original = sidecar.original;
+    } catch { /* pas de sidecar (legacy) */ }
+    if (!original) original = basename(trashRel).replace(/^\d+-/, "");
+    // safeResolve refuse traversées, chemins réservés et liens symboliques.
     const dst = await this.safeResolve(original);
+    // Collision : jamais d'écrasement.
+    try {
+      await lstat(dst);
+      throw Object.assign(new Error(`Destination existante, restauration refusée : ${original}`), { status: 409 });
+    } catch (e) {
+      if ((e as any)?.status === 409) throw e;
+    }
+    await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
+    await rm(`${src}.json`, { force: true }).catch(() => {});
     return { ok: true, path: original.split(sep).join("/") };
   }
 
