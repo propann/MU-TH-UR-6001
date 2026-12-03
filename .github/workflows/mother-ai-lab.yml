@@ -38,10 +38,8 @@ jobs:
       - uses: actions/setup-go@0e04e6d6a3b4616865bb6f9e2e2805d8c8c9d3d3
         with:
           go-version: "1.23"
-      - name: Build Mother Link (binaire requis par le test V18B des distributions)
-        run: |
-          cd ../mother-link
-          go build -o ../super-ia/distributions/mother-os_2.0.0-local_amd64_workstation/opt/mother/workstation/bin/mother-link .
+      - name: Build des distributions complètes (requis par le test V18B)
+        run: node scripts/build-distributions.mjs
       - name: Syntaxe des scripts d'installation
         run: |
           bash -n install/pi/install.sh
