@@ -21,6 +21,19 @@ Voir aussi `../migration/mother-os-v2/NETWORK-INVENTORY.md` (mesures 2026-12-01 
          LAN 192.168.2.0/24 · mTLS 8767/8766 peer-only
 ```
 
+## Cartographie réelle Tailscale (corrigée 2026-12-03, DELIVERY SPRINT 01)
+
+Noms Tailscale vs rôles mission (ne pas confondre — source du blocage Taildrop) :
+
+| Rôle mission | Hôte physique | Nom Tailscale | IP Tailscale | LAN |
+|---|---|---|---|---|
+| « Alpha » (station Xeon, cette machine) | PC fixe Pop!_OS | **mother-alpha** | 100.67.97.17 | 192.168.2.132 |
+| « Beta » (ThinkPad) | ThinkPad | **mother-beta** | 100.72.170.51 | — |
+| Gamma | PC Windows RTX 4060 Ti | mother-gamma | 100.70.76.71 | — |
+| Cloud | IONOS | mother-cloud | 100.95.193.27 | 87.106.53.52 |
+
+Conséquence : un Taildrop envoyé à « mother-beta » arrive sur le **ThinkPad**, pas sur le PC fixe. Les transferts Gamma destinés au PC fixe doivent cibler `mother-alpha` (100.67.97.17).
+
 ## États (jamais confondus)
 
 détectée / joignable / enrôlée / authentifiée / autorisée / disponible / hors ligne / révoquée.
