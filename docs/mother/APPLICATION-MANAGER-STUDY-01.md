@@ -62,3 +62,93 @@ existe sur disque (vérification identique à install-pop-os-user.sh) ; « activ
 
 Règles : aucune IA sur IONOS ; Quant reste sur 8766, Mother Link sur 8767 ; pas de synchro
 bidirectionnelle incontrôlée des données ; rollback systématique avant toute mise à jour.
+
+---
+
+# DESIGN 01 — Application Manager (complète l'étude ci-dessus, même architecture)
+
+Références lues : `ARCHITECTURE-APPLICATIVE-HYBRIDE.md`, `RELEASE-ENGINEERING-01.md`,
+`src/core/modules/types.ts` + `registry.ts` (ModuleDescriptor V05 / ModuleInventoryEntry),
+registre des machines V06 (`src/link/capabilities.ts` : MachineDescriptor, MachineState
+`online|busy|degraded|offline`, JobCapability, CapabilityQuery). Aucune seconde architecture :
+le gestionnaire est une **vue orchestrée** sur ces registres existants.
+
+## 2.1 Catalogue applicatif
+
+Source unique : le `ModuleRegistry` local (`/api/modules`), étendu du champ `deployment`.
+Le catalogue = descripteurs des apps packagées par la chaîne qualifiée
+(`build-local-all.mjs` → `stage-pop-os.sh` → manifeste `build-local-manifest.json`) :
+Core, Desktop, Sonic Studio, Command Arcade (+ modules déclarés `planned-modules.ts`).
+Une app n'existe dans le catalogue que si son paquet est produit et vérifié (4 entrées contrôlées).
+
+## 2.2 Versions
+
+- **Disponible** : version du paquet/catalogue (release) — champ `version` du descripteur + manifeste de build.
+- **Réellement installée** : `etc/INSTALLED.json` + `dist/build-info.json` (sha) lus sur disque,
+  jamais supposée depuis le catalogue. Écart affiché comme « mise à jour disponible ».
+
+## 2.3 Configuration souhaitée par machine
+
+Table `machines.json` (existant) étendue d'un bloc `apps` par machine :
+`{ appId: { mode: "LOCAL"|"CLOUD"|"HYBRIDE", enabled: bool, pinnedVersion?: string } }`.
+La configuration souhaitée est un **désir** ; elle ne produit aucun effet tant qu'elle n'est
+pas appliquée par une opération d'installation/mise à jour explicite.
+
+## 2.4 État réel des services
+
+Croisement de trois sources, jamais confondues :
+- `health()` du module (sonde locale) → `sain` / `degraded` ;
+- heartbeat + `MachineState` V06 via Mother Link → machine `online|offline` ;
+- `serviceState` remonté par le paquet installé.
+
+**Distinction d'affichage obligatoire** : `SAIN` (health.ok && service running),
+`INDISPONIBLE` (health.ok === false ou machine offline), `NON VÉRIFIÉ` (pas de sonde exécutée,
+pas de heartbeat reçu — jamais affiché comme sain).
+
+## 2.5 Modes
+
+- **LOCAL** : app servie par la machine elle-même (défaut Alpha/Beta/Gamma).
+- **CLOUD** : app servie par IONOS (web/API/auth/documents uniquement — **aucune IA sur IONOS**).
+- **HYBRIDE** : UI locale + calcul distant (ex. traitements GPU déportés sur Gamma via V06).
+- **OFFLINE** : capacité, pas un mode réseau — `offlineCapable: true` si l'app fonctionne sans
+  aucune requête externe (Arcade et Sonic Studio déjà qualifiées 100 % hors ligne).
+
+## 2.6 Dépendances et ressources
+
+`dependencies` (modules) + `deployment.localDeps` (moteurs ex. ollama) + `networkDeps`
+(tailscale, mother-link) + ressources (`cpu`, `ramMiB`, `gpuVramMiB`) comparées au
+`MachineDescriptor` de la machine cible avant toute installation.
+
+## 2.7 Installation, mise à jour, rollback
+
+Rejoue la chaîne qualifiée PR #40 sur la machine cible : build vérifié → stage → install avec
+vérification pré/post des 4 entrées → backup `mother-pop-os.bak-<ts>` → **rollback** = restaurer
+le backup le plus récent (testé en recette). Côté distant, le paquet est transféré via Mother
+Link mTLS 8767. Paquet incomplet = rejet avant modification (testé).
+
+## 2.8 Permissions de gestion
+
+Réutilise le champ `permissions` du descripteur + ACL existantes : `modules-inventory` (voir),
+`link-inspect` (état distant), nouvelle permission `app-manage` (installer/mettre à jour/
+activer/rollback) — à ajouter au type `Permission` le moment venu. Un nœud distant n'exécute
+que les opérations pour lesquelles la machine appelante est autorisée.
+
+## 2.9 Application pilote : Command Arcade
+
+Arcade est le pilote : paquet autonome (dist ~2,8 Mo, 12 musiques embarquées), 100 % OFFLINE,
+données en localStorage (`tr9_tssr_*`), served sur `/arcade`. Premier lot APP-04 ciblera Arcade.
+
+## Plan APP-01 → APP-07
+
+| Lot | Contenu | Sortie |
+|---|---|---|
+| APP-01 | Étendre `ModuleDescriptor` avec `deployment` (optionnel, rétrocompatible) + permission `app-manage` | contrat typé, tests registre 444/444 toujours verts |
+| APP-02 | Remplir `deployment` pour Core, Desktop, Sonic, **Arcade (pilote)** | descripteurs complets, health réels |
+| APP-03 | Vue catalogue dans Settings Desktop : apps, version disponible vs installée, état SAIN/INDISPONIBLE/NON VÉRIFIÉ | recette 3250, états comparés au réel |
+| APP-04 | Opérations Arcade pilotes : activer/désactiver, install/update/rollback local via chaîne PR #40 | recette isolée, rollback prouvé |
+| APP-05 | Inventaire multi-machines (Alpha/Beta/Gamma) via Mother Link 8767 + registre V06 | matrice machine × app × état réel |
+| APP-06 | Modes CLOUD/HYBRIDE pour apps web qualifiées (hors IA sur IONOS) + badge OFFLINE | recette cloud, test déconnexion |
+| APP-07 | Config souhaitée par machine (`machines.json` + bloc apps) appliquée explicitement, audit des changements | doc + recette |
+
+Contraintes : pas d'implémentation dans cette mission, production inchangée, aucune branche
+supplémentaire, consolidation Windows Gamma non reprise.
