@@ -79,3 +79,29 @@ mother-private 10.0.4.2) sans label `traefik.docker.network` → Traefik choisis
 Restaurer `/root/cloud-recovery-01-backup-1796280332/docker-compose.yaml` puis
 `docker compose up -d --no-deps mother-gateway`, ou redéployer le commit 5f27c99 via Coolify ID 8.
 Volumes non touchés ; autres applications non modifiées.
+
+## CLOUD-HARDENING-01 — Durcissement IONOS (2026-12-03)
+
+### LOT 1 — Secrets
+- `.env` app ID 8 : 644 → **640 root:9999** (Coolify tourne en uid/gid 9999 ; lecture vérifiée OK pour 9999, refusée pour les autres). Le répertoire `applications/` est monté rw dans le conteneur Coolify.
+- Scan Git : aucune valeur de secret dans l'historique ni les docs.
+
+### LOT 2 — Sauvegardes (vérifiées)
+- Archive `/data/coolify/backups/cloud-hardening/mother-backup-20261203-065259.tar.gz` :
+  volumes mother-state / mother-vault / wg-config + config app (compose, .env, gateway) + digests images.
+- Intégrité : `SHA256-*.txt` (vérifié OK). Rotation : garde 7 archives. Perms 600, dir 700.
+- **Restauration qualifiée en isolé** (`/tmp/restore-test`) : sha256 OK, volumes byte-identiques (15 fichiers), config restaurée — données réelles non touchées.
+- **Copie hors serveur** : `/home/azoth/backups-ionos/` sur Beta (sha256 identique 28834e6d…).
+
+### LOT 3 — Plan réseau (à présenter à l'opérateur, AUCUN changement appliqué)
+Constat : UFW autorise 22/80/443/8000 ; docker-proxy écoute 0.0.0.0 sur **8000, 6001, 6002, 8080** (6001/6002/8000 joignables publiquement ; 8080 filtré). 13 règles NAT Docker.
+Plan proposé : réserver 8000/6001/6002/8080 au réseau Tailscale — `ufw allow in on tailscale0` puis `ufw deny 8000,6001,6002,8080/tcp` (hors tailscale0), après vérification que Coolify Realtime (6001/6002) reste joignable via Tailscale pour l'admin. Rollback : supprimer les règles dans l'ordre inverse. Ne jamais fermer 22 avant d'avoir prouvé l'accès admin Tailscale.
+
+### LOT 4 — Autonomie Cloud / IA locales
+- `/api/chat/models` → 503 car le core cloud interroge Ollama en loopback (absent côté cloud) — état réel, non simulé.
+- Moteurs réels : Beta 11434 (4 modèles, en ligne), Alpha 11434 loopback. Contrat existant : pont cloud `Caddyfile.cloud-bridge` → `https://mother-alpha.tail872a97.ts.net` (Serve 443, tailnet-only) — aucune nouvelle passerelle nécessaire ; Ollama jamais exposé sur Internet.
+- Desktop reste pleinement navigable IA hors ligne (qualifié en Chromium sur le domaine).
+
+### LOT 5 — Livraison (préparée, non déployée)
+- SHA qualifié cible : branche canonique `integration/nostromo-v2-unified` (label Traefik présent, tests 4/4) ; production actuelle 5f27c99 + label.
+- Procédure in-place app ID 8 : changer la branche source → redeploy → checks (volumes identiques, auth 401/200, /desktop 200, assets 200) ; rollback = redeploy 5f27c99. La convergence (mother-functional-v2) n'est PAS déployée tant qu'elle n'est pas qualifiée.

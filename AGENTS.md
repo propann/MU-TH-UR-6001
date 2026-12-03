@@ -60,3 +60,13 @@ Règles impératives pour tous les agents, sans exception :
 |---|---|---|---|---|
 | CONSOLIDATION-01 | docs/consolidation-01 | 0a87107 | cartographie OK | base convergence = c822745 |
 | GOVERNANCE-01 / CONSOLIDATION-02 | integration/nostromo-v2-unified | 8fbed53+ | LOT 0 (gouvernance) + LOT 1 (recette 3250 isolée de ~/.superia, sauvegardée, baseline 10/10) + LOT 2 partiel : alpha-creative-finalisation @7e79487 intégré (build OK, tests 10/10, recette 3250: desktop/sonic/arcade/healthz/models 200) | auth-02-activation, cloud-canonical-desktop, cloud-coolify-autonomy : BLOQUÉS (touchent components/mother-cloud/, coordination ChatGPT requise) ; LOT 4/5 non exécutés (attente opérateur) |
+
+## Gouvernance Cloud (CLOUD-HARDENING-01, 2026-12-03)
+
+- Une seule application Coolify Mother (ID 8, UUID y114azzk2mof33m88id7qfaj) : jamais de seconde app.
+- Une seule branche canonique de convergence : `integration/nostromo-v2-unified` ; une seule version de production identifiée (SHA consigné dans CONSOLIDATION-02.md).
+- Aucun déploiement concurrent ; aucun rapport dans une branche dédiée ; aucun développement parallèle d'une fonction existante.
+- Réservation obligatoire du périmètre d'intervention (Cloud = IONOS app ID 8 + configs IONOS) ; vérifier `git fetch` + état des branches avant chaque opération.
+- Correctifs réseau Cloud : label `traefik.docker.network=coolify` obligatoire sur mother-gateway (test de non-régression dans components/mother-cloud/tests/).
+- Secrets : `.env` IONOS en 640 root:9999 ; jamais de secret dans Git, logs ou rapports.
+- Sauvegardes : archive chiffrée en intégrité sha256 + copie hors serveur + restauration vérifiée en isolé avant déclaration de fonctionnement.
