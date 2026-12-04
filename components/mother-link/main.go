@@ -95,6 +95,8 @@ func (a *agent) verified(ctx context.Context,name string)bool{
 }
 func fail(w http.ResponseWriter,status int,msg string){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(map[string]string{"error":msg})}
 func (a *agent) ServeHTTP(w http.ResponseWriter,r *http.Request){
+ // Sans certificat client valide, la négociation TLS échoue en amont (pas de réponse HTTP) ;
+ // ce 401 ne couvre que le cas r.TLS==nil (requête non TLS).
  if r.TLS==nil || len(r.TLS.VerifiedChains)==0{fail(w,401,"certificat client requis");return}
  if a.quant!=nil && len(r.TLS.PeerCertificates)>0 && sha256.Sum256(r.TLS.PeerCertificates[0].Raw)==a.quant.identity {a.quant.serve(w,r);return}
  if strings.HasPrefix(r.URL.Path,"/v1/quant/")||r.URL.Path=="/v1/services"{fail(w,403,"identité Quant dédiée requise");return}
@@ -195,9 +197,12 @@ var errAddressLost=errors.New("adresse d'écoute retirée")
 var addrPollInterval=2*time.Second
 var addrMaxBackoff=30*time.Second
 
+// interfaceAddrs est indirect pour permettre les tests de simulation d'interfaces.
+var interfaceAddrs=net.InterfaceAddrs
+
 func localHasAddress(ip net.IP)bool{
  if ip==nil{return false}
- addrs,e:=net.InterfaceAddrs();if e!=nil{return false}
+ addrs,e:=interfaceAddrs();if e!=nil{return false}
  for _,a:=range addrs{
   switch v:=a.(type){
   case *net.IPNet:if v.IP.Equal(ip){return true}
@@ -210,21 +215,22 @@ func sleepCtx(ctx context.Context,d time.Duration)error{
  t:=time.NewTimer(d);defer t.Stop()
  select{case <-ctx.Done():return ctx.Err();case <-t.C:return nil}
 }
-func nextBackoff(cur time.Duration)time.Duration{
- cur*=2;if cur>addrMaxBackoff{cur=addrMaxBackoff};return cur
+func nextBackoff(cur,max time.Duration)time.Duration{
+ cur*=2;if cur>max{cur=max};return cur
 }
 
 // waitForAddress bloque jusqu'à ce que l'adresse d'écoute soit présente sur une interface locale.
 // Jamais de repli sur une écoute générale : l'adresse explicite reste requise.
-func waitForAddress(ctx context.Context,ip net.IP)error{
+// poll et max sont lus une seule fois par l'appelant (pas de lecture concurrente des globales).
+func waitForAddress(ctx context.Context,ip net.IP,poll,max time.Duration)error{
  if localHasAddress(ip){return nil}
  log.Printf("Mother Link : adresse %s absente, état waiting-network",ip)
- backoff:=addrPollInterval
+ backoff:=poll
  for{
   if e:=sleepCtx(ctx,backoff);e!=nil{return e}
   if localHasAddress(ip){log.Printf("Mother Link : adresse %s disponible, reprise du bind",ip);return nil}
   log.Printf("Mother Link : waiting-network pour %s, prochaine vérification dans %s",ip,backoff)
-  backoff=nextBackoff(backoff)
+  backoff=nextBackoff(backoff,max)
  }
 }
 func serveReady(ctx context.Context,path string,ready,stopping func())error{
@@ -232,18 +238,21 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
  cert,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil{return e}
  s.TLSConfig.Certificates=[]tls.Certificate{cert}
  host,_,_:=net.SplitHostPort(s.Addr);ip:=net.ParseIP(host)
+ poll,max:=addrPollInterval,addrMaxBackoff
  for{
   if ctx.Err()!=nil{return nil}
   // Arrêt demandé pendant l'attente réseau : sortie propre (exit 0), aucun crash-loop systemd.
-  if e:=waitForAddress(ctx,ip);e!=nil{return nil}
+  if e:=waitForAddress(ctx,ip,poll,max);e!=nil{return nil}
   listener,e:=net.Listen("tcp",s.Addr)
   if e!=nil{
    if ctx.Err()!=nil{return nil}
-   log.Printf("Mother Link : bind %s impossible (%v), attente de l'adresse avec temporisation progressive",s.Addr,e)
-   if e:=waitForAddress(ctx,ip);e!=nil{return nil}
+   // Erreur temporaire (adresse pas encore là, port occupé) : temporisation bornée, jamais de boucle tight.
+   // Les erreurs permanentes de configuration sont déjà rejetées par validConfig avant cette boucle.
+   log.Printf("Mother Link : bind %s impossible (%v), temporisation %s avant nouvelle tentative",s.Addr,e,max)
+   if e:=sleepCtx(ctx,max);e!=nil{return nil}
    continue
   }
-  e=serveListener(ctx,s,c,listener,ip,ready,stopping)
+  e=serveListener(ctx,s,c,listener,ip,poll,ready,stopping)
   _=listener.Close()
   if errors.Is(e,errAddressLost){
    log.Printf("Mother Link : adresse %s perdue (changement réseau), retour en waiting-network",host)
@@ -252,7 +261,7 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
   return e
  }
 }
-func serveListener(ctx context.Context,s *http.Server,c config,listener net.Listener,ip net.IP,ready,stopping func())error{
+func serveListener(ctx context.Context,s *http.Server,c config,listener net.Listener,ip net.IP,poll time.Duration,ready,stopping func())error{
  s.BaseContext=func(net.Listener)context.Context{return ctx}
  done:=make(chan struct{});defer close(done)
  stopped:=make(chan struct{})
@@ -263,7 +272,7 @@ func serveListener(ctx context.Context,s *http.Server,c config,listener net.List
  // Surveillance de la perte de l'adresse : on ferme le listener uniquement, jamais d'écoute générale.
  addressLost:=make(chan struct{});var lostOnce sync.Once
  go func(){
-  t:=time.NewTicker(addrPollInterval);defer t.Stop()
+  t:=time.NewTicker(poll);defer t.Stop()
   for{
    select{
    case <-done:return
