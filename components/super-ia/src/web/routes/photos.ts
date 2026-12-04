@@ -1,4 +1,5 @@
 import type { PhotoService } from "../../photo/service.js";
+import { photoStoragePolicy } from "../../photo/storage-policy.js";
 
 /**
  * V15 — Mother Photo Lab : API HTTP (loopback).
@@ -34,9 +35,16 @@ export async function handlePhotosRoute(
 ): Promise<boolean> {
   const path = url.pathname;
   const method = request.method;
+  // Politique de stockage local (décision opérateur) : sur le profil Cloud IONOS,
+  // AUCUN import ni traitement photographique n'est accepté côté serveur (403).
+  const storage = photoStoragePolicy();
+  if (!storage.allowed && method !== "GET") {
+    sendJson(response, 403, { ok: false, storageAvailable: false, error: storage.reason });
+    return true;
+  }
   try {
     if (path === "/api/photos/health" && method === "GET") {
-      sendJson(response, 200, { ok: true, jobTypes: await service.jobTypes() });
+      sendJson(response, 200, { ok: true, storageAvailable: storage.allowed, jobTypes: await service.jobTypes() });
       return true;
     }
     if (path === "/api/photos/verify" && method === "GET") {

@@ -12,7 +12,7 @@
  * sauvegarde par empreintes.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import type { AssetCategory, AssetDescriptor, AssetId, AssetStore, DerivativeJob, PreviewKind, ProvenanceRecord } from "./contracts.js";
 import type { CreativeRecipe, RecipeOp } from "./contracts.js";
@@ -20,6 +20,41 @@ import type { StorageBackend } from "./backends/types.js";
 
 const ID_RE = /^[0-9a-f]{64}$/;
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+/** Limite relevée pour les originaux RAW/TIFF 16 bits (cohérente avec le plafond LibRaw de 300 Mo). */
+export const MAX_RAW_IMPORT_BYTES = 300 * 1024 * 1024;
+
+let atomicSeq = 0;
+const RETRY_RENAME_CODES = new Set(["EPERM", "EACCES", "EEXIST", "EBUSY", "ENOTEMPTY"]);
+const ATOMIC_MAX_TRIES = 5;
+
+/**
+ * Écriture atomique robuste (Windows) : tmp unique, rename avec retries bornés en cas de
+ * verrouillage temporaire (EPERM/EACCES/...). En cas d'échec définitif, le tmp est nettoyé,
+ * l'ANCIENNE destination est laissée intacte (rename jamais effectué) et l'erreur est relancée.
+ * L'existence de la destination n'est JAMAIS considérée comme preuve de succès.
+ */
+export async function writeFileAtomicRetried(
+  path: string,
+  content: string,
+  renameFn: (typeof rename) = rename,
+): Promise<void> {
+  const tmp = `${path}.tmp-${process.pid}-${++atomicSeq}-${Math.random().toString(36).slice(2, 8)}`;
+  await writeFile(tmp, content, "utf8");
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await renameFn(tmp, path);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (RETRY_RENAME_CODES.has(code) && attempt < ATOMIC_MAX_TRIES) {
+        await new Promise((r) => setTimeout(r, 40 * attempt));
+        continue;
+      }
+      await unlink(tmp).catch(() => {});
+      throw error;
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Classification des ressources (ASSET-STORE-RELEASE-01).
@@ -182,13 +217,12 @@ export class AssetService implements AssetStore {
   private persistLock: Promise<void> = Promise.resolve();
 
   private async persist(): Promise<void> {
-    // Sérialise les écritures d'index et utilise un tmp unique (concurrence import batch).
+    // Sérialise les écritures d'index ; écriture atomique avec retries bornés (Windows).
     const run = this.persistLock.then(async () => {
       await mkdir(dirname(this.indexPath), { recursive: true });
-      const tmp = `${this.indexPath}.tmp-${process.pid}-${++this.persistSeq}`;
-      await writeFile(tmp, JSON.stringify(this.index, null, 2));
-      await rename(tmp, this.indexPath);
+      await writeFileAtomicRetried(this.indexPath, JSON.stringify(this.index, null, 2));
     });
+    // La file reste utilisable après un échec ; l'erreur est remontée à l'appelant via `run`.
     this.persistLock = run.catch(() => {});
     return run;
   }
@@ -203,9 +237,10 @@ export class AssetService implements AssetStore {
     if (!/\.[A-Za-z0-9]{1,10}$/.test(p)) throw new Error("Chemin logique invalide (extension requise).");
   }
 
-  async putOriginal(logicalPath: string, bytes: Uint8Array, meta: Omit<Partial<AssetDescriptor>, "id" | "sha256" | "provenance" | "createdAt"> & { provenance?: Partial<ProvenanceRecord> }): Promise<AssetDescriptor> {
+  async putOriginal(logicalPath: string, bytes: Uint8Array, meta: Omit<Partial<AssetDescriptor>, "id" | "sha256" | "provenance" | "createdAt"> & { provenance?: Partial<ProvenanceRecord> }, opts: { maxBytes?: number } = {}): Promise<AssetDescriptor> {
     this.checkLogicalPath(logicalPath);
-    if (bytes.length > MAX_IMPORT_BYTES) throw new Error(`Asset trop volumineux (max ${MAX_IMPORT_BYTES / 1048576} Mo).`);
+    const maxBytes = opts.maxBytes ?? MAX_IMPORT_BYTES;
+    if (bytes.length > maxBytes) throw new Error(`Asset trop volumineux (max ${maxBytes / 1048576} Mo).`);
     const id = sha256Hex(bytes);
     await this.backend.putOriginal(id, bytes);
     const now = new Date().toISOString();

@@ -1,8 +1,8 @@
-import React from 'react';
-import { CheckSquare, Square } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckSquare, ChevronDown, ChevronRight, Square } from 'lucide-react';
 import type { CommandCategory } from '../engine/types';
 import { getCategoryTheme } from '../themes/systemThemes';
-import { LEARNING_PATHS, sameSelection } from '../engine/deckSelection';
+import { CATEGORY_FAMILIES, LEARNING_PATHS, sameSelection } from '../engine/deckSelection';
 
 /**
  * @file DeckPicker.tsx
@@ -102,6 +102,30 @@ export const DeckPicker: React.FC<DeckPickerProps> = ({
 
   const paths = LEARNING_PATHS.filter((p) => p.categories.some((c) => categories.includes(c)));
 
+  // Familles dépliables : uniquement les familles ayant au moins un domaine disponible.
+  const families = CATEGORY_FAMILIES.map((f) => ({
+    ...f,
+    categories: f.categories.filter((c) => categories.includes(c)),
+  })).filter((f) => f.categories.length > 0);
+
+  // État déplié : ouvert par défaut si la famille contient une sélection active.
+  const [open, setOpen] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      families.map((f) => [
+        f.id,
+        f.categories.some((c) => selected.has(c)),
+      ])
+    )
+  );
+
+  const toggleFamily = (fam: { categories: CommandCategory[] }) => {
+    const next = new Set(selected);
+    const allSelected = fam.categories.every((c) => next.has(c));
+    if (allSelected) fam.categories.forEach((c) => next.delete(c));
+    else fam.categories.forEach((c) => next.add(c));
+    onChange(next);
+  };
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -136,19 +160,70 @@ export const DeckPicker: React.FC<DeckPickerProps> = ({
           Tout décocher
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 sm:pl-[78px]">
-        {categories.map((cat) => {
-          const theme = getCategoryTheme(cat);
+
+      {/* Domaines regroupés par familles dépliables, avec case à cocher par famille */}
+      <div className="space-y-1.5 sm:pl-[78px]">
+        {families.map((fam) => {
+          const total = fam.categories.length;
+          const selectedCount = fam.categories.filter((c) => selected.has(c)).length;
+          const allSelected = selectedCount === total;
+          const someSelected = selectedCount > 0;
+          const isOpen = open[fam.id] ?? someSelected;
           return (
-            <CheckChip
-              key={cat}
-              label={cat}
-              checked={selected.has(cat)}
-              onToggle={() => toggle(cat)}
-              swatchClass={theme.swatchBgClass}
-              activeClass={theme.activeBgClass}
-              count={counts?.[cat]}
-            />
+            <div key={fam.id} className="rounded-xs border-2 border-[#353E6B] bg-[#0F1122]">
+              <div className="flex items-center gap-1.5 px-2 py-1">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={allSelected ? true : someSelected ? 'mixed' : false}
+                  title={allSelected ? 'Tout décocher cette famille' : 'Tout cocher cette famille'}
+                  onClick={() => toggleFamily(fam)}
+                  className={`p-0.5 rounded-xs cursor-pointer ${allSelected ? 'text-[#38BDF8]' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  {allSelected ? (
+                    <CheckSquare className="w-4 h-4" aria-hidden="true" />
+                  ) : someSelected ? (
+                    <span className="w-4 h-4 rounded-[2px] border-2 border-[#38BDF8] bg-[#38BDF8]/40 inline-block" aria-hidden="true" />
+                  ) : (
+                    <Square className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen((o) => ({ ...o, [fam.id]: !isOpen }))}
+                  aria-expanded={isOpen}
+                  className="flex-1 flex items-center gap-1.5 text-left text-xs font-bold text-slate-100 cursor-pointer py-0.5"
+                >
+                  {isOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{fam.label}</span>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                    {selectedCount}/{total}
+                  </span>
+                </button>
+              </div>
+              {isOpen && (
+                <div className="flex flex-wrap items-center gap-1.5 px-2 pb-2 pl-7">
+                  {fam.categories.map((cat) => {
+                    const theme = getCategoryTheme(cat);
+                    return (
+                      <CheckChip
+                        key={cat}
+                        label={cat}
+                        checked={selected.has(cat)}
+                        onToggle={() => toggle(cat)}
+                        swatchClass={theme.swatchBgClass}
+                        activeClass={theme.activeBgClass}
+                        count={counts?.[cat]}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

@@ -36,6 +36,7 @@ import { AssetService } from "../creative/asset-service.js";
 import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
 import { PhotoService } from "../photo/service.js";
+import { isCloudProfile } from "../photo/storage-policy.js";
 import { handlePhotosRoute } from "./routes/photos.js";
 import { handleDarkroomRoute } from "./routes/darkroom.js";
 import { DarkroomService } from "../darkroom/service.js";
@@ -47,7 +48,7 @@ import { ConnectService } from "../link/connect/service.js";
 import { handleConnectRoute } from "./routes/connect.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
-import { ChatNodePool, configuredChatTargets } from "./chat-node-pool.js";
+import { ChatNodePool, configuredChatTargets, localNodeLabel } from "./chat-node-pool.js";
 import { configuredLinkTargets, inspectLink, inspectLinkTelemetry, inspectLocalGpu } from "./mother-link.js";
 import { renderMusicalNote } from "./musical-note.js";
 import { quantTools, quantSchema, quantRead, quantEnabled, quantForChat } from "./quant-tools.js";
@@ -980,8 +981,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
 
       if (url.pathname === "/api/ai/metrics" && request.method === "GET") {sendJson(response,200,motherMetrics.snapshot());return;}
       if (url.pathname === "/api/ai/nodes" && request.method === "GET") {
-        const nodes=await Promise.all(([11434,11435] as const).map(async port=>{
-          const name=port===11434?"Pop!_OS":"Windows";
+        const localPorts=([11434,11435] as const).filter((p)=>p===11434||targets.some((t)=>t.port===p));
+        const nodes=await Promise.all(localPorts.map(async port=>{
+          const name=port===11434?(process.platform==="win32"?os.hostname():"Pop!_OS"):"Windows";
           try{
             const query=async(path:string)=>{const res=await fetch("http://127.0.0.1:"+port+path,{redirect:"error",signal:AbortSignal.timeout(2500)});if(!res.ok)throw Error("HTTP "+res.status);return res.json();};
             const [inventory,runtime,gpus]=await Promise.all([query("/api/tags"),query("/api/ps"),port===11434?inspectLocalGpu():Promise.resolve(null)]);
@@ -1085,6 +1087,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           for(const candidate of candidates){try{lease=await chatPool.acquire(candidate,clientAbort.signal);model=candidate;break;}catch{if(clientAbort.signal.aborted)throw Error("Requête annulée.");}}
           if(!lease)throw Error("Aucun modèle automatique validé et disponible.");
         }else if(chatPool) lease=await chatPool.acquire(model,clientAbort.signal);
+        // Profil Cloud IONOS : aucune inférence locale (Ollama 127.0.0.1) ni fallback externe.
+        // Seule une orchestration distante via Mother Link (lease.node renseigné) est autorisée.
+        if (isCloudProfile() && !(lease && lease.node)) {
+          lease?.release();
+          sendJson(response, 503, { ok: false, error: "Inférence locale interdite sur le profil Cloud IONOS — cible distante Mother Link (Alpha/Gamma) requise, aucun fallback externe." });
+          return true;
+        }
         const nodeMs=Date.now()-startedAt;
         const saveConversation = async (answer: string, paths: string[]) => {
           if (!conversationId) return null;
@@ -1157,7 +1166,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         }
         const contextMs=Date.now()-contextStarted;
         let loadMs=0,promptMs=0,evalMs=0,evalTokens=0,toolMs=0,firstTextMs:number|null=null;
-        const timing=()=>({node:lease?.node??"pop-os",automatic,ragWarning,profile:policy.quick?"quick":identityOnly?"identity":"normal",toolsAvailable:availableTools.length,nodeMs,contextMs,loadMs,promptMs,evalMs,toolMs,firstTextMs,totalMs:Date.now()-startedAt,tokensPerSecond:evalMs>0?Math.round(evalTokens*1000/evalMs*100)/100:null,toolTurns});
+        const timing=()=>({node:lease?.node??localNodeLabel(11434),automatic,ragWarning,profile:policy.quick?"quick":identityOnly?"identity":"normal",toolsAvailable:availableTools.length,nodeMs,contextMs,loadMs,promptMs,evalMs,toolMs,firstTextMs,totalMs:Date.now()-startedAt,tokensPerSecond:evalMs>0?Math.round(evalTokens*1000/evalMs*100)/100:null,toolTurns});
         const ollamaOptions = {
           temperature,
           num_predict: maxTokens,
@@ -1266,7 +1275,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
               ? "Le modèle a atteint la limite de génération dans son raisonnement avant de produire une réponse. Augmente la longueur maximale, puis réessaie."
               : "Le modèle n’a renvoyé aucun texte. Réessaie avec une autre longueur ou un autre modèle.";
             writeChatEvent(response, { type: "error", error });
-            writeChatEvent(response, { type: "done", model, node:lease?.node??"pop-os",toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+            writeChatEvent(response, { type: "done", model, node:lease?.node??localNodeLabel(11434),toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
             response.end();
             return;
           }
@@ -1277,7 +1286,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           if (savedConversation) writeChatEvent(response,{ type:"conversation",conversation:savedConversation });
           if (finalText && !streamedRound) writeChatEvent(response, { type: "delta", text: finalText });
           if (payload?.done_reason === "length") writeChatEvent(response, { type: "truncated" });
-          writeChatEvent(response, { type: "done", model, node:lease?.node??"pop-os",toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+          writeChatEvent(response, { type: "done", model, node:lease?.node??localNodeLabel(11434),toolCompatibilityFallback, usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
           response.end();
           return;
         }
@@ -1285,7 +1294,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         if (!message) throw new Error("Ollama n'a renvoyé aucun texte.");
         const savedConversation = await saveConversation(message,[...citedPaths]);
         const stats=timing();motherMetrics.record(model,stats,payload?.done_reason==="length");console.info("MOTHER_TIMING "+JSON.stringify({model,...stats}));
-        sendJson(response, 200, { provider, model, node:lease?.node??"pop-os",toolCompatibilityFallback, message, truncated:payload?.done_reason==="length",ragWarning,timing:timing(), conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
+        sendJson(response, 200, { provider, model, node:lease?.node??localNodeLabel(11434),toolCompatibilityFallback, message, truncated:payload?.done_reason==="length",ragWarning,timing:timing(), conversation:savedConversation, sources: [...citedPaths], usage: { promptTokens: Number(payload.prompt_eval_count || 0), completionTokens: Number(payload.eval_count || 0), totalTokens: Number(payload.prompt_eval_count || 0) + Number(payload.eval_count || 0) } });
         return;
         } finally { lease?.release(); response.off?.("close",onClientClose);if (conversationId) conversationLocks.delete(conversationId); }
       }

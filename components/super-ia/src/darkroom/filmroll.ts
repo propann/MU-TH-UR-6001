@@ -1,4 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+
+import { writeFileAtomicRetried } from "../creative/asset-service.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
@@ -71,13 +73,14 @@ export class FilmRollStore {
 
   private persistQueue: Promise<void> = Promise.resolve();
   private persist(): Promise<void> {
-    // sérialise les écritures (évite la course rename sur le même .tmp)
-    this.persistQueue = this.persistQueue.then(async () => {
-      const tmp = this.file + ".tmp";
-      await writeFile(tmp, JSON.stringify({ rolls: [...this.rolls.values()] }, null, 2), "utf8");
-      await rename(tmp, this.file);
-    });
-    return this.persistQueue;
+    // Écriture atomique avec retries bornés (writeFileAtomicRetried) : en cas d'échec
+    // définitif, l'ancienne version reste intacte et l'erreur est remontée via `run` ;
+    // la file d'écriture reste utilisable (persistQueue assainie).
+    const run = this.persistQueue.then(() =>
+      writeFileAtomicRetried(this.file, JSON.stringify({ rolls: [...this.rolls.values()] }, null, 2)),
+    );
+    this.persistQueue = run.catch(() => {});
+    return run;
   }
 
   list(): FilmRoll[] { return [...this.rolls.values()]; }

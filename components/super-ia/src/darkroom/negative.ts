@@ -92,7 +92,9 @@ export async function applyNegativeRecipe(input: Buffer, recipe: NegativeRecipe,
       if (ch >= 3) { data[i + 1] = Math.min(255, data[i + 1] * kg); data[i + 2] = Math.min(255, data[i + 2] * kb); }
     }
     const s4 = await getSharp();
-    return s4(data, { raw: { width: info.width, height: info.height, channels: ch } }).toBuffer();
+    // Ré-encodage obligatoire : un pipeline construit depuis du raw brut ne produit
+    // pas d'image décodable sans format de sortie explicite (défaut Windows constaté).
+    return s4(data, { raw: { width: info.width, height: info.height, channels: ch } }).png().toBuffer();
   }
   return out;
 }

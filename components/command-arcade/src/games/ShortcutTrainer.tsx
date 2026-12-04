@@ -214,7 +214,7 @@ export const ShortcutTrainer: React.FC<ShortcutTrainerProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-5">
+    <div className="max-w-6xl mx-auto px-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div>
           <h1 className="text-lg md:text-xl font-bold text-[#FBBF24]">

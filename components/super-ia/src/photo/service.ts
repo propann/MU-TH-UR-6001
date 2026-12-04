@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import type { AssetDescriptor, AssetId, CreativeRecipe } from "../creative/contracts.js";
-import { AssetService, recipeHash, validateRecipe } from "../creative/asset-service.js";
+import { AssetService, MAX_RAW_IMPORT_BYTES, recipeHash, validateRecipe } from "../creative/asset-service.js";
 import { extractExif, type PhotoMetadata } from "./exif.js";
 import { detectFormat, type DetectedFormat, SUPPORTED_FORMATS } from "./formats.js";
 import { photoJobTypes, runDerivativeJob, type PhotoJobType } from "./worker.js";
@@ -28,13 +28,16 @@ export class PhotoService {
     const exif = extractExif(bytes);
     if (exif.dngVersion) format.format = "dng";
     const before = await this.assets.getDescriptor(createHash("sha256").update(bytes).digest("hex"));
+    // RAW et TIFF 16 bits : limite relevée (300 Mo, cohérente avec le plafond LibRaw) ;
+    // les autres formats restent à 25 Mo.
+    const maxBytes = format.kind === "raw" || format.format === "tiff" ? MAX_RAW_IMPORT_BYTES : undefined;
     const descriptor = await this.assets.putOriginal(logicalPath, bytes, {
       mime: format.mime,
       tags: [...(opts.tags ?? []), "photo", format.format],
       project: opts.project,
       metadata: { exif, format: format.format, kind: format.kind, decodable: format.decodable },
       provenance: { source: exif.make ? `${exif.make} ${exif.model ?? ""}`.trim() : "import photo", tool: "mother-photo-lab", toolVersion: "0.1.0" },
-    });
+    }, { maxBytes });
     return { descriptor, format, exif, deduplicated: before !== undefined };
   }
 

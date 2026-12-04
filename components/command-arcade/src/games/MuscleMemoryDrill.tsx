@@ -372,7 +372,7 @@ export const MuscleMemoryDrill: React.FC<MuscleMemoryDrillProps> = ({
 
   return (
     <div
-      className="max-w-5xl mx-auto px-6 py-5"
+      className="max-w-6xl mx-auto px-6 py-6"
       onClick={() => inputRef.current?.focus()}
     >
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4">

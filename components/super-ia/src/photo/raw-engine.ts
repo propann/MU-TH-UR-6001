@@ -85,6 +85,11 @@ export function installWorkerShim(): void {
       const preamble = `(async()=>{
         const { parentPort } = await import('node:worker_threads');
         const fs = await import('node:fs');
+        // Windows : emscripten tente de lire /proc/self/status (Linux uniquement).
+        // On intercepte les lectures /proc/* et on renvoie un buffer vide (comportement
+        // de repli natif d'emscripten quand le fichier est absent).
+        const _rfs = fs.readFileSync;
+        fs.readFileSync = (p, ...a) => String(p).startsWith('/proc/') ? Buffer.from('') : _rfs(p, ...a);
         const { fileURLToPath } = await import('node:url');
         globalThis.WorkerGlobalScope = {}; globalThis.self = globalThis; globalThis.name = '';
         globalThis.postMessage = (m,t) => parentPort.postMessage(m,t);
