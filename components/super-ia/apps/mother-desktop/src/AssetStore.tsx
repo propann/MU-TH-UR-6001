@@ -52,6 +52,15 @@ export default function AssetStoreSpace() {
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [sort, setSort] = useState<'name' | 'size' | 'date'>('name');
   const [selected, setSelected] = useState<AssetDescriptor | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const pick = (a: AssetDescriptor, e: { ctrlKey?: boolean; metaKey?: boolean }) => {
+    setSelected(a);
+    setSelectedIds((prev) => (e.ctrlKey || e.metaKey) ? (prev.includes(a.id) ? prev.filter((x) => x !== a.id) : [...prev, a.id]) : [a.id]);
+  };
+  const applyToSelected = async (path: string, body: unknown, clear = true) => {
+    try { setError(''); await Promise.all(selectedIds.map((id) => apiPost(`/api/assets/${id}/${path}`, body))); if (clear) setSelectedIds([]); await load(); }
+    catch (e) { setError(String((e as Error).message || e)); }
+  };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -103,7 +112,7 @@ export default function AssetStoreSpace() {
       const r = await apiPost<{ results: { ok: boolean; descriptor?: AssetDescriptor; logicalPath?: string; error?: string }[]; imported: number }>('/api/assets/import/batch', payload);
       const failed = r.results.filter((x) => !x.ok);
       const dupes = r.results.filter((x) => x.ok).length;
-      setNotice(`${r.imported} importé(s) (SHA256, doublons de contenu dédupliqués automatiquement)${failed.length ? ` — ${failed.length} échec(s) : ${failed.map((f) => `${f.logicalPath} (${f.error})`).join('; ')}` : ''}`);
+      setNotice(`${r.imported} importé(s)${failed.length ? ` — ${failed.length} échec(s) : ${failed.map((f) => `${f.logicalPath} (${f.error})`).join('; ')}` : ''} (contenus identiques dédupliqués)`);
       void dupes;
       await load();
     } catch (e) { setError(String((e as Error).message || e)); } finally { setBusy(false); }
@@ -124,19 +133,19 @@ export default function AssetStoreSpace() {
     <div>
       <h1>Asset Store</h1>
       <p className="muted">
-        Bibliothèque centrale de ressources — originaux immuables adressés par SHA256, backend {health ? `${health.backend.originals} original(aux) stocké(s) localement` : 'local SSD'}, hors du coffre documentaire.
-        {' '}{assets.length} asset(s) affiché(s), {fmtSize(total)}.
+        Ressources créatives stockées localement (originaux immuables, adressés par SHA256).
+        {' '}{assets.length} asset(s) affiché(s), {fmtSize(total)}{health ? ` — ${health.backend.originals} original(aux) sur disque` : ''}.
       </p>
-      {error && <p className="error">Erreur réelle : {error}</p>}
+      {error && <p className="error">Erreur : {error}</p>}
       {notice && <p className="muted">{notice}</p>}
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}
+      <div className="asset-toolbar"
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); void importFiles(e.dataTransfer.files); }}
       >
-        <input placeholder="Rechercher (chemin, tag, projet, collection)…" value={q}
-          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search()} style={{ flex: 1, minWidth: 200 }} />
+        <input className="asset-search" placeholder="Rechercher (nom, tag, collection)…" value={q}
+          onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search()} />
         <button onClick={() => void search()}>Rechercher</button>
         <button onClick={() => void load()}>↻</button>
         <select value={category} onChange={(e) => setCategory(e.target.value as AssetCategory | '')}>
@@ -166,8 +175,8 @@ export default function AssetStoreSpace() {
           {view === 'grid' ? (
             <div className="grid">
               {sorted.map((a) => (
-                <div key={a.id} className="panel" style={{ cursor: 'pointer', borderColor: selected?.id === a.id ? 'var(--green)' : undefined, opacity: a.trashedAt ? 0.55 : 1 }}
-                  onClick={() => setSelected(a)}>
+                <div key={a.id} className="panel" style={{ cursor: 'pointer', borderColor: selectedIds.includes(a.id) ? 'var(--green)' : undefined, opacity: a.trashedAt ? 0.55 : 1 }}
+                  onClick={(e) => pick(a, e)} title={selectedIds.length > 1 ? 'Ctrl/Cmd+clic pour désélectionner' : undefined}>
                   <div style={{ height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', borderRadius: 3, marginBottom: 8, overflow: 'hidden' }}>
                     {a.preview === 'image'
                       ? <img src={`/api/assets/${a.id}/content`} alt={a.logicalPath} style={{ maxWidth: '100%', maxHeight: 110, objectFit: 'contain' }} />
@@ -189,7 +198,7 @@ export default function AssetStoreSpace() {
               <thead><tr><th style={{ textAlign: 'left' }}>Chemin logique</th><th>Catégorie</th><th>Type</th><th>Taille</th><th>SHA256</th><th>Tags</th><th>★</th></tr></thead>
               <tbody>
                 {sorted.map((a) => (
-                  <tr key={a.id} onClick={() => setSelected(a)} style={{ cursor: 'pointer', opacity: a.trashedAt ? 0.55 : 1 }}>
+                  <tr key={a.id} onClick={(e) => pick(a, e)} style={{ cursor: 'pointer', opacity: a.trashedAt ? 0.55 : 1, background: selectedIds.includes(a.id) ? 'rgba(120,185,107,.08)' : undefined }}>
                     <td>{a.logicalPath}</td><td>{CATEGORY_LABELS[a.category ?? 'other']}</td><td>{a.mime}</td><td>{fmtSize(a.size)}</td>
                     <td><code title={a.sha256}>{a.sha256.slice(0, 12)}…</code></td>
                     <td>{a.tags.join(', ')}</td><td>{a.favorite ? '★' : ''}</td>
@@ -201,7 +210,19 @@ export default function AssetStoreSpace() {
           )}
         </div>
 
-        {selected && (
+        {selected && selectedIds.length > 1 && (
+          <div className="panel" style={{ width: 380, flexShrink: 0 }}>
+            <h1 style={{ fontSize: 14 }}>{selectedIds.length} assets sélectionnés</h1>
+            <p className="muted" style={{ fontSize: 11 }}>Dernier : {selected.logicalPath}. Ctrl/Cmd+clic dans la grille pour ajuster la sélection.</p>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button onClick={() => void applyToSelected('trash', {})}>🗑 Corbeille</button>
+              <button onClick={() => void applyToSelected('restore', {})}>♻ Restaurer</button>
+              <button onClick={() => void applyToSelected('favorite', { favorite: true })}>☆ Favori</button>
+              <button onClick={() => void setSelectedIds([])}>✕ Désélectionner</button>
+            </div>
+          </div>
+        )}
+        {selected && selectedIds.length <= 1 && (
           <div className="panel" style={{ width: 380, flexShrink: 0 }}>
             <h1 style={{ fontSize: 14 }}>{selected.logicalPath.split('/').pop()}</h1>
             <p className="muted" style={{ fontSize: 11, overflowWrap: 'anywhere' }}>{selected.logicalPath}</p>
