@@ -67,7 +67,9 @@ for (const rel of files) {
     const m = text.match(re);
     if (m) {
       findings++;
-      console.error(`FUITE [${label}] ${rel}: ${[...new Set(m)].slice(0, 3).join(", ")}`);
+      // Ne JAMAIS afficher les valeurs détectées (le rapport lui-même deviendrait une fuite) :
+      // uniquement le type, le fichier et le nombre d'occurrences.
+      console.error(`FUITE [${label}] ${rel}: ${new Set(m).size} occurrence(s), valeurs redactées`);
     }
   }
 }
