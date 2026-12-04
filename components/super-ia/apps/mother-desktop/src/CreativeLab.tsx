@@ -152,14 +152,16 @@ export default function CreativeLabSpace() {
   return (
     <div>
       <h1>Creative Lab</h1>
-      <p className="muted">Projets multimédias Mother — assets (Asset Store), pellicules (Darkroom), notes, sons, Strudel. Aucun original dupliqué ni modifié. L'IA locale ne propose que des suggestions soumises à validation.</p>
+      <p className="muted">Projets multimédias Mother — assets, pellicules, notes, sons, Strudel. Aucun original dupliqué ni modifié.</p>
       {error && <p className="error">Erreur réelle : {error}</p>}
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-        <div className="panel" style={{ width: 230, flexShrink: 0 }}>
+        <div className="panel cl-projlist" style={{ width: 300, flexShrink: 0 }}>
           <h2>Projets</h2>
           <button className="primary" onClick={() => void createProject()} style={{ marginBottom: 8 }}>+ Nouveau projet</button>
           {projects.map((p) => (
-            <div key={p.id}><button className="linklike" style={{ fontWeight: project?.id === p.id ? 'bold' : 'normal' }} onClick={() => openProject(p.id)}>📁 {p.name} ({p.kind})</button></div>
+            <div key={p.id} className="cl-proj" title={`${p.name} (${p.kind})`}>
+              <button className="linklike" style={{ fontWeight: project?.id === p.id ? 'bold' : 'normal' }} onClick={() => openProject(p.id)}>📁 {p.name} ({p.kind})</button>
+            </div>
           ))}
           {!projects.length && <p className="muted">Aucun projet.</p>}
         </div>

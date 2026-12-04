@@ -489,7 +489,15 @@ export default function MemorySpace() {
               )}
             </>
           ) : (
-            <p className="muted">Sélectionne une note dans l'explorateur, crée-en une, ou ouvre le journal du jour.</p>
+            <div className="panel" style={{ maxWidth: 520, margin: '48px auto', textAlign: 'center', padding: 24 }}>
+              <div style={{ fontSize: 34, marginBottom: 8 }}>🗒</div>
+              <strong>Aucune note ouverte</strong>
+              <p className="muted">Sélectionnez une note dans l'explorateur, ou commencez ici :</p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button className="primary" onClick={() => void newNote()}>+ Nouvelle note</button>
+                <button onClick={() => void openJournal()}>Journal du jour</button>
+              </div>
+            </div>
           )}
         </section>
       </div>

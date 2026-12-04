@@ -217,7 +217,7 @@ function SonicSpace() {
   return (
     <div>
       <h1>Sonic Studio</h1>
-      <p className="muted">Moteur Strudel V4 autonome, servi localement par Mother (route <code>/sonic</code>), iframe sandboxée, aucune ressource externe.</p>
+      <p className="muted">Moteur Strudel servi localement par Mother — aucune ressource externe.</p>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
         <button onClick={saveProject}>💾 Enregistrer le projet</button>
         <button onClick={() => void listSaved()}>↻ Projets</button>
@@ -241,17 +241,36 @@ function SonicSpace() {
 }
 
 // DESKTOP-RESTORE-02 — Command Arcade (composant autonome) servi via /arcade, iframe sandboxée.
+// UX POLISH 02 : sonde /arcade avant d'ouvrir l'iframe — si la route renvoie du JSON
+// (build absent), afficher un message compréhensible au lieu du JSON brut.
 function ArcadeSpace() {
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/arcade', { method: 'HEAD' })
+      .then((r) => { if (!cancelled) setAvailable(r.ok && (r.headers.get('content-type') ?? '').includes('text/html')); })
+      .catch(() => { if (!cancelled) setAvailable(false); });
+    return () => { cancelled = true; };
+  }, []);
   return (
     <div>
       <h1>Command Arcade</h1>
-      <p className="muted">Jeu embarqué servi localement par Mother (route <code>/arcade</code>), aucune ressource externe.</p>
-      <iframe
-        src="/arcade"
-        title="Command Arcade"
-        sandbox="allow-scripts allow-same-origin allow-forms"
-        style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 420, border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
-      />
+      <p className="muted">Jeu embarqué servi localement par Mother, aucune ressource externe.</p>
+      {available === null && <p className="muted">Vérification du module…</p>}
+      {available === false && (
+        <div className="panel" style={{ maxWidth: 560 }}>
+          <strong>Command Arcade non disponible sur cette installation.</strong>
+          <p className="muted" style={{ marginBottom: 0 }}>Le module n'est pas compilé ici. Aucune version simulée n'est présentée.</p>
+        </div>
+      )}
+      {available === true && (
+        <iframe
+          src="/arcade"
+          title="Command Arcade"
+          sandbox="allow-scripts allow-same-origin allow-forms"
+          style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 420, border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+        />
+      )}
     </div>
   );
 }
@@ -576,6 +595,19 @@ export default function App() {
     const s = new URLSearchParams(window.location.search).get('space');
     return (SPACES.some((x) => x.id === s) ? s : 'deck') as Space;
   });
+  // UX POLISH 02 — navigation clavier : Alt+← / Alt+→ change d'espace (hors champs texte).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const idx = SPACES.findIndex((s) => s.id === space);
+      if (e.key === 'ArrowRight') { e.preventDefault(); setSpace(SPACES[(idx + 1) % SPACES.length].id as Space); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); setSpace(SPACES[(idx - 1 + SPACES.length) % SPACES.length].id as Space); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [space]);
   const [health, setHealth] = useState<Health | null>(null);
   const [inventory, setInventory] = useState<ModuleInventory | null>(null);
   const [error, setError] = useState('');
@@ -695,7 +727,7 @@ export default function App() {
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative', 'arcade'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );
