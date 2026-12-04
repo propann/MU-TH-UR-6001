@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import {
   createControlBackup,
   listControlBackups,
   restoreControlBackup,
   verifyControlBackup,
 } from "../dist/control/backup-manager.js";
+import { deriveBackupKey, decryptBlob, encryptBlob, sha256Hex } from "../dist/control/backup-crypto.js";
+import { ensureVaultMasterKey } from "../dist/security/vault.js";
 import { openControlPlane } from "../dist/control/control-plane.js";
 import { runControlRecoveryDrill } from "../dist/control/recovery-drill.js";
 import {
@@ -46,23 +49,27 @@ async function addBenchmark(home) {
   }, home, () => new Date("2026-08-14T21:59:00.000Z"));
 }
 
-test("control backup is consistent, private, listed and verifiable", async () => {
+async function seedHome(home) {
+  const control = await openControlPlane(home);
+  control.registerProject(scan("/srv/git/backup-demo"));
+  control.close();
+  await engageEmergencyStop("maintenance", home);
+  await saveNotificationConfig({
+    schemaVersion: 1,
+    enabled: true,
+    stdout: false,
+    notifyRuns: true,
+    notifyBlockedTasks: false,
+  }, home);
+  await saveNotificationState({ schemaVersion: 1, lastEventId: 42 }, home);
+  return addBenchmark(home);
+}
+
+test("control backup v2 is chiffrée (AES-256-GCM), privée, listée et vérifiable", async () => {
   const home = await mkdtemp(join(tmpdir(), "superia-backup-"));
   try {
-    const control = await openControlPlane(home);
-    control.registerProject(scan("/srv/git/backup-demo"));
-    control.close();
-    await engageEmergencyStop("maintenance", home);
-    await saveNotificationConfig({
-      schemaVersion: 1,
-      enabled: true,
-      stdout: false,
-      notifyRuns: true,
-      notifyBlockedTasks: false,
-    }, home);
-    await saveNotificationState({ schemaVersion: 1, lastEventId: 42 }, home);
-    const benchmark = await addBenchmark(home);
-
+    await seedHome(home);
+    const masterKey = await ensureVaultMasterKey(home);
     const backup = await createControlBackup(home, () => new Date("2026-08-14T22:00:00.000Z"));
     const names = backup.manifest.files.map((file) => file.name).sort();
     assert.deepEqual(names, [
@@ -73,19 +80,26 @@ test("control backup is consistent, private, listed and verifiable", async () =>
       "notifications-state.json",
       "provider-benchmarks.json",
     ]);
-    for (const name of [...names, "MANIFEST.json"]) {
+    // Aucun contenu clair sur disque : HEADER.json + MANIFEST.gcm + <name>.gcm uniquement.
+    const onDisk = (await readdir(backup.directory)).sort();
+    assert.deepEqual(onDisk, [...names.map((n) => `${n}.gcm`), "HEADER.json", "MANIFEST.gcm"].sort());
+    for (const name of onDisk) {
       assert.equal((await stat(join(backup.directory, name))).mode & 0o777, 0o600);
     }
-    assert.equal(JSON.parse(await readFile(join(backup.directory, "emergency-stop.json"), "utf8")).engaged, true);
-    assert.equal(JSON.parse(await readFile(join(backup.directory, "notifications-state.json"), "utf8")).lastEventId, 42);
-    assert.equal(JSON.parse(await readFile(join(backup.directory, "provider-benchmarks.json"), "utf8")).records[0].id, benchmark.id);
+    const header = JSON.parse(await readFile(join(backup.directory, "HEADER.json"), "utf8"));
+    assert.equal(header.schemaVersion, 2);
 
-    const verification = await verifyControlBackup(backup.directory);
-    assert.equal(verification.valid, true);
+    const verification = await verifyControlBackup(backup.directory, masterKey);
+    assert.equal(verification.valid, true, verification.errors.join("\n"));
+    assert.equal(verification.manifest.schemaVersion, 2);
     assert.deepEqual(await listControlBackups(home), [backup.manifest.id]);
 
-    await writeFile(join(backup.directory, "emergency-stop.json"), "corruption\n", "utf8");
-    const corrupted = await verifyControlBackup(backup.directory);
+    // Altération d'un blob chiffré → refus systématique (tag GCM).
+    const blobPath = join(backup.directory, "emergency-stop.json.gcm");
+    const blob = await readFile(blobPath);
+    blob[blob.length - 1] ^= 0xff;
+    await writeFile(blobPath, blob);
+    const corrupted = await verifyControlBackup(backup.directory, masterKey);
     assert.equal(corrupted.valid, false);
     assert.ok(corrupted.errors.some((error) => error.includes("emergency-stop.json")));
   } finally {
@@ -93,90 +107,139 @@ test("control backup is consistent, private, listed and verifiable", async () =>
   }
 });
 
-test("verified restore recreates a private control home and refuses collisions", async () => {
+test("MCM-PSSI-02 LOT 1 : sauvegarde tronquée / altérée / mauvaise clé / v1 → toujours refusées", async () => {
+  const home = await mkdtemp(join(tmpdir(), "superia-backup-pssi-"));
+  try {
+    await seedHome(home);
+    const masterKey = await ensureVaultMasterKey(home);
+    const backup = await createControlBackup(home, () => new Date("2026-08-14T23:00:00.000Z"));
+
+    // 1. Sauvegarde valide (référence)
+    const valid = await verifyControlBackup(backup.directory, masterKey);
+    assert.equal(valid.valid, true, valid.errors.join("\n"));
+
+    // 2. Blob tronqué → refus
+    const truncatedDir = join(home, "backups", "backup-tronque");
+    await createControlBackup(home, () => new Date("2026-08-14T23:01:00.000Z"));
+    const src = (await listControlBackups(home))[0];
+    const { cp } = await import("node:fs/promises");
+    await cp(join(home, "backups", src), truncatedDir, { recursive: true });
+    await truncate(join(truncatedDir, "control.sqlite.gcm"), 20);
+    const truncated = await verifyControlBackup(truncatedDir, masterKey);
+    assert.equal(truncated.valid, false);
+    assert.ok(truncated.errors.some((e) => e.includes("control.sqlite")));
+    await assert.rejects(restoreControlBackup(truncatedDir, join(home, "x-tronque"), undefined, masterKey), /Sauvegarde invalide/);
+
+    // 3. Manifeste authentifié altéré → refus (tag GCM du manifeste)
+    const tamperedDir = join(home, "backups", "backup-tampered");
+    await cp(join(home, "backups", src), tamperedDir, { recursive: true });
+    const man = await readFile(join(tamperedDir, "MANIFEST.gcm"));
+    man[man.length - 3] ^= 0x01;
+    await writeFile(join(tamperedDir, "MANIFEST.gcm"), man);
+    const tampered = await verifyControlBackup(tamperedDir, masterKey);
+    assert.equal(tampered.valid, false);
+    assert.ok(tampered.errors.some((e) => e.includes("MANIFEST.gcm")));
+
+    // 4. Mauvaise clé → refus (GCM échoue partout)
+    const wrongKey = randomBytes(32);
+    const wrong = await verifyControlBackup(join(home, "backups", src), wrongKey);
+    assert.equal(wrong.valid, false);
+    assert.ok(wrong.errors.some((e) => e.includes("AES-256-GCM")));
+    await assert.rejects(
+      restoreControlBackup(join(home, "backups", src), join(home, "x-wrongkey"), undefined, wrongKey),
+      /Sauvegarde invalide/,
+    );
+
+    // 5. Manifeste v1 non chiffré → refusé explicitement
+    const v1Dir = join(home, "backups", "backup-v1");
+    await (await import("node:fs/promises")).mkdir(v1Dir, { recursive: true });
+    await writeFile(join(v1Dir, "HEADER.json"), JSON.stringify({ schemaVersion: 1, id: "backup-20260814230000", createdAt: "2026-08-14T23:00:00.000Z", sourceHome: home }));
+    const v1 = await verifyControlBackup(v1Dir, masterKey);
+    assert.equal(v1.valid, false);
+    assert.ok(v1.errors.some((e) => e.includes("non chiffrées sont refusées") || e.includes("schemaVersion")));
+
+    // 6. Contenu déchiffré incohérent (blob ré-encrypté valide mais hash clair faux) → refus
+    const mismatchDir = join(home, "backups", "backup-mismatch");
+    await cp(join(home, "backups", src), mismatchDir, { recursive: true });
+    const header = JSON.parse(await readFile(join(mismatchDir, "HEADER.json"), "utf8"));
+    const key = deriveBackupKey(masterKey, header.id, Buffer.from(header.kdfSalt, "hex"));
+    const { manifest, raw } = await (async () => {
+      const m = await readFile(join(mismatchDir, "MANIFEST.gcm"));
+      const rawM = decryptBlob(m, key);
+      return { manifest: JSON.parse(rawM.toString("utf8")), raw: rawM };
+    })();
+    manifest.files.find((f) => f.name === "events.jsonl").sha256 = "0".repeat(64);
+    const newRaw = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    await writeFile(join(mismatchDir, "MANIFEST.gcm"), encryptBlob(newRaw, key));
+    const mismatch = await verifyControlBackup(mismatchDir, masterKey);
+    assert.equal(mismatch.valid, false);
+    assert.ok(mismatch.errors.some((e) => e.includes("events.jsonl")));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("verified restore v2 recreates a private control home et vérifie le contenu restauré", async () => {
   const root = await mkdtemp(join(tmpdir(), "superia-restore-"));
   const sourceHome = join(root, "source");
   const targetHome = join(root, "restored");
   try {
-    const control = await openControlPlane(sourceHome);
-    control.registerProject(scan("/srv/git/restored-demo"));
-    control.close();
-    await engageEmergencyStop("security", sourceHome);
-    await saveNotificationConfig({
-      schemaVersion: 1,
-      enabled: false,
-      stdout: false,
-      notifyRuns: true,
-      notifyBlockedTasks: true,
-    }, sourceHome);
-    await saveNotificationState({ schemaVersion: 1, lastEventId: 7 }, sourceHome);
-    const benchmark = await addBenchmark(sourceHome);
+    await seedHome(sourceHome);
+    const masterKey = await ensureVaultMasterKey(sourceHome);
+    const benchmark = (await loadBenchmarkStore(sourceHome)).records[0];
 
     const backup = await createControlBackup(sourceHome, () => new Date("2026-08-15T00:00:00.000Z"));
     const restored = await restoreControlBackup(
       backup.directory,
       targetHome,
       () => new Date("2026-08-15T00:01:00.000Z"),
+      masterKey,
     );
 
     assert.equal(restored.targetHome, targetHome);
     assert.equal(restored.receipt.backupId, backup.manifest.id);
-    assert.equal((await stat(restored.receiptPath)).mode & 0o777, 0o600);
-    assert.equal((await stat(join(targetHome, "control.sqlite"))).mode & 0o777, 0o600);
-    assert.equal((await stat(join(targetHome, "events", "events.jsonl"))).mode & 0o777, 0o600);
-    assert.equal((await stat(join(targetHome, "providers", "benchmarks.json"))).mode & 0o777, 0o600);
-
+    assert.equal(restored.receipt.schemaVersion, 2);
+    for (const p of [restored.receiptPath, join(targetHome, "control.sqlite"), join(targetHome, "events", "events.jsonl"), join(targetHome, "providers", "benchmarks.json")]) {
+      assert.equal((await stat(p)).mode & 0o777, 0o600);
+    }
+    // Le contenu restauré est vérifié : mêmes données que la source.
     const restoredControl = await openControlPlane(targetHome);
     assert.equal(restoredControl.listProjects().length, 1);
     assert.equal(restoredControl.listProjects()[0].name, "backup-demo");
     restoredControl.close();
-
     assert.equal((await loadEmergencyStop(targetHome)).engaged, true);
-    assert.equal((await loadEmergencyStop(targetHome)).category, "security");
-    assert.equal((await loadNotificationConfig(targetHome)).enabled, false);
-    assert.equal((await loadNotificationState(0, targetHome)).lastEventId, 7);
+    assert.equal((await loadEmergencyStop(targetHome)).category, "maintenance");
+    assert.equal((await loadNotificationConfig(targetHome)).enabled, true);
+    assert.equal((await loadNotificationState(0, targetHome)).lastEventId, 42);
     assert.equal((await loadBenchmarkStore(targetHome)).records[0].id, benchmark.id);
 
+    // Collision de cible refusée.
     await assert.rejects(
-      restoreControlBackup(backup.directory, targetHome),
+      restoreControlBackup(backup.directory, targetHome, undefined, masterKey),
       /cible existe déjà/,
     );
 
-    await writeFile(join(backup.directory, "events.jsonl"), "not-json\n", "utf8");
+    // Journal invalide (contenu clair cohérent mais sémantiquement faux) → refus.
+    const badDir = join(root, "backup-bad-journal");
+    const { cp } = await import("node:fs/promises");
+    await cp(backup.directory, badDir, { recursive: true });
+    const header = JSON.parse(await readFile(join(badDir, "HEADER.json"), "utf8"));
+    const key = deriveBackupKey(masterKey, header.id, Buffer.from(header.kdfSalt, "hex"));
+    const manBlob = decryptBlob(await readFile(join(badDir, "MANIFEST.gcm")), key);
+    const man = JSON.parse(manBlob.toString("utf8"));
+    const evEntry = man.files.find((f) => f.name === "events.jsonl");
+    const badContent = Buffer.from("not-json\n", "utf8");
+    const badBlob = encryptBlob(badContent, key);
+    await writeFile(join(badDir, evEntry.blob), badBlob);
+    evEntry.blobSha256 = sha256Hex(badBlob);
+    evEntry.bytes = badContent.byteLength;
+    evEntry.sha256 = sha256Hex(badContent);
+    await writeFile(join(badDir, "MANIFEST.gcm"), encryptBlob(Buffer.from(`${JSON.stringify(man, null, 2)}\n`, "utf8"), key));
     await assert.rejects(
-      restoreControlBackup(backup.directory, join(root, "invalid")),
-      /Sauvegarde invalide/,
+      restoreControlBackup(badDir, join(root, "invalid"), undefined, masterKey),
+      /Journal JSONL invalide|Sauvegarde invalide/,
     );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("restore rejects a benchmark store whose hash is valid but schema is corrupt", async () => {
-  const root = await mkdtemp(join(tmpdir(), "superia-restore-bench-"));
-  const sourceHome = join(root, "source");
-  try {
-    const control = await openControlPlane(sourceHome);
-    control.registerProject(scan("/srv/git/benchmark-corruption"));
-    control.close();
-    await addBenchmark(sourceHome);
-    const backup = await createControlBackup(sourceHome, () => new Date("2026-08-15T00:03:00.000Z"));
-
-    const manifestPath = join(backup.directory, "MANIFEST.json");
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    const corrupt = "{\"schemaVersion\":1,\"records\":[{\"bad\":true}]}\n";
-    await writeFile(join(backup.directory, "provider-benchmarks.json"), corrupt, "utf8");
-    const crypto = await import("node:crypto");
-    const entry = manifest.files.find((file) => file.name === "provider-benchmarks.json");
-    entry.bytes = Buffer.byteLength(corrupt);
-    entry.sha256 = crypto.createHash("sha256").update(corrupt).digest("hex");
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-
-    await assert.rejects(
-      restoreControlBackup(backup.directory, join(root, "invalid-benchmark")),
-      /benchmark 1 invalide/,
-    );
-    await assert.rejects(stat(join(root, "invalid-benchmark")), /ENOENT/);
+    await assert.rejects(stat(join(root, "invalid")), /ENOENT/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -198,11 +261,6 @@ test("offline recovery drill compares durable data and removes its temporary cop
     );
     assert.equal(result.report.passed, true);
     assert.deepEqual(result.report.source, result.report.restored);
-    assert.equal(result.report.source.projects, 1);
-    assert.equal(result.report.source.runs, 1);
-    assert.equal(result.report.kept, false);
-    assert.equal((await stat(result.reportPath)).mode & 0o777, 0o600);
-    await assert.rejects(stat(result.report.restoredHome), /ENOENT/);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

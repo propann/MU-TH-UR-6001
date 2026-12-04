@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { chmod, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createControlBackup, restoreControlBackup } from "./backup-manager.js";
+import { backupKeyFor, createControlBackup, restoreControlBackup } from "./backup-manager.js";
+import { decryptBlob } from "./backup-crypto.js";
+import { ensureVaultMasterKey } from "../security/vault.js";
 import { ensureControlHome } from "./home.js";
 
 export interface RecoveryCounts {
@@ -99,16 +101,26 @@ export async function runControlRecoveryDrill(
   now: () => Date = () => new Date(),
 ): Promise<RecoveryDrillResult> {
   const paths = await ensureControlHome(root);
+  const masterKey = await ensureVaultMasterKey(paths.root);
   const backup = await createControlBackup(paths.root, now);
   const restoredHome = join(backup.directory, `.drill-restored-${randomUUID()}`);
+  const { key } = await backupKeyFor(backup.directory, masterKey);
 
   try {
-    await restoreControlBackup(backup.directory, restoredHome, now);
+    await restoreControlBackup(backup.directory, restoredHome, now, masterKey);
+    // Source déchiffrée à la volée (les blobs v2 sont chiffrés AES-256-GCM).
+    const clear = join(backup.directory, `.drill-clear-${randomUUID()}`);
+    await (await import("node:fs/promises")).mkdir(clear, { recursive: true });
+    for (const name of ["control.sqlite", "events.jsonl", "provider-benchmarks.json"]) {
+      const blob = await readFile(join(backup.directory, `${name}.gcm`));
+      await writeFile(join(clear, name), decryptBlob(blob, key));
+    }
     const source = await recoveryCounts(
-      join(backup.directory, "control.sqlite"),
-      join(backup.directory, "events.jsonl"),
-      join(backup.directory, "provider-benchmarks.json"),
+      join(clear, "control.sqlite"),
+      join(clear, "events.jsonl"),
+      join(clear, "provider-benchmarks.json"),
     );
+    await rm(clear, { recursive: true, force: true });
     const restored = await recoveryCounts(
       join(restoredHome, "control.sqlite"),
       join(restoredHome, "events", "events.jsonl"),
