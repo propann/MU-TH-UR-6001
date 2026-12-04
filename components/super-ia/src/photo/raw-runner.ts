@@ -6,7 +6,7 @@
  * Aucune exécution arbitraire : le job ne contient que chemin + réglages validés.
  */
 import { readFile, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { RawEngine, type RawSettings } from "./raw-engine.js";
 
 async function main(): Promise<void> {
@@ -14,7 +14,15 @@ async function main(): Promise<void> {
   if (!jobPath || !inputPath || !outPath || !metaPath) throw new Error("usage: raw-runner <job.json> <in> <out> <meta>");
   const job = JSON.parse(await readFile(jobPath, "utf8")) as { settings?: RawSettings; bits?: 8 | 16; maxPixels?: number };
   const bytes = new Uint8Array(await readFile(inputPath));
-  const rss = () => Number((/VmRSS:\s+(\d+) kB/.exec(readFileSync("/proc/self/status", "utf8"))?.[1] ?? 0));
+  // RSS réel via /proc sous Linux ; repli process.memoryUsage() sous Windows/macOS.
+  const rss = (): number => {
+    try {
+      if (existsSync("/proc/self/status")) {
+        return Number((/VmRSS:\s+(\d+) kB/.exec(readFileSync("/proc/self/status", "utf8"))?.[1] ?? 0));
+      }
+    } catch { /* non-Linux */ }
+    return Math.round((process as unknown as { memoryUsage(): { rss: number } }).memoryUsage().rss / 1024);
+  };
   const t0 = Date.now();
   const engine = await RawEngine.open(bytes, job.settings ?? {});
   try {

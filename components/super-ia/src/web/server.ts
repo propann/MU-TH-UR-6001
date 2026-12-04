@@ -36,6 +36,7 @@ import { AssetService } from "../creative/asset-service.js";
 import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
 import { PhotoService } from "../photo/service.js";
+import { isCloudProfile } from "../photo/storage-policy.js";
 import { handlePhotosRoute } from "./routes/photos.js";
 import { handleDarkroomRoute } from "./routes/darkroom.js";
 import { DarkroomService } from "../darkroom/service.js";
@@ -1086,6 +1087,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           for(const candidate of candidates){try{lease=await chatPool.acquire(candidate,clientAbort.signal);model=candidate;break;}catch{if(clientAbort.signal.aborted)throw Error("Requête annulée.");}}
           if(!lease)throw Error("Aucun modèle automatique validé et disponible.");
         }else if(chatPool) lease=await chatPool.acquire(model,clientAbort.signal);
+        // Profil Cloud IONOS : aucune inférence locale (Ollama 127.0.0.1) ni fallback externe.
+        // Seule une orchestration distante via Mother Link (lease.node renseigné) est autorisée.
+        if (isCloudProfile() && !(lease && lease.node)) {
+          lease?.release();
+          sendJson(response, 503, { ok: false, error: "Inférence locale interdite sur le profil Cloud IONOS — cible distante Mother Link (Alpha/Gamma) requise, aucun fallback externe." });
+          return true;
+        }
         const nodeMs=Date.now()-startedAt;
         const saveConversation = async (answer: string, paths: string[]) => {
           if (!conversationId) return null;

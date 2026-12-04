@@ -197,3 +197,200 @@ test("V15 runPhotoJob : timeout/bornes et type inconnu", async () => {
   assert.equal(big.status, "failed");
   assert.match(big.error, /trop volumineuse/);
 });
+
+test("V15 formats : NEF distingué du TIFF générique (régression)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const nef = new Uint8Array(await readFile(new URL("./fixtures/raw/Nikon.nef", import.meta.url)));
+  const tif = new Uint8Array(await readFile(new URL("./fixtures/raw/ExifTool.tif", import.meta.url)));
+  assert.equal(detectFormat(nef).format, "nef");
+  assert.equal(detectFormat(nef).kind, "raw");
+  assert.equal(detectFormat(tif).format, "tiff");
+  assert.equal(detectFormat(tif).kind, "raster");
+});
+
+test("V15 import : limite relevée pour RAW/TIFF, maintenue à 25 Mo sinon (régression)", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = await mkdtemp(join(tmpdir(), "photo-limit-"));
+  try {
+    const backend = await LocalSsdBackend.open(join(home, "store"));
+    const assets = await AssetService.open(backend, home);
+    const photos = new PhotoService(assets);
+    // Faux RAW ORF de 26 Mo (header réel + padding) : accepté grâce à la limite RAW 300 Mo.
+    const head = new Uint8Array([0x49, 0x49, 0x52, 0x4f, 0x08, 0, 0, 0, ...new Array(64).fill(1)]);
+    const big = new Uint8Array(26 * 1024 * 1024);
+    big.set(head, 0);
+    const r = await photos.importPhoto("tests/big.orf", big, {});
+    assert.equal(r.format.format, "orf");
+    // Un JPEG de 26 Mo reste refusé (limite 25 Mo).
+    const bigJpg = new Uint8Array(26 * 1024 * 1024);
+    bigJpg[0] = 0xff; bigJpg[1] = 0xd8;
+    await assert.rejects(() => photos.importPhoto("tests/big.jpg", bigJpg, {}), /trop volumineux/);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// --- SAFETY FIX : persistance atomique robuste + politique stockage local ---
+
+test("writeFileAtomicRetried : succès, contenu relu correct (régression)", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    await writeFileAtomicRetried(f, '{"v":1}');
+    assert.equal(await readFile(f, "utf8"), '{"v":1}');
+    assert.equal((await readdir(dir)).filter((n) => n.includes(".tmp-")).length, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("writeFileAtomicRetried : EPERM injecté permanent -> erreur remontée, ancienne destination préservée, tmp nettoyé", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile, writeFile, readdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { rename } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    await writeFile(f, '{"old":true}', "utf8"); // ancienne destination existante
+    const eperm = () => { const e = new Error("EPERM injecté"); e.code = "EPERM"; return e; };
+    await assert.rejects(() => writeFileAtomicRetried(f, '{"new":true}', () => Promise.reject(eperm())), /EPERM/);
+    // l'ancienne version est intacte (rename jamais effectué)
+    assert.equal(await readFile(f, "utf8"), '{"old":true}');
+    // aucun tmp résiduel
+    assert.equal((await readdir(dir)).filter((n) => n.includes(".tmp-")).length, 0);
+    // après l'échec, une écriture normale fonctionne encore (file/utilisable)
+    await writeFileAtomicRetried(f, '{"new":true}', rename);
+    assert.equal(await readFile(f, "utf8"), '{"new":true}');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("writeFileAtomicRetried : EPERM transitoire x2 puis succès (retry borné)", async () => {
+  const { writeFileAtomicRetried } = await import("../dist/creative/asset-service.js");
+  const { mkdtemp, rm, readFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { rename } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "atomic-"));
+  try {
+    const f = join(dir, "data.json");
+    let n = 0;
+    const flaky = (t, d) => { if (n++ < 2) { const e = new Error("EPERM"); e.code = "EPERM"; return Promise.reject(e); } return rename(t, d); };
+    await writeFileAtomicRetried(f, '{"v":2}', flaky);
+    assert.equal(await readFile(f, "utf8"), '{"v":2}');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("FilmRollStore : contenu réellement persisté après réouverture (redémarrage)", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { FilmRollStore } = await import("../dist/darkroom/filmroll.js");
+  const dir = await mkdtemp(join(tmpdir(), "roll-persist-"));
+  try {
+    const s1 = await FilmRollStore.open(dir);
+    const r = s1.create({ label: "Persist-test", format: "24x36" });
+    s1.addView(r.id, { number: "1", assetId: "a".repeat(64), frame: null, rotation: 0 });
+    for (let i = 0; i < 40; i++) { await new Promise((res) => setTimeout(res, 50)); const s2 = await FilmRollStore.open(dir); if (s2.get(r.id)?.views.length === 1) break; }
+    const s3 = await FilmRollStore.open(dir); // "redémarrage"
+    assert.equal(s3.get(r.id)?.label, "Persist-test");
+    assert.equal(s3.get(r.id)?.views.length, 1);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("politique stockage : refus Cloud IONOS côté API (403), pas seulement UI", async () => {
+  const { photoStoragePolicy, PHOTO_STORAGE_DENIED_REASON } = await import("../dist/photo/storage-policy.js");
+  const { handlePhotosRoute } = await import("../dist/web/routes/photos.js");
+  // unité
+  assert.equal(photoStoragePolicy({}).allowed, true);
+  assert.equal(photoStoragePolicy({ MOTHER_MACHINE_PROFILE: "cloud" }).allowed, false);
+  assert.equal(photoStoragePolicy({ MOTHER_MACHINE_PROFILE: "IONOS" }).allowed, false);
+  assert.equal(photoStoragePolicy({ MOTHER_PHOTO_STORAGE: "deny" }).allowed, false);
+  // niveau route : POST import refusé 403 sur profil cloud
+  process.env.MOTHER_MACHINE_PROFILE = "cloud";
+  try {
+    const body = JSON.stringify({ logicalPath: "x.jpg", contentBase64: "" });
+    const req = (async function* () { yield Buffer.from(body); })(); req.method = "POST";
+    let sent = null;
+    const handled = await handlePhotosRoute({}, req, new URL("http://x/api/photos/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(handled, true);
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+    assert.match(sent.p.error, /Cloud IONOS|machines personnelles/);
+    // GET health reste lisible mais signale l'indisponibilité
+    let h = null;
+    await handlePhotosRoute({ jobTypes: async () => ({}) }, { method: "GET" }, new URL("http://x/api/photos/health"), (r, s, p) => { h = { s, p }; }, {});
+    assert.equal(h.p.storageAvailable, false);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
+  // profil personnel : pas de refus
+  assert.equal(PHOTO_STORAGE_DENIED_REASON.length > 0, true);
+});
+
+// --- CLOUD STORAGE POLICY CLOSURE : refus Cloud sur Asset Store + Creative Lab, local OK ---
+
+test("détection par contenu réel, pas par extension (régression)", async () => {
+  const sharp = (await import("sharp")).default;
+  const jpg = new Uint8Array(await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 1, g: 2, b: 3 } } }).jpeg().toBuffer());
+  // contenu JPEG avec extension .png : le contenu décide
+  const d = detectFormat(jpg);
+  assert.equal(d.format, "jpeg");
+});
+
+test("Asset Store : import photo refusé 403 sur Cloud, asset non-photo autorisé (pièces jointes Memory préservées)", async () => {
+  const { handleAssetsRoute } = await import("../dist/web/routes/assets.js");
+  const sharp = (await import("sharp")).default;
+  const jpg = Buffer.from(await sharp({ create: { width: 8, height: 8, channels: 3, background: { r: 9, g: 9, b: 9 } } }).jpeg().toBuffer());
+  const txt = Buffer.from("note texte pour coffre", "utf8");
+  const mkReq = (payload) => { const g = (async function* () { yield Buffer.from(JSON.stringify(payload)); })(); g.method = "POST"; return g; };
+  let putCalls = [];
+  const svc = { putOriginal: async (p) => { putCalls.push(p); return { id: "x".repeat(64), logicalPath: p }; } };
+  process.env.MOTHER_MACHINE_PROFILE = "cloud";
+  try {
+    // import direct photo -> 403
+    let sent;
+    await handleAssetsRoute(svc, mkReq({ logicalPath: "a.jpg", contentBase64: jpg.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+    // import direct non-photo (ex. pièce jointe texte/PDF) -> autorisé
+    await handleAssetsRoute(svc, mkReq({ logicalPath: "doc/note.txt", contentBase64: txt.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 200);
+    assert.deepEqual(putCalls, ["doc/note.txt"]);
+    // batch : photo refusée par fichier, non-photo importée
+    let batch;
+    await handleAssetsRoute(svc, mkReq({ files: [
+      { logicalPath: "b.png", contentBase64: jpg.toString("base64") },
+      { logicalPath: "c.txt", contentBase64: txt.toString("base64") },
+    ] }), new URL("http://x/api/assets/import/batch"), (r, s, p) => { batch = { s, p }; }, {});
+    assert.equal(batch.s, 200);
+    assert.equal(batch.p.results[0].ok, false);
+    assert.match(batch.p.results[0].error, /Cloud IONOS|machines personnelles/);
+    assert.equal(batch.p.results[1].ok, true);
+    // jobs/process (dérivés image) -> 403 sur Cloud
+    await handleAssetsRoute(svc, mkReq({}), new URL("http://x/api/assets/jobs/process"), (r, s, p) => { sent = { s, p }; }, {});
+    assert.equal(sent.s, 403);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
+  // profil local : import photo autorisé
+  let ok;
+  await handleAssetsRoute(svc, mkReq({ logicalPath: "local.jpg", contentBase64: jpg.toString("base64") }), new URL("http://x/api/assets/import"), (r, s, p) => { ok = { s, p }; }, {});
+  assert.equal(ok.s, 200);
+});
+
+test("Creative Lab : render composition refusé 403 sur Cloud, autorisé en local", async () => {
+  const { handleCreativeLabRoute } = await import("../dist/web/routes/creative-lab.js");
+  const mkReq = () => { const g = (async function* () { yield Buffer.from(JSON.stringify({ width: 100, height: 100, layers: [] })); })(); g.method = "POST"; return g; };
+  const svc = { renderCompositionPng: async () => Buffer.from("png") };
+  const res = { setHeader() {}, end() {}, statusCode: 0 };
+  process.env.MOTHER_MACHINE_PROFILE = "ionos";
+  try {
+    let sent;
+    const handled = await handleCreativeLabRoute(svc, mkReq(), new URL("http://x/api/creative-lab/compositions/render"), (r, s, p) => { sent = { s, p }; }, res);
+    assert.equal(handled, true);
+    assert.equal(sent.s, 403);
+    assert.equal(sent.p.storageAvailable, false);
+  } finally { delete process.env.MOTHER_MACHINE_PROFILE; }
+});

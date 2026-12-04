@@ -26,9 +26,17 @@ export class DarkroomService {
     return new DarkroomService(await FilmRollStore.open(home), photos);
   }
 
-  health(): DarkroomHealth {
+  async health(): Promise<DarkroomHealth> {
     const all = this.rolls.list();
-    return { rolls: all.length, views: all.reduce((n, r) => n + r.views.length, 0), engine: "sharp + libraw-wasm (raw)" };
+    // Moteurs réellement chargés (et non supposés) : sharp pour le rendu pixel, libraw-wasm pour le RAW.
+    const { imageWorkerAvailable } = await import("../photo/engine.js");
+    const { rawEngineAvailable } = await import("../photo/raw-engine.js");
+    const sharpOk = await imageWorkerAvailable();
+    const rawOk = await rawEngineAvailable();
+    const engines: string[] = [];
+    engines.push(sharpOk ? "sharp" : "sharp indisponible");
+    engines.push(rawOk ? "libraw-wasm" : "libraw-wasm indisponible");
+    return { rolls: all.length, views: all.reduce((n, r) => n + r.views.length, 0), engine: engines.join(" + ") };
   }
 
   listRolls(): FilmRoll[] { return this.rolls.list(); }

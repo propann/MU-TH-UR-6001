@@ -1,4 +1,6 @@
-import { mkdir, readFile, rename, writeFile, readdir, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, rm } from "node:fs/promises";
+
+import { writeFileAtomicRetried } from "../creative/asset-service.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -68,16 +70,18 @@ export class CreativeProjectStore {
 
   private file(id: string) { return join(this.dir, `${id}.json`); }
 
+  /** Écriture atomique avec retries bornés (writeFileAtomicRetried) : ancienne version
+   *  préservée et erreur remontée en cas d'échec définitif. */
+  private async atomicWriteJson(path: string, data: unknown): Promise<void> {
+    await writeFileAtomicRetried(path, JSON.stringify(data, null, 2));
+  }
+
   private async writeIndex(): Promise<void> {
-    const tmp = this.indexFile + ".tmp";
-    await writeFile(tmp, JSON.stringify({ index: [...this.index.entries()] }, null, 2), "utf8");
-    await rename(tmp, this.indexFile);
+    await this.atomicWriteJson(this.indexFile, { index: [...this.index.entries()] });
   }
 
   private async writeProject(p: CreativeProject): Promise<void> {
-    const tmp = this.file(p.id) + ".tmp";
-    await writeFile(tmp, JSON.stringify(p, null, 2), "utf8");
-    await rename(tmp, this.file(p.id));
+    await this.atomicWriteJson(this.file(p.id), p);
     this.index.set(p.id, { id: p.id, name: p.name, kind: p.kind, updatedAt: p.updatedAt });
     await this.writeIndex();
   }

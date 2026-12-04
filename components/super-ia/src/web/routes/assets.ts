@@ -1,4 +1,6 @@
 import type { AssetService } from "../../creative/asset-service.js";
+import { detectFormat } from "../../photo/formats.js";
+import { photoStoragePolicy } from "../../photo/storage-policy.js";
 
 /**
  * V14 — Asset Store : API HTTP (loopback, comme /api/vaults et /api/watch).
@@ -21,6 +23,14 @@ async function readBody(request: any, max = 40_000_000): Promise<string> {
 
 const ID_RE = /^[0-9a-f]{64}$/;
 
+/** Détection du contenu réel (octets magiques), jamais de l'extension. */
+function isPhotoBytes(bytes: Uint8Array): boolean {
+  try {
+    const f = detectFormat(bytes);
+    return f.kind === "raw" || f.format === "jpeg" || f.format === "png" || f.format === "tiff" || f.format === "webp";
+  } catch { return false; }
+}
+
 export async function handleAssetsRoute(
   service: AssetService,
   request: any,
@@ -30,6 +40,9 @@ export async function handleAssetsRoute(
 ): Promise<boolean> {
   const path = url.pathname;
   const method = request.method;
+  // Politique de stockage local : sur le profil Cloud IONOS, aucun import photographique
+  // (détecté par octets magiques, pas par extension) ni aucun traitement de dérivés image.
+  const storage = photoStoragePolicy();
   try {
     if (path === "/api/assets/health" && method === "GET") {
       sendJson(response, 200, { ok: true, backend: (await service.backendStats()), module: "asset-store" });
@@ -67,6 +80,10 @@ export async function handleAssetsRoute(
       const bin = Buffer.from(b64, "base64").subarray(0).toString("latin1");
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       if (!bytes.byteLength) throw Object.assign(new Error("contentBase64 requis."), { status: 400 });
+      if (!storage.allowed && isPhotoBytes(bytes)) {
+        sendJson(response, 403, { ok: false, storageAvailable: false, error: storage.reason });
+        return true;
+      }
       const descriptor = await service.putOriginal(String(body.logicalPath ?? ""), new Uint8Array(bytes), {
         mime: body.mime, metadata: body.metadata, tags: body.tags, project: body.project,
         provenance: { source: body.source, tool: "mother-desktop", toolVersion: "0.1.0" },
@@ -85,6 +102,10 @@ export async function handleAssetsRoute(
           const bin = Buffer.from(String(f.contentBase64 ?? ""), "base64").subarray(0).toString("latin1");
           const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
           if (!bytes.byteLength) throw new Error("contentBase64 requis.");
+          if (!storage.allowed && isPhotoBytes(bytes)) {
+            results.push({ ok: false, logicalPath: String(f?.logicalPath ?? ""), error: storage.reason ?? "Stockage photographique indisponible sur ce profil." });
+            continue;
+          }
           const descriptor = await service.putOriginal(String(f.logicalPath ?? ""), bytes, {
             mime: f.mime, metadata: f.metadata, tags: f.tags, project: f.project,
             provenance: { source: f.source, tool: "mother-desktop", toolVersion: "0.1.0" },
@@ -102,6 +123,11 @@ export async function handleAssetsRoute(
       return true;
     }
     if (path === "/api/assets/jobs/process" && method === "POST") {
+      // Les jobs de dérivés ne concernent que des images (Photo Lab) : refusés sur Cloud IONOS.
+      if (!storage.allowed) {
+        sendJson(response, 403, { ok: false, storageAvailable: false, error: storage.reason });
+        return true;
+      }
       sendJson(response, 200, { processed: await service.processJobs() });
       return true;
     }

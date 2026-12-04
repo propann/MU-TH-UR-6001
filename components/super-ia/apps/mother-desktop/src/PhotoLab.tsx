@@ -60,8 +60,8 @@ export default function PhotoLabSpace() {
     apiGet<{ recipe?: Recipe }>(`/api/photos/${p.id}/recipe`).then((r) => {
       const ops = r.recipe?.ops ?? [];
       const a: Record<string, number> = {};
-      for (const o of ops) if (ADJUSTMENTS.some((x) => x.op === o.op) && typeof (o as Record<string, unknown>).factor === 'number') a.brightness = (o as { factor: number }).factor;
-      for (const o of ops) if (o.op === 'rotate' && typeof (o as Record<string, unknown>).degrees === 'number') a.rotate = (o as { degrees: number }).degrees;
+      for (const o of ops) if (ADJUSTMENTS.some((x) => x.op === o.op) && typeof (o as Record<string, unknown>).factor === 'number') a.brightness = (o as unknown as { factor: number }).factor;
+      for (const o of ops) if (o.op === 'rotate' && typeof (o as Record<string, unknown>).degrees === 'number') a.rotate = (o as unknown as { degrees: number }).degrees;
       setAdjust(a);
     }).catch(() => {});
     // histogramme calculé depuis l'image affichée (canvas local, aucun envoi)

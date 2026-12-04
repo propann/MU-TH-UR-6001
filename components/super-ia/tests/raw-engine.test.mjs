@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { detectFormat, isRawFormat } from "../dist/photo/formats.js";
 import { rawEngineAvailable, RawEngine } from "../dist/photo/raw-engine.js";
 import { runRawDevelopIsolated } from "../dist/photo/raw-isolated.js";
@@ -17,7 +18,7 @@ import { PhotoService } from "../dist/photo/service.js";
 // V15B — fixtures RAW sous licence : suite de test exiftool (free for any use),
 // voir tests/fixtures/raw/README.md. Aucun fichier personnel.
 
-const FIX = new URL("./fixtures/raw/", import.meta.url).pathname;
+const FIX = fileURLToPath(new URL("./fixtures/raw/", import.meta.url)); // Windows: pathname commencerait par /C:/
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const fixture = (name) => readFile(join(FIX, name));
 
@@ -52,7 +53,9 @@ test("V15B raw-develop RÉEL : DNG décodé en pixels (pas d'aperçu embarqué)"
   // la mosaïque capteur 16 bits est disponible séparément (rawImageData)
   const engine = await RawEngine.open(dng, {});
   try { const r = await engine.rawSensor(); assert.ok(r.data.some((v) => v > 255), "mosaïque 16 bits réelle"); } finally { engine.dispose(); }
-  assert.ok(res.durationMs > 0 && res.peakRssKb > 0, `durée ${res.durationMs} ms, RSS pic ${res.peakRssKb} Ko`);
+  // RSS pic > 0 uniquement sous Linux (/proc/<pid>/status) ; Windows: sampler absent, 0 attendu.
+  const rssOk = process.platform === "linux" ? res.peakRssKb > 0 : res.peakRssKb >= 0;
+  assert.ok(res.durationMs > 0 && rssOk, `durée ${res.durationMs} ms, RSS pic ${res.peakRssKb} Ko`);
 });
 
 test("V15B raw-develop isolé : NEF réel, timeout effectif, fichier corrompu refusé", async (t) => {
