@@ -134,7 +134,9 @@ export async function detectFrames(input: Buffer, opts: { probeWidth?: number; m
   const minGap = Math.max(4, Math.round((opts.minGapRatio ?? 0.03) * pw));
   const frames: FrameRect[] = [];
   let start = -1;
-  let lastEnd = -1;
+  // lastEnd à -Inf : le premier cadre ne doit pas être écarté par la contrainte d'écart
+  // (avec -1, un cadre proche du bord gauche voyait start-lastEnd < minGap et était perdu).
+  let lastEnd = -Infinity;
   for (let x = 0; x < pw; x++) {
     const bright = smooth[x] > thresh;
     if (bright && start < 0) start = x;

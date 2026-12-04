@@ -89,15 +89,23 @@ export async function handleDarkroomRoute(
     const viewMatch = path.match(/^\/api\/darkroom\/rolls\/([0-9a-f-]{36})\/views\/([0-9a-f-]{36})$/);
     if (viewMatch && method === "PATCH") {
       const body = JSON.parse(await readBody(request) || "{}");
-      const view = service.updateViewRecipe(viewMatch[1], viewMatch[2], body.recipe ?? {})
-        ?? service.setViewFrame(viewMatch[1], viewMatch[2], body.frame ?? null, body.rotation);
+      // Recette ET cadre/rotation sont appliqués indépendamment : un patch combiné
+      // ne doit jamais perdre le cadre (bug constaté : ?? court-circuitait setViewFrame).
+      const hasRecipe = body.recipe && typeof body.recipe === "object";
+      const hasFrame = "frame" in body || "rotation" in body;
+      let view = service.getRoll(viewMatch[1])?.views.find((v) => v.id === viewMatch[2]);
+      if (!view) { sendJson(response, 404, { error: "Vue introuvable." }); return true; }
+      if (hasRecipe) view = service.updateViewRecipe(viewMatch[1], viewMatch[2], body.recipe);
+      if (hasFrame) view = service.setViewFrame(viewMatch[1], viewMatch[2], "frame" in body ? body.frame ?? null : view?.frame ?? null, body.rotation);
       if (!view) { sendJson(response, 404, { error: "Vue introuvable." }); return true; }
       sendJson(response, 200, { view });
       return true;
     }
     const renderMatch = path.match(/^\/api\/darkroom\/rolls\/([0-9a-f-]{36})\/views\/([0-9a-f-]{36})\/render$/);
     if (renderMatch && method === "GET") {
-      const r = await service.renderView(renderMatch[1], renderMatch[2], undefined, Number(url.searchParams.get("maxWidth")) || 1200);
+      // ?invert=0 : rendu "avant" (sans inversion) pour la comparaison avant/après, sans persister.
+      const override = url.searchParams.get("invert") === "0" ? { invert: false } : undefined;
+      const r = await service.renderView(renderMatch[1], renderMatch[2], override, Number(url.searchParams.get("maxWidth")) || 1200);
       sendBytes(response, new Uint8Array(r.buffer), "image/jpeg");
       return true;
     }
