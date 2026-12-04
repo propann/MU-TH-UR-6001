@@ -36,6 +36,7 @@ import { AssetService } from "../creative/asset-service.js";
 import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
 import { PhotoService } from "../photo/service.js";
+import { isCloudProfile } from "../photo/storage-policy.js";
 import { handlePhotosRoute } from "./routes/photos.js";
 import { handleDarkroomRoute } from "./routes/darkroom.js";
 import { DarkroomService } from "../darkroom/service.js";
@@ -1025,6 +1026,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       }
 
       if (url.pathname === "/api/chat" && request.method === "POST") {
+        // Aucune IA sur le profil Cloud IONOS : refus explicite côté serveur.
+        if (isCloudProfile()) {
+          sendJson(response, 503, { ok: false, error: "Aucun moteur IA sur le profil Cloud IONOS — inférence réservée aux machines personnelles." });
+          return true;
+        }
         const parsed = JSON.parse(await readBody(request)) as {
           provider?: string;
           model?: string;
