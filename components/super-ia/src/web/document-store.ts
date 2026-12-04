@@ -221,6 +221,23 @@ export class DocumentStore {
     try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status === 409) throw e; }
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
+    // MCM-UA03 : l'historique de versions suit le renommage (.versions/<from> -> .versions/<to>),
+    // pour que listVersions/restoreVersion fonctionnent sur le nouveau chemin.
+    const versionsFrom = join(this.root, ".versions", from);
+    const versionsTo = join(this.root, ".versions", to);
+    try {
+      await lstat(versionsFrom);
+      await mkdir(dirname(versionsTo), { recursive: true });
+      try {
+        await rename(versionsFrom, versionsTo);
+      } catch {
+        // .versions/<to> existe déjà : fusion fichier par fichier (versions horodatées).
+        for (const name of await readdir(versionsFrom)) {
+          await rename(join(versionsFrom, name), join(versionsTo, name)).catch(() => {});
+        }
+        await rm(versionsFrom, { recursive: true, force: true });
+      }
+    } catch { /* pas d'historique pour ce chemin : rien à migrer */ }
     // KNOWLEDGE-STUDIO-02 : préservation des liens internes (wikilinks [[...]] et
     // liens relatifs .md) pointant vers l'ancien chemin dans tout le coffre.
     const fromBase = from.split("/").pop()!.replace(/\.md$/i, "");
