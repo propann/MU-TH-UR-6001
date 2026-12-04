@@ -280,7 +280,7 @@ async function pinnedWebRequest(target: URL, signal: AbortSignal, pinned: { addr
       method: "GET",
       signal,
       lookup: ((_hostname: string, _options: unknown, callback: (err: Error | null, addresses?: unknown) => void) => callback(null, pinned)) as never,
-      headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,text/*" },
+      headers: { "user-agent": "superia-local/0.20 (lecture seule)", accept: "text/html,text/plain,application/json,application/xml,application/rss+xml,application/atom+xml,application/feed+json,text/*" },
     }, resolvePromise);
     req.once("error", rejectPromise);
     req.end();
@@ -308,7 +308,8 @@ export async function webFetch(rawUrl: string, maxChars: number, transport: WebF
     if ([301, 302, 303, 307, 308].includes(status)) throw new Error("Trop de redirections.");
     if (status !== 200) throw new Error(`HTTP ${status} sur ${current.host}`);
     const type = String(res.headers?.["content-type"] ?? (res.headers?.get?.("content-type") || ""));
-    if (!/^(text\/|application\/(json|xml))/i.test(type)) throw new Error(`Contenu non lisible (${type || "type inconnu"}).`);
+    // Flux réels servis en application/rss+xml, application/atom+xml, application/feed+json, text/xml…
+    if (!/^(text\/|application\/(json|xml)(?:[;\s]|$)|application\/[^;\s]+\+(?:xml|json)(?:[;\s]|$))/i.test(type)) throw new Error(`Contenu non lisible (${type || "type inconnu"}).`);
     // Lecture en flux plafonnée : une grosse page est tronquée, pas refusée.
     let raw = "";
     let truncated = false;

@@ -27,10 +27,79 @@ export const DEFAULT_SETTINGS = {
   summaryEnabled: false, // résumés IA locaux : jamais automatiques, sur demande explicite uniquement
   excludeKeywords: ["reddit", "sponsored", "promo", "crypto", "rumeur"] as string[],
   categoryBudgets: {
-    "linux-devops": 6, "ia-locale-code": 5, "securite-reseau": 4, "electronique": 4,
-    "audio": 3, "photo": 2, "quant": 2, "radio-drones-jeux": 2, "sciences": 2,
+    "linux-os": 6, "reseaux-tssr": 4, "cybersecurite": 5, "ia-locale": 4, "dev": 3,
+    "electronique": 4, "radio-lora": 2, "photo": 2, "musique-synthes": 3, "economie-trading": 2,
   } as Record<string, number>,
 };
+
+/** Migration V2 : anciens dossiers emoji Obsidian + libellés FR → 10 centres d'intérêt MU-TH-UR 6001. */
+export const CATEGORY_MIGRATION_V2: Record<string, string> = {
+  "🛡️ SÉCURITÉ": "cybersecurite",
+  "☠️ CYBER & PIRATAGE": "cybersecurite",
+  "🔐 CHIFFREMENT": "cybersecurite",
+  "💻 SYSTÈMES": "linux-os",
+  "🌐 RÉSEAU": "reseaux-tssr",
+  "🏠 HOMELAB": "reseaux-tssr",
+  "☁️ CLOUD": "reseaux-tssr",
+  "🔧 FIRMWARES": "electronique",
+  "🛠️ MAKER": "electronique",
+  "🎹 MUSIQUE": "musique-synthes",
+  "📷 PHOTO": "photo",
+  "🕹️ RÉTRO & JEUX": "electronique",
+  "🛸 DRONES & RADIO": "radio-lora",
+  "🤖 IA": "ia-locale",
+  "🪙 CRYPTO & TRADING": "economie-trading",
+  "🖥️ MATOS": "electronique",
+  // Libellés français usuels (imports OPML externes).
+  "Cybersécurité": "cybersecurite",
+  "Linux & systèmes": "linux-os",
+  "Linux et systèmes d'exploitation": "linux-os",
+  "Réseaux & TSSR": "reseaux-tssr",
+  "Réseaux et administration TSSR": "reseaux-tssr",
+  "IA locale": "ia-locale",
+  "Intelligence artificielle locale": "ia-locale",
+  "Développement": "dev",
+  "Développement informatique": "dev",
+  "Électronique · ESP32 · RPi": "electronique",
+  "Électronique, ESP32 et Raspberry Pi": "electronique",
+  "Radio · LoRa · Meshtastic": "radio-lora",
+  "Radio, LoRa et Meshtastic": "radio-lora",
+  "Photo": "photo",
+  "Photographie argentique et numérique": "photo",
+  "Musique & synthés": "musique-synthes",
+  "Musique électronique et synthétiseurs": "musique-synthes",
+  "Économie & trading": "economie-trading",
+  "Économie et trading": "economie-trading",
+};
+
+/** Normalise une catégorie (forme canonique NFKC, sélecteurs de variation retirés, espaces compactés). */
+const normalizeCategory = (c: string): string => c.normalize("NFKC").replace(/\uFE0F/g, "").replace(/\s+/g, " ").trim();
+
+/** Réserve : catégorie d'origine « 90 — Réserve (manuel) » → slug "reserve", flux inactif (jamais supprimé). */
+export const RESERVE_CATEGORY = "reserve";
+const isReserveCategory = (c: string): boolean => /^90\s*[-—]\s*réserve/i.test(c) || /^reserve$/i.test(c) || /^réserve$/i.test(c);
+
+/** Ajustements fins par URL (firmwares radio → radio-lora, routeurs → reseaux-tssr, etc.). */
+const FEED_CATEGORY_OVERRIDES: [RegExp, string][] = [
+  [/meshtastic|expresslrs|edgetx|betaflight|oscarliang|rtl-sdr/i, "radio-lora"],
+  [/openwrt|opnsense|netgate|pfsense|proxmox|docker|aws\.|azure\.|cloudflare|apnic|ripe|bortzmeyer|selfh\.st/i, "reseaux-tssr"],
+  [/lemagit|it-connect/i, "reseaux-tssr"],
+  [/godot|libretro|retroarch/i, "dev"],
+  [/magiclantern/i, "photo"],
+  [/op1repacker|op-forums|teenageengineering/i, "musique-synthes"],
+];
+
+/** Catégorie V2 d'un flux : override URL, sinon mapping de catégorie (normalisé), sinon inchangé. */
+export function migrateCategoryV2(url: string, category: string): string {
+  if (isReserveCategory(category)) return RESERVE_CATEGORY; // la réserve prime sur tout
+  for (const [re, target] of FEED_CATEGORY_OVERRIDES) if (re.test(url)) return target;
+  const norm = normalizeCategory(category);
+  if (CATEGORY_MIGRATION_V2[norm] !== undefined) return CATEGORY_MIGRATION_V2[norm];
+  for (const [k, v] of Object.entries(CATEGORY_MIGRATION_V2)) {
+    if (normalizeCategory(k) === norm) return v;
+  }
+  return category;
+}
 
 export class WatchStore {
   private db: DatabaseSync;
@@ -61,7 +130,25 @@ export class WatchStore {
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
       db.prepare("INSERT OR IGNORE INTO settings VALUES (?,?)").run(k, JSON.stringify(v));
     }
+    store.migrateCategoriesV2();
     return store;
+  }
+
+  /**
+   * Migration V2 (MU-TH-UR 6001 LOT 02), rejouée à chaque ouverture : idempotente par
+   * construction (les slugs V2 sont laissés tels quels). Recatégorise les anciens dossiers
+   * emoji Obsidian vers les 10 centres d'intérêt et passe la réserve en inactif.
+   * Aucun abonnement supprimé, aucun article supprimé, les états (lus/favoris/archives) sont préservés.
+   */
+  private migrateCategoriesV2(): void {
+    const rows = this.db.prepare("SELECT id, url, category, active FROM feeds").all() as { id: number; url: string; category: string; active: number }[];
+    const updCat = this.db.prepare("UPDATE feeds SET category=? WHERE id=?");
+    const updActive = this.db.prepare("UPDATE feeds SET active=0 WHERE id=?");
+    for (const r of rows) {
+      if (isReserveCategory(r.category) && r.active) updActive.run(r.id);
+      const cat = migrateCategoryV2(r.url, r.category);
+      if (cat !== r.category) updCat.run(cat, r.id);
+    }
   }
 
   close(): void { this.db.close(); }
@@ -129,12 +216,13 @@ export class WatchStore {
     return Object.fromEntries(rows.map((r) => [r.c, r.n]));
   }
 
-  listItems(filter: { state?: string; category?: string; q?: string; feedId?: number; limit?: number }): ItemRow[] {
+  listItems(filter: { state?: string; category?: string; q?: string; feedId?: number; lang?: string; limit?: number }): ItemRow[] {
     const where: string[] = [];
     const params: unknown[] = [];
     if (filter.state) { where.push("i.state=?"); params.push(filter.state); }
     if (filter.category) { where.push("f.category=?"); params.push(filter.category); }
     if (filter.feedId) { where.push("i.feedId=?"); params.push(filter.feedId); }
+    if (filter.lang) { where.push("i.lang=?"); params.push(filter.lang); }
     if (filter.q) { where.push("(i.title LIKE ? OR i.summary LIKE ?)"); params.push(`%${filter.q}%`, `%${filter.q}%`); }
     const limit = Math.min(filter.limit ?? 200, 500);
     return this.db.prepare(`SELECT i.*, f.title AS feedTitle, f.category AS feedCategory FROM items i JOIN feeds f ON f.id=i.feedId ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY i.fetchedAt DESC LIMIT ?`)
@@ -147,6 +235,41 @@ export class WatchStore {
 
   setState(id: number, state: ItemState): void {
     this.db.prepare("UPDATE items SET state=? WHERE id=?").run(state, id);
+  }
+
+  /** Mise à jour d'un abonnement (titre, catégorie, priorité, actif). Aucun flux supprimé ici. */
+  updateFeed(id: number, patch: { title?: string; category?: string; priority?: number; active?: boolean }): FeedRow | undefined {
+    const feed = this.getFeed(id);
+    if (!feed) return undefined;
+    this.db.prepare("UPDATE feeds SET title=?, category=?, priority=?, active=? WHERE id=?").run(
+      patch.title !== undefined ? String(patch.title).slice(0, 200) : feed.title,
+      patch.category !== undefined ? migrateCategoryV2(feed.url, String(patch.category).slice(0, 60)) : feed.category,
+      patch.priority !== undefined ? Math.max(0, Math.min(99, Number(patch.priority) || 0)) : feed.priority,
+      patch.active !== undefined ? (patch.active ? 1 : 0) : feed.active,
+      id,
+    );
+    return this.getFeed(id);
+  }
+
+  /** Marquage collectif : par ids explicites ou par filtre (catégorie, flux, recherche, état courant). */
+  setStateFiltered(state: ItemState, filter: { ids?: number[]; category?: string; feedId?: number; q?: string; currentState?: string }): number {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (filter.ids?.length) { where.push(`i.id IN (${filter.ids.map(() => "?").join(",")})`); params.push(...filter.ids); }
+    if (filter.category) { where.push("f.category=?"); params.push(filter.category); }
+    if (filter.feedId) { where.push("i.feedId=?"); params.push(filter.feedId); }
+    if (filter.currentState) { where.push("i.state=?"); params.push(filter.currentState); }
+    if (filter.q) { where.push("(i.title LIKE ? OR i.summary LIKE ?)"); params.push(`%${filter.q}%`, `%${filter.q}%`); }
+    const sql = `UPDATE items SET state=? WHERE id IN (SELECT i.id FROM items i JOIN feeds f ON f.id=i.feedId ${where.length ? "WHERE " + where.join(" AND ") : ""})`;
+    return Number(this.db.prepare(sql).run(state, ...params).changes);
+  }
+
+  /** Catégories avec compteurs de flux et d'articles non lus (navigation latérale). */
+  categoriesWithCounts(): { category: string; feeds: number; activeFeeds: number; unread: number; total: number }[] {
+    const rows = this.db.prepare(`SELECT f.category AS c, COUNT(DISTINCT f.id) AS feeds, SUM(DISTINCT f.active) AS activeFeeds,
+      SUM(CASE WHEN i.state='unread' THEN 1 ELSE 0 END) AS unread, COUNT(i.id) AS total
+      FROM feeds f LEFT JOIN items i ON i.feedId=f.id GROUP BY f.category ORDER BY f.category`).all() as { c: string; feeds: number; activeFeeds: number; unread: number; total: number }[];
+    return rows.map((r) => ({ category: r.c, feeds: r.feeds, activeFeeds: r.activeFeeds ?? 0, unread: r.unread ?? 0, total: r.total ?? 0 }));
   }
 
   counts(): Record<string, number> {

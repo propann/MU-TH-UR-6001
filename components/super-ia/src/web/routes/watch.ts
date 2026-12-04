@@ -66,10 +66,27 @@ export async function handleWatchRoute(
       }
       return true;
     }
+    if (path === "/api/watch/feeds/update" && method === "POST") {
+      // Mise à jour d'un abonnement : titre, catégorie, priorité, actif/inactif (jamais de suppression ici).
+      const body = await json(request);
+      const patch: { title?: string; category?: string; priority?: number; active?: boolean } = {};
+      if (body.title !== undefined) patch.title = String(body.title);
+      if (body.category !== undefined) patch.category = String(body.category);
+      if (body.priority !== undefined) patch.priority = Number(body.priority);
+      if (body.active !== undefined) patch.active = Boolean(body.active);
+      const feed = store.updateFeed(Number(body.id), patch);
+      if (!feed) { sendJson(response, 404, { error: "Flux introuvable." }); return true; }
+      sendJson(response, 200, { feed });
+      return true;
+    }
     if (path === "/api/watch/feeds/delete" && method === "POST") {
       const body = await json(request);
       store.deleteFeed(Number(body.id));
       sendJson(response, 200, { ok: true });
+      return true;
+    }
+    if (path === "/api/watch/categories" && method === "GET") {
+      sendJson(response, 200, { categories: store.categoriesWithCounts() });
       return true;
     }
     if (path === "/api/watch/refresh" && method === "POST") {
@@ -116,8 +133,24 @@ export async function handleWatchRoute(
         category: url.searchParams.get("category") ?? undefined,
         q: url.searchParams.get("q") ?? undefined,
         feedId: url.searchParams.get("feed") ? Number(url.searchParams.get("feed")) : undefined,
+        lang: url.searchParams.get("lang") ?? undefined,
       });
       sendJson(response, 200, { items });
+      return true;
+    }
+    if (path === "/api/watch/items/state" && method === "POST") {
+      // Marquage collectif : ids explicites ou filtre (category/feed/q/currentState).
+      const body = await json(request);
+      if (!STATES.includes(body.state as ItemState)) { sendJson(response, 400, { error: "État invalide." }); return true; }
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter(Number.isFinite) : undefined;
+      const updated = store.setStateFiltered(body.state as ItemState, {
+        ids,
+        category: body.category !== undefined ? String(body.category) : undefined,
+        feedId: body.feedId !== undefined ? Number(body.feedId) : undefined,
+        q: body.q !== undefined ? String(body.q) : undefined,
+        currentState: body.currentState !== undefined ? String(body.currentState) : undefined,
+      });
+      sendJson(response, 200, { ok: true, updated });
       return true;
     }
     const itemMatch = path.match(/^\/api\/watch\/items\/(\d+)$/);
