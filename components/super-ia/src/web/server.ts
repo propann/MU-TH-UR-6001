@@ -455,10 +455,37 @@ export async function workspaceStats(rootDir: string): Promise<string> {
   return JSON.stringify({ root: rootDir, entries: entries.length, files, directories: dirs, totalBytes });
 }
 
-export async function vaultSearch(pattern: string, maxResults?: number): Promise<string> {
+export async function vaultSearch(pattern: string, maxResults?: number, vm?: VaultManager): Promise<string> {
+  const { classifyDocPath } = await import("./doc-class.js");
+  const cap = Math.max(1, Math.min(SEARCH_MAX_RESULTS, Number(maxResults) || SEARCH_MAX_RESULTS));
+  const results: string[] = [];
+  // MCM-RDA-05 LOT 4 : les coffres distants montés sont interrogeables via leurs API ;
+  // les espaces privés (Nostromo/) et credentials ne sont JAMAIS renvoyés au contexte IA.
+  for (const mount of vm ? (await vm.list()).vaults : []) {
+    if (mount.id === "memory" || !mount.remote) continue;
+    try {
+      const { store } = await vm!.storeFor(mount.id);
+      const matches = await store.search(pattern, cap);
+      for (const m of matches) {
+        if (classifyDocPath(m.path) !== "ordinary") continue; // privé/credential exclus du contexte automatique
+        results.push(`${m.path} :: ${m.excerpt.replace(/\s+/g, " ").slice(0, 160)}`);
+        if (results.length >= cap) return JSON.stringify({ results });
+      }
+    } catch { /* coffre distant injoignable : ignoré, erreur explicite côté API */ }
+  }
   const root = await realpath(vaultDir()).catch(() => null);
-  if (!root) throw new Error("Coffre SuperIA-Vault non monté (GoogleDrive/SuperIA-Vault introuvable).");
-  return searchFiles(root, pattern, maxResults);
+  if (!root) {
+    return results.length ? JSON.stringify({ results }) : JSON.stringify({ results: [], note: "Aucun coffre local monté ; résultats distants uniquement." });
+  }
+  const local = await searchFiles(root, pattern, cap);
+  const parsed = JSON.parse(local) as { results?: string[] };
+  for (const r of parsed.results ?? []) {
+    const path = r.split(" :: ")[0] ?? r;
+    if (classifyDocPath(path) !== "ordinary") continue;
+    results.push(r);
+    if (results.length >= cap) break;
+  }
+  return JSON.stringify({ results });
 }
 
 export async function inboxSave(name: string, content: string, directory?: string): Promise<string> {
@@ -520,6 +547,8 @@ export function tradingToolAllowed(name: string): boolean {
   return !["mother_trading_status", "mother_trading_logs"].includes(name) || quantEnabled();
 }
 
+let sharedVaultsManager: VaultManager | undefined;
+
 export async function runChatTool(name: string, args: any): Promise<string> {
   if (!tradingToolAllowed(name)) throw new Error("QuantCore non activé.");
   if (diagnosticTools.some(q=>q.name===name)) return JSON.stringify(await diagnosticRead(name,args));
@@ -530,7 +559,7 @@ export async function runChatTool(name: string, args: any): Promise<string> {
   if (name === "web_fetch") return webFetch(String(args?.url ?? ""), Number(args?.max_chars ?? 6000));
   if (name === "search_files") return searchFiles(await realpath(process.cwd()), String(args?.pattern ?? ""), Number(args?.max_results ?? SEARCH_MAX_RESULTS));
   if (name === "workspace_stats") return workspaceStats(await realpath(process.cwd()));
-  if (name === "vault_search") return vaultSearch(String(args?.pattern ?? ""), Number(args?.max_results ?? SEARCH_MAX_RESULTS));
+  if (name === "vault_search") return vaultSearch(String(args?.pattern ?? ""), Number(args?.max_results ?? SEARCH_MAX_RESULTS), sharedVaultsManager);
   if (name === "inbox_save") return inboxSave(String(args?.name ?? ""), String(args?.content ?? ""));
   if (name === "get_datetime") return getDatetime();
   if (name === "calc") return calcSafe(String(args?.expression ?? ""));
@@ -703,7 +732,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     .then((store) => ({ store, engine: new WatchEngine(store, (url, max) => webFetch(url, max, options.webTransport)) }));
   // V08B : gestionnaire de coffres montables (memory read-write + coffres externes lecture seule par défaut).
   let vaultsPromise: Promise<VaultManager> | undefined;
-  const vaults = () => vaultsPromise ??= VaultManager.open(options.controlHome ?? resolveSuperIaHome(), options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs"));
+  const vaults = () => (vaultsPromise ??= VaultManager.open(options.controlHome ?? resolveSuperIaHome(), options.docsRoot ?? process.env.SUPERIA_DOCS_ROOT ?? join(options.controlHome ?? resolveSuperIaHome(), "docs")).then((v) => { sharedVaultsManager = v; return v; }));
   // Knowledge Studio : favoris/historique/annotations par coffre, stockés hors coffre.
   let readingPromise: Promise<ReadingState> | undefined;
   const reading = () => readingPromise ??= ReadingState.open(options.controlHome ?? resolveSuperIaHome());

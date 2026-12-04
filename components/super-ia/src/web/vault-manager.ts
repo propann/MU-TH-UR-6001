@@ -8,6 +8,8 @@
  * - Anti-traversée et anti-lien symbolique délégués à DocumentStore.
  */
 import { createHash } from "node:crypto";
+import { REMOTE_CRED_PROVIDER, RemoteDocumentStore, validateRemoteUrl } from "./remote-store.js";
+import { getDecryptedApiKey } from "../security/vault.js";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { lstat, mkdir, readFile, realpath, readdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -21,6 +23,8 @@ export interface VaultMount {
   root: string;
   mode: VaultMode;
   addedAt: string;
+  /** Coffre distant (API HTTP) : root = URL d'origine, aucun credential stocké ici. */
+  remote?: boolean;
 }
 
 export interface VaultStatus extends VaultMount {
@@ -62,6 +66,11 @@ export class VaultManager {
       if (!Array.isArray(saved) && typeof saved.defaultVault === "string") manager.defaultVault = saved.defaultVault;
       for (const mount of list) {
         if (mount.id === "memory" || !mount.root || !mount.id) continue;
+        if (mount.remote) {
+          // Coffre distant : jamais de realpath local, jamais de credential en clair.
+          manager.mounts.set(mount.id, { ...mount, mode: mount.mode === "read-write" ? "read-write" : "read-only" });
+          continue;
+        }
         const real = await realpath(mount.root).catch(() => null);
         // Racine disparue (ex. montage FUSE non monté) : conservée mais marquée indisponible au listing.
         manager.mounts.set(mount.id, { ...mount, root: real ?? mount.root, mode: mount.mode === "read-write" ? "read-write" : "read-only" });
@@ -76,7 +85,8 @@ export class VaultManager {
   }
 
   /** Disponibilité réelle d'une racine : répertoire lisible (readdir) requis. */
-  private isAvailable(root: string): boolean {
+  private isAvailable(root: string, remote?: boolean): boolean {
+    if (remote) return true; // la disponibilité réelle est testée à l'appel (HTTP)
     try {
       statSync(root);
       readdirSync(root);
@@ -95,7 +105,7 @@ export class VaultManager {
   async list(): Promise<{ vaults: VaultStatus[]; defaultVault: string | null }> {
     const vaults = [...this.mounts.values()].map((m) => {
       const stats = this.indexStats(m.id);
-      return { ...m, available: this.isAvailable(m.root), files: stats.files, scannedAt: stats.scannedAt, isDefault: this.defaultVault === m.id };
+      return { ...m, available: this.isAvailable(m.root, m.remote), files: stats.files, scannedAt: stats.scannedAt, isDefault: this.defaultVault === m.id };
     });
     return { vaults, defaultVault: this.defaultVault };
   }
@@ -109,6 +119,9 @@ export class VaultManager {
     const [status] = (await this.list()).vaults.filter((v) => v.id === mount.id);
     return status;
   }
+
+  /** Home de contrôle (pour le stockage chiffré du credential distant). */
+  get controlRoot(): string { return this.controlHome; }
 
   get(id: string): VaultMount | undefined {
     return this.mounts.get(id ?? "memory") ?? (id === "" || id === undefined ? this.mounts.get("memory") : undefined);
@@ -137,9 +150,29 @@ export class VaultManager {
   }
 
   /** Store lecture seule pour un coffre monté (aucune création de répertoires internes). */
+  /** Monte un coffre distant (API HTTP d'une autre instance Mother). Aucun secret persisté. */
+  async mountRemote(url: string, name?: string, mode: VaultMode = "read-only"): Promise<VaultMount> {
+    const base = validateRemoteUrl(url);
+    const id = "remote-" + createHash("sha256").update(base).digest("hex").slice(0, 12);
+    if (this.mounts.has(id)) throw Object.assign(new Error("Coffre distant déjà monté."), { status: 409 });
+    const mount: VaultMount = { id, name: (name || base).slice(0, 80), root: base, mode, addedAt: new Date().toISOString(), remote: true };
+    this.mounts.set(id, mount);
+    await this.persist();
+    return mount;
+  }
+
+  private remoteStore(mount: VaultMount): RemoteDocumentStore {
+    return new RemoteDocumentStore(mount.root, () => getDecryptedApiKey(REMOTE_CRED_PROVIDER, this.controlHome));
+  }
+
   async storeFor(id: string): Promise<{ store: DocumentStore; mode: VaultMode }> {
     const mount = this.get(id);
     if (!mount) throw Object.assign(new Error("Coffre inconnu."), { status: 404 });
+    if (mount.remote) {
+      // L'écriture sur un coffre distant passe UNIQUEMENT par l'API (jamais SFTP) ;
+      // le mode read-only est appliqué exactement comme un montage local.
+      return { store: this.remoteStore(mount) as unknown as DocumentStore, mode: mount.mode };
+    }
     const store = mount.mode === "read-write"
       ? await DocumentStore.open(mount.root)
       : await DocumentStore.openReadOnly(mount.root);
@@ -162,6 +195,11 @@ export class VaultManager {
   async scan(id: string): Promise<{ added: string[]; modified: string[]; removed: string[]; files: number; scannedAt: string }> {
     const mount = this.get(id);
     if (!mount) throw Object.assign(new Error("Coffre inconnu."), { status: 404 });
+    if (mount.remote) {
+      // Pas d'index local pour un coffre distant : on rapporte l'état distant (lecture seule).
+      const rs = await this.remoteStore(mount).remoteStatus();
+      return { added: [], modified: [], removed: [], files: rs.files ?? 0, scannedAt: rs.scannedAt ?? new Date().toISOString() };
+    }
     // Panne réseau / montage FUSE indisponible : on refuse le balayage et on
     // PRÉSERVE l'index local existant — jamais de vidage massif de l'index.
     if (!this.isAvailable(mount.root)) {
@@ -221,6 +259,11 @@ export class VaultManager {
 
   /** Documents récents d'un coffre monté, calculés depuis l'index local (mtime), sans toucher au coffre. */
   async recent(id: string, limit = 10): Promise<string[]> {
+    const mount = this.get(id);
+    if (mount?.remote) {
+      const r = await this.remoteStore(mount).recent();
+      return r.slice(0, Math.min(limit, 50));
+    }
     const index = await this.readIndex(id);
     return Object.entries(index.files)
       .filter(([p]) => p.toLowerCase().endsWith(".md"))
@@ -237,9 +280,11 @@ export class VaultManager {
     nodes: { path: string; folder: string; links: number; backlinks: number }[];
     edges: { from: string; to: string }[];
     broken: { from: string; target: string }[];
-    placeholders: { from: string; target: string }[]; // cibles de gabarits (Note Name, …) : non résolubles par conception
+    placeholders: { from: string; target: string }[];
     orphans: string[];
   }> {
+    const mount = this.get(id);
+    if (mount?.remote) return (await this.remoteStore(mount).remoteGraph()) as any;
     const index = await this.readIndex(id);
     const allFiles = Object.keys(index.files);
     const mdFiles = allFiles.filter((p) => p.toLowerCase().endsWith(".md"));
@@ -328,6 +373,8 @@ export class VaultManager {
    * local, sans parcours du coffre) : PDF, images, audio, vidéo, dessins, archives…
    */
   async library(id: string): Promise<{ path: string; folder: string; ext: string; size: number; mtime: string; kind: string }[]> {
+    const mount = this.get(id);
+    if (mount?.remote) return (await this.remoteStore(mount).remoteLibrary()) as any;
     const index = await this.readIndex(id);
     const kindOf = (ext: string): string => {
       if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) return "image";
@@ -354,12 +401,19 @@ export class VaultManager {
   }
 
   async backlinks(id: string, path: string): Promise<{ links: string[]; backlinks: string[] }> {
+    const mount = this.get(id);
+    if (mount?.remote) {
+      const r = await this.remoteStore(mount).backlinks(path);
+      return { links: [], backlinks: r.backlinks ?? [] };
+    }
     const index = await this.readIndex(id);
     const normalized = path.replace(/\.md$/i, "");
     return { links: index.links[path] ?? [], backlinks: index.backlinks[normalized] ?? index.backlinks[path] ?? [] };
   }
 
   async attachment(id: string, rel: string): Promise<{ body: Buffer; mime: string }> {
+    const mount = this.get(id);
+    if (mount?.remote) return this.remoteStore(mount).attachment(rel);
     const { store } = await this.storeFor(id);
     let target = await store.safeResolve(rel);
     let info = await lstat(target).catch(() => null);

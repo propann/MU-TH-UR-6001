@@ -39,8 +39,33 @@ export async function handleVaultsRoute(
     if (path === "/api/vaults/mount" && method === "POST") {
       const body = JSON.parse(await readBody(request) || "{}");
       const mode: VaultMode = body.mode === "read-write" ? "read-write" : "read-only"; // défaut lecture seule
+      // MCM-RDA-05 : montage d'un coffre distant par URL (API HTTP) — aucun credential dans le body.
+      if (body.url) {
+        const mount = await vaults.mountRemote(String(body.url), body.name ? String(body.name) : undefined, mode);
+        sendJson(response, 201, { vault: mount });
+        return true;
+      }
       const mount = await vaults.mount(String(body.path || ""), body.name ? String(body.name) : undefined, mode);
       sendJson(response, 201, { vault: mount });
+      return true;
+    }
+    if (path === "/api/vaults/remote-credential" && method === "POST") {
+      // Credential du coffre distant : chiffré AES-256-GCM dans le coffre-fort LOCAL, jamais renvoyé.
+      const { saveEncryptedApiKey } = await import("../../security/vault.js");
+      const { REMOTE_CRED_PROVIDER } = await import("../remote-store.js");
+      const body = JSON.parse(await readBody(request) || "{}");
+      const secret = String(body.secret || "");
+      if (!secret) { sendJson(response, 400, { error: "Secret requis." }); return true; }
+      const r = await saveEncryptedApiKey(REMOTE_CRED_PROVIDER, secret, { envVarName: "MOTHER_CLOUD_GATEWAY_PASSWORD", root: vaults.controlRoot });
+      sendJson(response, 200, { provider: r.provider, preview: r.preview, set: true });
+      return true;
+    }
+    if (path === "/api/vaults/remote-credential" && method === "GET") {
+      const { loadVaultStore } = await import("../../security/vault.js");
+      const { REMOTE_CRED_PROVIDER } = await import("../remote-store.js");
+      const { store } = await loadVaultStore(vaults.controlRoot);
+      const e = store.entries[REMOTE_CRED_PROVIDER];
+      sendJson(response, 200, { set: !!e, preview: e?.preview });
       return true;
     }
     if (path === "/api/vaults/unmount" && method === "POST") {

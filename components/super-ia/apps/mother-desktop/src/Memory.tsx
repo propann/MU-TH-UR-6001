@@ -5,7 +5,7 @@
 // préférences persistées en localStorage.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
-import { classifyDocPath } from './doc-class';
+import { classifyDocPath } from '../../../dist/web/doc-class.js';
 import { SaveController, type SaveTransportResult } from '../../../dist/web/save-controller.js';
 import Reader from './Reader';
 import Writer from './Writer';
