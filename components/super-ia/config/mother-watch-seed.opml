@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Mother Watch — seed veille (MU-TH-UR 6001)</title>
+    <dateCreated>2026-12-04T06:00:00+01:00</dateCreated>
+  </head>
+  <body>
+    <outline text="cybersecurite" title="cybersecurite">
+      <outline text="CERT-FR Alertes" title="CERT-FR Alertes" type="rss" xmlUrl="https://www.cert.ssi.gouv.fr/alerte/feed/"/>
+      <outline text="CERT-FR Avis" title="CERT-FR Avis" type="rss" xmlUrl="https://www.cert.ssi.gouv.fr/avis/feed/"/>
+      <outline text="Ubuntu Security Notices" title="Ubuntu Security Notices" type="rss" xmlUrl="https://ubuntu.com/security/notices/rss.xml"/>
+      <outline text="Debian Security (DSA)" title="Debian Security (DSA)" type="rss" xmlUrl="https://www.debian.org/security/dsa.rdf"/>
+      <outline text="CERT-FR Actualités" title="CERT-FR Actualités" type="rss" xmlUrl="https://www.cert.ssi.gouv.fr/actualite/feed/"/>
+      <outline text="Zataz" title="Zataz" type="rss" xmlUrl="https://www.zataz.com/feed/"/>
+      <outline text="Cisco Talos" title="Cisco Talos" type="rss" xmlUrl="https://blog.talosintelligence.com/feed/"/>
+      <outline text="UnderNews (sécurité FR)" title="UnderNews (sécurité FR)" type="rss" xmlUrl="https://www.undernews.fr/feed/"/>
+    </outline>
+    <outline text="dev" title="dev">
+      <outline text="Godot Engine" title="Godot Engine" type="rss" xmlUrl="https://github.com/godotengine/godot/releases.atom"/>
+      <outline text="Developpez.com" title="Developpez.com" type="rss" xmlUrl="https://www.developpez.com/rss/"/>
+    </outline>
+    <outline text="economie-trading" title="economie-trading">
+      <outline text="Journal du Coin" title="Journal du Coin" type="rss" xmlUrl="https://journalducoin.com/feed/"/>
+      <outline text="Freqtrade (versions)" title="Freqtrade (versions)" type="rss" xmlUrl="https://github.com/freqtrade/freqtrade/releases.atom"/>
+    </outline>
+    <outline text="electronique" title="electronique">
+      <outline text="Teensy : cores PJRC" title="Teensy : cores PJRC" type="rss" xmlUrl="https://github.com/PaulStoffregen/cores/releases.atom"/>
+      <outline text="ESP-IDF (Espressif)" title="ESP-IDF (Espressif)" type="rss" xmlUrl="https://github.com/espressif/esp-idf/releases.atom"/>
+      <outline text="ESPHome" title="ESPHome" type="rss" xmlUrl="https://github.com/esphome/esphome/releases.atom"/>
+      <outline text="Hackaday" title="Hackaday" type="rss" xmlUrl="https://hackaday.com/feed/"/>
+      <outline text="CNX Software" title="CNX Software" type="rss" xmlUrl="https://www.cnx-software.com/feed/"/>
+      <outline text="Raspberry Pi News" title="Raspberry Pi News" type="rss" xmlUrl="https://www.raspberrypi.com/news/feed/"/>
+      <outline text="RetroRGB" title="RetroRGB" type="rss" xmlUrl="https://retrorgb.com/feed/"/>
+      <outline text="Amiberry (Amiga)" title="Amiberry (Amiga)" type="rss" xmlUrl="https://github.com/BlitterStudio/amiberry/releases.atom"/>
+      <outline text="mGBA (Game Boy)" title="mGBA (Game Boy)" type="rss" xmlUrl="https://github.com/mgba-emu/mgba/releases.atom"/>
+      <outline text="Tom's Hardware FR" title="Tom's Hardware FR" type="rss" xmlUrl="https://www.tomshardware.fr/feed/"/>
+      <outline text="ServeTheHome" title="ServeTheHome" type="rss" xmlUrl="https://www.servethehome.com/feed/"/>
+      <outline text="Framboise314 (Raspberry Pi FR)" title="Framboise314 (Raspberry Pi FR)" type="rss" xmlUrl="https://www.framboise314.fr/feed/"/>
+      <outline text="Minimachines (mini-PC/domotique FR)" title="Minimachines (mini-PC/domotique FR)" type="rss" xmlUrl="https://www.minimachines.net/feed"/>
+    </outline>
+    <outline text="ia-locale" title="ia-locale">
+      <outline text="Simon Willison" title="Simon Willison" type="rss" xmlUrl="https://simonwillison.net/atom/everything/"/>
+      <outline text="Ollama (versions)" title="Ollama (versions)" type="rss" xmlUrl="https://github.com/ollama/ollama/releases.atom"/>
+      <outline text="ActuIA (IA FR)" title="ActuIA (IA FR)" type="rss" xmlUrl="https://www.actuia.com/feed/"/>
+    </outline>
+    <outline text="linux-os" title="linux-os">
+      <outline text="LWN.net" title="LWN.net" type="rss" xmlUrl="https://lwn.net/headlines/rss"/>
+      <outline text="LinuxFr" title="LinuxFr" type="rss" xmlUrl="https://linuxfr.org/news.atom"/>
+      <outline text="Korben" title="Korben" type="rss" xmlUrl="https://korben.info/feed"/>
+      <outline text="Omarchy (versions)" title="Omarchy (versions)" type="rss" xmlUrl="https://github.com/basecamp/omarchy/releases.atom"/>
+      <outline text="Hyprland (versions)" title="Hyprland (versions)" type="rss" xmlUrl="https://github.com/hyprwm/Hyprland/releases.atom"/>
+      <outline text="Pop!_OS COSMIC (versions)" title="Pop!_OS COSMIC (versions)" type="rss" xmlUrl="https://github.com/pop-os/cosmic/releases.atom"/>
+      <outline text="Next INpact" title="Next INpact" type="rss" xmlUrl="https://www.nextinpact.com/rss/"/>
+      <outline text="01net" title="01net" type="rss" xmlUrl="https://www.01net.com/rss/"/>
+    </outline>
+    <outline text="musique-synthes" title="musique-synthes">
+      <outline text="OP-1 : op1repacker (mods firmware)" title="OP-1 : op1repacker (mods firmware)" type="rss" xmlUrl="https://github.com/op1repacker/OP1repacker/releases.atom"/>
+      <outline text="CDM (Create Digital Music)" title="CDM (Create Digital Music)" type="rss" xmlUrl="https://cdm.link/feed/"/>
+      <outline text="Audiofanzine" title="Audiofanzine" type="rss" xmlUrl="https://www.audiofanzine.com/news/feed/"/>
+      <outline text="Gearnews FR" title="Gearnews FR" type="rss" xmlUrl="https://www.gearnews.fr/feed/"/>
+      <outline text="Strudel (versions)" title="Strudel (versions)" type="rss" xmlUrl="https://github.com/tidalcycles/strudel/releases.atom"/>
+      <outline text="Dexed (versions)" title="Dexed (versions)" type="rss" xmlUrl="https://github.com/asb2m10/dexed/releases.atom"/>
+    </outline>
+    <outline text="photo" title="photo">
+      <outline text="Magic Lantern (Canon)" title="Magic Lantern (Canon)" type="rss" xmlUrl="https://github.com/reticulatedpines/magiclantern_simplified/releases.atom"/>
+      <outline text="Phototrend" title="Phototrend" type="rss" xmlUrl="https://www.phototrend.fr/feed/"/>
+      <outline text="35mmc (argentique)" title="35mmc (argentique)" type="rss" xmlUrl="https://www.35mmc.com/feed/"/>
+      <outline text="darktable (versions)" title="darktable (versions)" type="rss" xmlUrl="https://github.com/darktable-org/darktable/releases.atom"/>
+    </outline>
+    <outline text="radio-lora" title="radio-lora">
+      <outline text="Meshtastic firmware" title="Meshtastic firmware" type="rss" xmlUrl="https://github.com/meshtastic/firmware/releases.atom"/>
+      <outline text="ExpressLRS" title="ExpressLRS" type="rss" xmlUrl="https://github.com/ExpressLRS/ExpressLRS/releases.atom"/>
+      <outline text="EdgeTX" title="EdgeTX" type="rss" xmlUrl="https://github.com/EdgeTX/edgetx/releases.atom"/>
+      <outline text="Betaflight" title="Betaflight" type="rss" xmlUrl="https://github.com/betaflight/betaflight/releases.atom"/>
+      <outline text="Oscar Liang (FPV)" title="Oscar Liang (FPV)" type="rss" xmlUrl="https://oscarliang.com/feed/"/>
+      <outline text="Meshtastic Blog" title="Meshtastic Blog" type="rss" xmlUrl="https://meshtastic.org/blog/rss.xml"/>
+      <outline text="RTL-SDR Blog" title="RTL-SDR Blog" type="rss" xmlUrl="https://www.rtl-sdr.com/feed/"/>
+    </outline>
+    <outline text="reseaux-tssr" title="reseaux-tssr">
+      <outline text="IT-Connect" title="IT-Connect" type="rss" xmlUrl="https://www.it-connect.fr/feed/"/>
+      <outline text="Blog de Stéphane Bortzmeyer" title="Blog de Stéphane Bortzmeyer" type="rss" xmlUrl="https://www.bortzmeyer.org/feed.atom"/>
+      <outline text="selfh.st" title="selfh.st" type="rss" xmlUrl="https://selfh.st/rss/"/>
+      <outline text="Proxmox annonces" title="Proxmox annonces" type="rss" xmlUrl="https://forum.proxmox.com/forums/news-and-announcements.28/index.rss"/>
+      <outline text="Docker Blog" title="Docker Blog" type="rss" xmlUrl="https://www.docker.com/blog/feed/"/>
+      <outline text="OpenWrt" title="OpenWrt" type="rss" xmlUrl="https://github.com/openwrt/openwrt/releases.atom"/>
+      <outline text="Silicon.fr" title="Silicon.fr" type="rss" xmlUrl="https://www.silicon.fr/feed/"/>
+    </outline>
+    <outline text="reserve" title="reserve">
+      <outline text="Fortinet PSIRT" title="Fortinet PSIRT" type="rss" xmlUrl="https://www.fortiguard.com/psirt/rss"/>
+      <outline text="SANS Internet Storm Center" title="SANS Internet Storm Center" type="rss" xmlUrl="https://isc.sans.edu/rssfeed.xml"/>
+      <outline text="BleepingComputer" title="BleepingComputer" type="rss" xmlUrl="https://www.bleepingcomputer.com/feed/"/>
+      <outline text="The Hacker News" title="The Hacker News" type="rss" xmlUrl="https://feeds.feedburner.com/TheHackersNews"/>
+      <outline text="Krebs on Security" title="Krebs on Security" type="rss" xmlUrl="https://krebsonsecurity.com/feed/"/>
+      <outline text="Numerama Cyberguerre" title="Numerama Cyberguerre" type="rss" xmlUrl="https://www.numerama.com/feed/"/>
+      <outline text="LeMagIT" title="LeMagIT" type="rss" xmlUrl="https://www.lemagit.fr/rss.xml"/>
+      <outline text="Windows Blog" title="Windows Blog" type="rss" xmlUrl="https://blogs.windows.com/feed/"/>
+      <outline text="Arch Linux News" title="Arch Linux News" type="rss" xmlUrl="https://archlinux.org/feeds/news/"/>
+      <outline text="r/pop_os" title="r/pop_os" type="rss" xmlUrl="https://www.reddit.com/r/pop_os/top/.rss?t=week"/>
+      <outline text="Cloudflare Blog" title="Cloudflare Blog" type="rss" xmlUrl="https://blog.cloudflare.com/rss/"/>
+      <outline text="APNIC Blog" title="APNIC Blog" type="rss" xmlUrl="https://www.apnic.net/feed/"/>
+      <outline text="RIPE Labs" title="RIPE Labs" type="rss" xmlUrl="https://labs.ripe.net/feed.xml"/>
+      <outline text="Netgate (pfSense)" title="Netgate (pfSense)" type="rss" xmlUrl="https://www.netgate.com/blog?format=rss"/>
+      <outline text="r/homelab (top du jour)" title="r/homelab (top du jour)" type="rss" xmlUrl="https://www.reddit.com/r/homelab/top/.rss?t=day"/>
+      <outline text="AWS What's New" title="AWS What's New" type="rss" xmlUrl="https://aws.amazon.com/blogs/aws/feed/"/>
+      <outline text="Azure Updates" title="Azure Updates" type="rss" xmlUrl="https://azure.microsoft.com/en-us/updates/feed/"/>
+      <outline text="Google Cloud Blog" title="Google Cloud Blog" type="rss" xmlUrl="https://blog.google/products/cloud/rss/"/>
+      <outline text="Let's Encrypt" title="Let's Encrypt" type="rss" xmlUrl="https://letsencrypt.org/feed.xml"/>
+      <outline text="Schneier on Security" title="Schneier on Security" type="rss" xmlUrl="https://www.schneier.com/blog/atom.xml"/>
+      <outline text="Flipper Zero : Momentum" title="Flipper Zero : Momentum" type="rss" xmlUrl="https://github.com/Next-Flip/Momentum-Firmware/releases.atom"/>
+      <outline text="Flipper Zero : Unleashed" title="Flipper Zero : Unleashed" type="rss" xmlUrl="https://github.com/UberGuidoZ/Flipper/releases.atom"/>
+      <outline text="OPNsense" title="OPNsense" type="rss" xmlUrl="https://github.com/opnsense/core/releases.atom"/>
+      <outline text="Tasmota" title="Tasmota" type="rss" xmlUrl="https://github.com/arendst/Tasmota/releases.atom"/>
+      <outline text="Forum PJRC (Teensy)" title="Forum PJRC (Teensy)" type="rss" xmlUrl="https://forum.pjrc.com/index.php?action=.xml;type=rss"/>
+      <outline text="Adafruit Blog" title="Adafruit Blog" type="rss" xmlUrl="https://blog.adafruit.com/feed/"/>
+      <outline text="Arduino Blog" title="Arduino Blog" type="rss" xmlUrl="https://blog.arduino.cc/feed/"/>
+      <outline text="op-forums : OP-1" title="op-forums : OP-1" type="rss" xmlUrl="https://op-forums.com/forums/op-1.4/index.rss"/>
+      <outline text="op-forums : EP-133 K.O. II" title="op-forums : EP-133 K.O. II" type="rss" xmlUrl="https://op-forums.com/index.php?action=.xml;type=rss;limit=30"/>
+      <outline text="r/teenageengineering" title="r/teenageengineering" type="rss" xmlUrl="https://www.reddit.com/r/teenageengineering/top/.rss?t=week"/>
+      <outline text="r/synthdiy" title="r/synthdiy" type="rss" xmlUrl="https://www.reddit.com/r/synthdiy/top/.rss?t=week"/>
+      <outline text="Elektronauts" title="Elektronauts" type="rss" xmlUrl="https://www.elektronauts.com/latest.rss"/>
+      <outline text="Synthtopia" title="Synthtopia" type="rss" xmlUrl="https://www.synthtopia.com/feed/"/>
+      <outline text="MusicRadar" title="MusicRadar" type="rss" xmlUrl="https://www.musicradar.com/feed/"/>
+      <outline text="43rumors (Olympus / OM System)" title="43rumors (Olympus / OM System)" type="rss" xmlUrl="https://www.43rumors.com/feed/"/>
+      <outline text="r/M43" title="r/M43" type="rss" xmlUrl="https://www.reddit.com/r/M43/top/.rss?t=week"/>
+      <outline text="PetaPixel" title="PetaPixel" type="rss" xmlUrl="https://petapixel.com/feed/"/>
+      <outline text="DPReview" title="DPReview" type="rss" xmlUrl="https://www.dpreview.com/feed/"/>
+      <outline text="Kosmo Foto (argentique)" title="Kosmo Foto (argentique)" type="rss" xmlUrl="https://kosmofoto.com/feed/"/>
+      <outline text="Emulsive (argentique)" title="Emulsive (argentique)" type="rss" xmlUrl="https://emulsive.org/feed/"/>
+      <outline text="Time Extension" title="Time Extension" type="rss" xmlUrl="https://timeextension.com/feed/"/>
+      <outline text="Libretro / RetroArch" title="Libretro / RetroArch" type="rss" xmlUrl="https://github.com/libretro/RetroArch/releases.atom"/>
+      <outline text="CoinDesk" title="CoinDesk" type="rss" xmlUrl="https://www.coindesk.com/arc/outboundfeeds/rss/"/>
+      <outline text="Cointelegraph" title="Cointelegraph" type="rss" xmlUrl="https://cointelegraph.com/rss"/>
+      <outline text="Bitcoin Magazine" title="Bitcoin Magazine" type="rss" xmlUrl="https://bitcoinmagazine.com/.rss/full/"/>
+      <outline text="Monero (officiel)" title="Monero (officiel)" type="rss" xmlUrl="https://github.com/monero-project/monero/releases.atom"/>
+      <outline text="r/dogecoin" title="r/dogecoin" type="rss" xmlUrl="https://www.reddit.com/r/dogecoin/top/.rss?t=week"/>
+      <outline text="Les Numériques" title="Les Numériques" type="rss" xmlUrl="https://www.lesnumeriques.com/rss/"/>
+    </outline>
+  </body>
+</opml>

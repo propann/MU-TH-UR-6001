@@ -16,6 +16,13 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Réponse non-JSON (ex. export OPML) avec les mêmes en-têtes que apiGet. */
+export async function apiGetText(path: string): Promise<string> {
+  const res = await fetch(path, { headers: headers(), redirect: 'error' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${path}`);
+  return res.text();
+}
+
 async function apiSend<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,

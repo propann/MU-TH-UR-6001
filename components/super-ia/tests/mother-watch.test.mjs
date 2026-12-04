@@ -4,7 +4,7 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startWebServer, webFetch } from "../dist/web/server.js";
-import { WatchStore } from "../dist/web/watch/store.js";
+import { WatchStore, migrateCategoryV2, RESERVE_CATEGORY } from "../dist/web/watch/store.js";
 import { WatchEngine, parseFeed, parseOpml, exportOpml, sanitizeHtml } from "../dist/web/watch/engine.js";
 
 // V09 — Mother Watch : moteur testé sur flux synthétiques (aucun réseau réel),
@@ -82,10 +82,10 @@ test("import RSS Dashboard (lecture seule) : abonnements + catégories, doublons
     const r1 = await engine.importRssDashboard(dataJson);
     assert.equal(r1.added, 2);
     assert.equal(r1.skipped, 1);
-    assert.ok(r1.categories.includes("🛡️ SÉCURITÉ"));
+    assert.ok(r1.categories.includes("cybersecurite")); // dossier Obsidian migré V2
     const feeds = store.listFeeds();
     assert.equal(feeds.length, 2);
-    assert.equal(feeds.find((f) => f.url.includes("cert.ssi.gouv.fr")).category, "🛡️ SÉCURITÉ");
+    assert.equal(feeds.find((f) => f.url.includes("cert.ssi.gouv.fr")).category, "cybersecurite");
     // Re-import : aucun doublon.
     const r2 = await engine.importRssDashboard(dataJson);
     assert.equal(r2.added, 0);
@@ -177,6 +177,130 @@ test("API : routes watch, 404 historique préservé, sauvegarde vers Memory, ré
     assert.equal(summary.status, 409); // désactivé par défaut
     const items = await (await fetch(`${base}/api/watch/items?state=unread`)).json();
     assert.equal(items.items.length, 1);
+  } finally {
+    await server.close();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("webFetch : accepte les content-types de flux réels (rss+xml, atom+xml, feed+json, text/xml)", async () => {
+  // Transport simulé : seule la décision de content-type est testée (le DNS réel de example.com est résolu avant).
+  const mockTransport = (type) => async () => ({
+    statusCode: 200,
+    headers: { "content-type": type },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(`<?xml version="1.0"?><rss version="2.0"><channel><title>t</title></channel></rss>`); },
+  });
+  for (const type of ["application/rss+xml; charset=UTF-8", "application/atom+xml", "application/feed+json", "text/xml; charset=utf-8", "application/xml"]) {
+    const out = await webFetch("https://example.com/feed", 5000, mockTransport(type));
+    assert.match(out, /<rss/);
+  }
+  await assert.rejects(() => webFetch("https://example.com/bin", 5000, mockTransport("application/octet-stream")), /Contenu non lisible/);
+});
+
+test("migration V2 : catégories emoji → 10 centres d'intérêt, réserve inactive, idempotente, données préservées", async () => {
+  const home = await mkdtemp(join(tmpdir(), "mother-watch-mig-"));
+  try {
+    let store = await WatchStore.open(join(home, "watch.sqlite"));
+    const f1 = store.addFeed("https://www.cert.ssi.gouv.fr/alerte/feed/", "CERT-FR", "🛡️ SÉCURITÉ", 0);
+    const f2 = store.addFeed("https://github.com/meshtastic/firmware/releases.atom", "Meshtastic", "🔧 FIRMWARES", 0);
+    const f3 = store.addFeed("https://www.bleepingcomputer.com/feed/", "BleepingComputer", "90 — Réserve (manuel)", 0);
+    const f4 = store.addFeed("https://example.com/feed", "Divers", "divers", 0);
+    store.addItem(f1.id, { guid: "g", url: "https://x.test/1", title: "Article", author: "", publishedAt: "2026-12-04", content: "c", summary: "s", hash: "h", lang: "fr" });
+    store.setState(1, "favorite");
+    store.close();
+    // Réouverture : migration appliquée.
+    store = await WatchStore.open(join(home, "watch.sqlite"));
+    assert.equal(store.getFeed(f1.id).category, "cybersecurite");
+    assert.equal(store.getFeed(f2.id).category, "radio-lora"); // override URL (firmware radio)
+    assert.equal(store.getFeed(f3.id).category, RESERVE_CATEGORY);
+    assert.equal(store.getFeed(f3.id).active, 0); // réserve inactive
+    assert.equal(store.getFeed(f1.id).active, 1); // actif préservé
+    assert.equal(store.getFeed(f4.id).category, "divers");
+    assert.equal(store.getItem(1).state, "favorite"); // états préservés
+    assert.equal(migrateCategoryV2("https://x.test/", "💻 SYSTÈMES"), "linux-os");
+    store.close();
+    // Idempotence : troisième ouverture, rien ne change.
+    store = await WatchStore.open(join(home, "watch.sqlite"));
+    assert.equal(store.getFeed(f3.id).category, RESERVE_CATEGORY);
+    assert.equal(store.listFeeds().length, 4);
+    store.close();
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+test("OPML imbriqué : catégories de dossiers + réserve inactive à l'import ; export groupé par catégorie", async () => {
+  await withStore(async (store) => {
+    const engine = new WatchEngine(store, async () => RSS([]));
+    const opml = `<?xml version="1.0"?><opml version="2.0"><body>
+      <outline text="Cybersécurité" title="Cybersécurité">
+        <outline text="CERT-FR" xmlUrl="https://cert.test/feed"/>
+      </outline>
+      <outline text="90 — Réserve (manuel)" title="90 — Réserve (manuel)">
+        <outline text="Vieux flux" xmlUrl="https://old.test/rss"/>
+      </outline>
+      <outline text="Flux racine" xmlUrl="https://root.test/atom"/>
+    </body></opml>`;
+    const r = await engine.importOpml(opml);
+    assert.equal(r.added, 3);
+    const feeds = store.listFeeds();
+    const cert = feeds.find((f) => f.url === "https://cert.test/feed");
+    const old = feeds.find((f) => f.url === "https://old.test/rss");
+    const root = feeds.find((f) => f.url === "https://root.test/atom");
+    assert.equal(cert.category, "cybersecurite"); // slug V2 direct conservé via migration (inconnu → inchangé ? non : slug connu)
+    assert.equal(old.category, RESERVE_CATEGORY);
+    assert.equal(old.active, 0); // réserve importée inactive
+    assert.equal(root.category, "divers");
+    const exported = engine.exportOpml();
+    assert.match(exported, /<outline text="cybersecurite"/);
+    assert.match(exported, /<outline text="reserve"/);
+    const reparsed = parseOpml(exported);
+    assert.equal(reparsed.length, 3);
+    assert.equal(reparsed.find((p) => p.url === "https://old.test/rss").category, RESERVE_CATEGORY);
+  });
+});
+
+test("API : mise à jour flux, marquage collectif, filtre langue, catégories avec compteurs", async () => {
+  const home = await mkdtemp(join(tmpdir(), "mother-watch-api2-"));
+  const server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    const post = (p, b) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    const feed = (await (await post("/api/watch/feeds", { url: "https://veille.test/rss", title: "Veille", category: "divers", priority: 0 })).json()).feed;
+    // Mise à jour : catégorie + désactivation.
+    const upd = (await (await post("/api/watch/feeds/update", { id: feed.id, category: "Cybersécurité", active: false })).json()).feed;
+    assert.equal(upd.category, "cybersecurite");
+    assert.equal(upd.active, 0);
+    const nf = (await (await post("/api/watch/feeds/update", { id: 9999, active: true })).json());
+    assert.ok(nf.error);
+    // Articles insérés directement en base ( moteur interne non exposé en écriture).
+    const store = await WatchStore.open(join(home, "watch.sqlite"));
+    const i1 = store.addItem(feed.id, { guid: "g1", url: "https://veille.test/a", title: "Article café", author: "", publishedAt: "2026-12-04", content: "c", summary: "s1", hash: "h1", lang: "fr" });
+    const i2 = store.addItem(feed.id, { guid: "g2", url: "https://veille.test/b", title: "Article tea", author: "", publishedAt: "2026-12-04", content: "c", summary: "s2", hash: "h2", lang: "en" });
+    store.close();
+    // Filtre langue.
+    const fr = await (await fetch(`${base}/api/watch/items?lang=fr&state=unread`)).json();
+    assert.equal(fr.items.length, 1);
+    assert.equal(fr.items[0].id, i1.id);
+    // Filtre source.
+    const byFeed = await (await fetch(`${base}/api/watch/items?feed=${feed.id}`)).json();
+    assert.equal(byFeed.items.length, 2);
+    // Marquage collectif : tout sauf favoris → lu, filtré par catégorie.
+    const bulk = await (await post("/api/watch/items/state", { state: "read", currentState: "unread", category: "cybersecurite" })).json();
+    assert.equal(bulk.updated, 2);
+    const unread = await (await fetch(`${base}/api/watch/items?state=unread`)).json();
+    assert.equal(unread.items.length, 0);
+    // Marquage collectif par ids.
+    const bulk2 = await (await post("/api/watch/items/state", { state: "favorite", ids: [i2.id] })).json();
+    assert.equal(bulk2.updated, 1);
+    // Catégories avec compteurs.
+    const cats = await (await fetch(`${base}/api/watch/categories`)).json();
+    const cat = cats.categories.find((c) => c.category === "cybersecurite");
+    assert.equal(cat.feeds, 1);
+    assert.equal(cat.activeFeeds, 0);
+    assert.equal(cat.total, 2);
+    assert.equal(cat.unread, 0);
+    // État invalide refusé.
+    const bad = await post("/api/watch/items/state", { state: "bogus" });
+    assert.equal(bad.status, 400);
   } finally {
     await server.close();
     await rm(home, { recursive: true, force: true });

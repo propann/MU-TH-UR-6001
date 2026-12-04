@@ -7,7 +7,7 @@
  *   jamais de script exécuté, jamais d'instruction suivie.
  */
 import { createHash } from "node:crypto";
-import type { WatchStore, ItemState } from "./store.js";
+import { migrateCategoryV2, RESERVE_CATEGORY, type WatchStore, type ItemState } from "./store.js";
 
 export type FetchImpl = (url: string, maxChars: number) => Promise<string>;
 
@@ -90,26 +90,48 @@ export function parseFeed(xml: string): { title: string; lang: string; items: Pa
   return { title, lang, items };
 }
 
-/** Import OPML : retourne les flux déclarés (url xmlUrl, titre, catégorie via text/title). */
+/**
+ * Import OPML : retourne les flux déclarés (xmlUrl, titre, catégorie = outline parent
+ * le plus proche, migrée vers les catégories V2 ; « reserve » pour la réserve inactive).
+ */
 export function parseOpml(xml: string): { url: string; title: string; category: string }[] {
   if (!/<opml\b/i.test(xml)) throw new Error("OPML malformé : racine <opml> absente.");
   const out: { url: string; title: string; category: string }[] = [];
-  for (const m of xml.matchAll(/<outline\b[^>]*>/gi)) {
+  // Pile des dossiers : un outline sans xmlUrl ouvrant pousse sa catégorie, </outline> dépile.
+  const stack: string[] = [];
+  const tagRe = /<outline\b[^>]*>|<\/outline\s*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(xml))) {
     const tag = m[0];
+    if (/^<\/outline/i.test(tag)) { stack.pop(); continue; }
+    const selfClosing = /\/\s*>$/.test(tag);
     const url = (tag.match(/xmlUrl\s*=\s*"([^"]*)"/i) || [])[1] ?? "";
-    if (!url) continue;
     const title = decodeEntities((tag.match(/title\s*=\s*"([^"]*)"/i) || tag.match(/text\s*=\s*"([^"]*)"/i) || [])[1] ?? url);
-    const category = "divers";
-    out.push({ url, title, category });
+    if (!url) {
+      if (!selfClosing) stack.push(title); // dossier ouvrant (les dossiers auto-fermants sans fils sont ignorés)
+      continue;
+    }
+    const rawCat = stack.length ? stack[stack.length - 1] : "divers";
+    out.push({ url, title, category: migrateCategoryV2(url, rawCat) });
   }
   return out;
 }
 
-/** Export OPML des abonnements actuels. */
+/** Export OPML des abonnements actuels, groupés par catégorie (outlines imbriqués). */
 export function exportOpml(feeds: { url: string; title: string; category: string }[]): string {
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const outlines = feeds.map((f) => `    <outline text="${esc(f.title)}" title="${esc(f.title)}" type="rss" xmlUrl="${esc(f.url)}" category="${esc(f.category)}"/>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>Mother Watch — abonnements</title></head>\n  <body>\n${outlines}\n  </body>\n</opml>\n`;
+  const byCat = new Map<string, { url: string; title: string; category: string }[]>();
+  for (const f of feeds) {
+    const list = byCat.get(f.category) ?? [];
+    list.push(f);
+    byCat.set(f.category, list);
+  }
+  const cats = [...byCat.keys()].sort();
+  const body = cats.map((c) => {
+    const items = (byCat.get(c) ?? []).map((f) => `      <outline text="${esc(f.title)}" title="${esc(f.title)}" type="rss" xmlUrl="${esc(f.url)}"/>`).join("\n");
+    return `    <outline text="${esc(c)}" title="${esc(c)}">\n${items}\n    </outline>`;
+  }).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>Mother Watch — abonnements</title></head>\n  <body>\n${body}\n  </body>\n</opml>\n`;
 }
 
 const itemHash = (it: ParsedItem): string => createHash("sha256").update(`${it.guid}|${it.title}|${it.url}`.toLowerCase()).digest("hex");
@@ -170,7 +192,8 @@ export class WatchEngine {
     for (const entry of entries) {
       try {
         if (this.store.listFeeds().some((f) => f.url === entry.url)) { skipped++; continue; }
-        this.store.addFeed(entry.url, entry.title.slice(0, 200), entry.category, 0);
+        const feed = this.store.addFeed(entry.url.slice(0, 500), entry.title.slice(0, 200), entry.category, 0);
+        if (entry.category === RESERVE_CATEGORY) this.store.updateFeed(feed.id, { active: false }); // réserve importée inactive, jamais supprimée
         added++;
       } catch { skipped++; }
     }
@@ -193,11 +216,12 @@ export class WatchEngine {
       const url = String(f?.url || "").trim();
       if (!/^https?:\/\/.+/.test(url)) { skipped++; continue; }
       const title = String(f?.title || url).slice(0, 200);
-      const category = String(f?.folder || "divers").slice(0, 60);
+      const category = migrateCategoryV2(url, String(f?.folder || "divers").slice(0, 60));
       categories.add(category);
       try {
         if (this.store.listFeeds().some((x) => x.url === url)) { skipped++; continue; }
-        this.store.addFeed(url.slice(0, 500), title, category, 0);
+        const feed = this.store.addFeed(url.slice(0, 500), title, category, 0);
+        if (category === RESERVE_CATEGORY) this.store.updateFeed(feed.id, { active: false });
         added++;
       } catch { skipped++; }
     }
