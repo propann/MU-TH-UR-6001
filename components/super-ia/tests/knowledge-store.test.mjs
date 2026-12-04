@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KnowledgeStore, sourcePaths, ollamaEmbeddings } from '../dist/web/knowledge-store.js';
 import { createControlBackup, restoreControlBackup, verifyControlBackup } from '../dist/control/backup-manager.js';
+import { ensureVaultMasterKey } from '../dist/security/vault.js';
 
 async function fixture(embed = null, model = 'test') {
   const home = await mkdtemp(join(tmpdir(), 'knowledge-'));
@@ -102,7 +103,7 @@ test('mémoire : validation humaine, attribution, persistance, oubli et sauvegar
     const backup = await createControlBackup(f.home);
     assert.ok(backup.manifest.files.some(x => x.name === 'knowledge.sqlite'));
     const target = join(f.home, 'restored');
-    await restoreControlBackup(backup.directory, target);
+    await restoreControlBackup(backup.directory, target, undefined, await ensureVaultMasterKey(f.home));
     const restored = await KnowledgeStore.open(target, null, 'test');
     try { assert.deepEqual(restored.listMemories(), f.store.listMemories()); } finally { restored.close(); }
     f.store.close(); f.store = await KnowledgeStore.open(f.home, null, 'test');
@@ -126,19 +127,21 @@ test('embeddings exclusivement vers Ollama local, pas de redirection ou téléch
   } finally { globalThis.fetch = original; }
 });
 
-test('sauvegardes : nouvelles empreintes binaires et anciens manifestes compatibles', async () => {
+test('sauvegardes v2 : empreintes vérifiées strictement, aucun manifeste legacy accepté (MCM-PSSI-02)', async () => {
   const f = await fixture();
   try {
+    const masterKey = await ensureVaultMasterKey(f.home);
     const backup = await createControlBackup(f.home);
-    const legacy = structuredClone(backup.manifest);
-    for (const item of legacy.files) {
-      const bytes = await readFile(join(backup.directory, item.name));
-      const modern = backup.manifest.files.find(x => x.name === item.name);
-      assert.equal(modern.sha256, createHash('sha256').update(bytes).digest('hex'));
-      item.sha256 = createHash('sha256').update(JSON.stringify(bytes)).digest('hex');
-    }
-    await writeFile(backup.manifestPath, JSON.stringify(legacy));
-    assert.equal((await verifyControlBackup(backup.directory)).valid, true);
+    // v2 valide avec la bonne clé
+    assert.equal((await verifyControlBackup(backup.directory, masterKey)).valid, true);
+    // mauvaise clé refusée
+    const { randomBytes } = await import('node:crypto');
+    assert.equal((await verifyControlBackup(backup.directory, randomBytes(32))).valid, false);
+    // un ancien manifeste v1 en clair est refusé (plus de compatibilité legacy)
+    const v1 = join(f.home, 'backups', 'backup-legacy');
+    await mkdir(v1, { recursive: true });
+    await writeFile(join(v1, 'HEADER.json'), JSON.stringify({ schemaVersion: 1, id: 'backup-20260101000000', createdAt: new Date().toISOString(), sourceHome: f.home }));
+    assert.equal((await verifyControlBackup(v1, masterKey)).valid, false);
   } finally { await f.close(); }
 });
 
@@ -159,7 +162,7 @@ test('historique privé : échanges, sources, réouverture, conflits et suppress
     assert.equal(f.store.conversation(conversation.id).messages[1].content,'Tester la restauration.');
     const backup=await createControlBackup(f.home);
     const restoredHome=join(f.home,'restored-conversations');
-    await restoreControlBackup(backup.directory,restoredHome);
+    await restoreControlBackup(backup.directory,restoredHome,undefined,await ensureVaultMasterKey(f.home));
     const restored=await KnowledgeStore.open(restoredHome,null,'test');
     try{assert.deepEqual(restored.conversation(conversation.id),saved);}finally{restored.close();}
     f.store.deleteConversation(conversation.id,1);
