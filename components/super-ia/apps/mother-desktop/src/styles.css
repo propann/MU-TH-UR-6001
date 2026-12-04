@@ -315,3 +315,8 @@ ul.tasks input { width: auto; padding: 0; }
   .nav button { padding: 3px 8px; font-size: 12px; }
   .brand { font-size: 19px; }
 }
+
+/* AI LAB LOT 3 — surface de conversation maximale */
+.chat-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.chat-root .messages { flex: 1; max-height: none; min-height: 0; }
+.chat-root .row textarea { flex: 1; min-height: 44px; }
