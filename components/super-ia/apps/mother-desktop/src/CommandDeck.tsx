@@ -43,7 +43,8 @@ export default function CommandDeck({ health, inventory, onNavigate, onOpenDoc }
     apiGet<{ ollama?: { reachable: boolean; models?: string[] }; cpu?: { loadavg: number[] }; mother?: { version: string; gitSha: string | null; installMode: string }; runtime?: { node: string; uptimeSec: number } }>('/api/system/overview').then((r) => {
       setOllama(r.ollama?.reachable);
       setSysInfo({ version: r.mother?.version, gitSha: r.mother?.gitSha, installMode: r.mother?.installMode, runtime: r.runtime, ollama: r.ollama });
-      if (r.cpu?.loadavg) setLoad((l) => [...l.slice(-59), r.cpu.loadavg[0] / (navigator.hardwareConcurrency || 8)]);
+      const loadavg = r.cpu?.loadavg;
+      if (loadavg) setLoad((l) => [...l.slice(-59), loadavg[0] / (navigator.hardwareConcurrency || 8)]);
     }).catch(() => {});
   }, []);
 
