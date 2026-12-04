@@ -22,17 +22,30 @@ export function configuredLinkTargets(raw:string|undefined):LinkTarget[]{
   return {id:r.id,url:u.origin,ca:r.ca,cert:r.cert,key:r.key,model:r.model,digest:r.digest};
  });
 }
+// LOT 8 : pool d'agents TLS keepAlive mutualisés par identité de nœud.
+// Avant : une négociation TCP+TLS neuve (et détruite) par sonde. Après : réutilisation
+// des connexions persistantes, identité toujours isolée par certificat dédié.
+const linkAgents=new Map<string,Agent>();
+function linkAgent(t:LinkTarget):Agent{
+ const key=[t.url,t.ca,t.cert,t.key].join("|");
+ let a=linkAgents.get(key);
+ if(!a){
+  if(linkAgents.size>=32){for(const old of linkAgents.values())old.destroy();linkAgents.clear();}
+  a=new Agent({ca:readFileSync(t.ca),cert:readFileSync(t.cert),key:readFileSync(t.key),minVersion:"TLSv1.3",rejectUnauthorized:true,keepAlive:true,keepAliveMsecs:30_000,maxSockets:4,maxFreeSockets:4});
+  linkAgents.set(key,a);
+ }
+ return a;
+}
 export function linkFetch(t:LinkTarget,path:"/v1/node"|"/api/show"|"/api/chat"|"/api/ps"|"/v1/gpu",init:RequestInit={}):Promise<Response>{
- const agent=new Agent({ca:readFileSync(t.ca),cert:readFileSync(t.cert),key:readFileSync(t.key),minVersion:"TLSv1.3",rejectUnauthorized:true,keepAlive:false});
+ const agent=linkAgent(t);
  return new Promise((resolve,reject)=>{
   const signal=init.signal??AbortSignal.timeout(8000);
   const req=httpsRequest(t.url+path,{agent,method:init.method??"GET",headers:init.headers as Record<string,string>,signal},res=>{
    const headers=new Headers();
    for(const [k,v] of Object.entries(res.headers)){if(typeof v==="string")headers.set(k,v);else if(v)for(const item of v)headers.append(k,item);}
-   res.once("close",()=>agent.destroy());
-   try{resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>,{status:res.statusCode??502,headers}));}catch(e){res.destroy();agent.destroy();reject(e);}
+   try{resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>,{status:res.statusCode??502,headers}));}catch(e){res.destroy();reject(e);}
   });
-  req.once("error",e=>{agent.destroy();reject(e);});
+  req.once("error",e=>{reject(e);});
   if(typeof init.body==="string")req.end(init.body);else req.end();
  });
 }
