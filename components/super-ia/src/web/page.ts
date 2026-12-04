@@ -1462,8 +1462,8 @@ function closeNewCardModal(){
 
 const PRESET_CONFIGS = {
   'ollama-local': { label: 'Profil Ollama local', kind: 'local-endpoint', providerId: 'ollama', authMode: 'none', baseUrl: 'http://127.0.0.1:11434', requiredEnv: [], notes: 'Profil local ; sélection du modèle dans Mother.' },
-  'pi-ssh': { type: 'machine', label: 'Console Raspberry Pi (SSH)', platform: 'linux', transport: 'ssh', host: '192.168.1.50', user: 'pi', port: 22, notes: 'Console Linux ARM64 SSH' },
-  'win-ssh': { type: 'machine', label: 'Console Windows 11 (SSH)', platform: 'windows', transport: 'ssh', host: '192.168.1.100', user: 'developer', port: 22, shell: 'powershell.exe', notes: 'Console Windows PowerShell SSH' }
+  'pi-ssh': { type: 'machine', label: 'Console Raspberry Pi (SSH)', platform: 'linux', transport: 'ssh', host: '192.0.2.50', user: 'pi', port: 22, notes: 'Exemple — remplacer par l IP réelle de la console Linux ARM64 SSH' },
+  'win-ssh': { type: 'machine', label: 'Console Windows 11 (SSH)', platform: 'windows', transport: 'ssh', host: '192.0.2.100', user: 'developer', port: 22, shell: 'powershell.exe', notes: 'Exemple — remplacer par l IP réelle de la console Windows PowerShell SSH' }
 };
 
 function updateCreationPresets(){
