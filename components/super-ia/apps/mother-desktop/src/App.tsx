@@ -683,7 +683,7 @@ export default function App() {
         {space === 'arcade' && <ArcadeSpace />}
         {space === 'assets' && currentState === 'active' && <AssetStoreSpace />}
         {space === 'assets' && currentState !== 'active' && <Planned label="Asset Store" state={currentState} />}
-        {space === 'photo' && currentState === 'active' && <PhotoLabSpace />}
+        {space === 'photo' && currentState === 'active' && <PhotoLabSpace onOpenDarkroom={() => setSpace('darkroom')} />}
         {space === 'photo' && currentState !== 'active' && <Planned label="Photo Lab" state={currentState} />}
         {space === 'darkroom' && currentState === 'active' && <DarkroomSpace />}
         {space === 'darkroom' && currentState !== 'active' && <Planned label="Darkroom" state={currentState} />}
