@@ -60,8 +60,11 @@ const SPACES = FAMILIES.flatMap((f) => f.items).filter((s, i, all) => all.findIn
 function GraphWrapper() {
   const [vault, setVault] = useState('memory');
   useEffect(() => {
-    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
-      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    // INTEGRATION-FINAL-01 : coffre par défaut sinon le plus gros coffre (évite un graphe/library/canvas vide).
+    apiGet<{ defaultVault: string | null; vaults: { id: string; files?: number }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) { setVault(v.defaultVault); return; }
+      const best = [...v.vaults].sort((a, b) => (b.files ?? 0) - (a.files ?? 0))[0];
+      if (best) setVault(best.id);
     }).catch(() => {});
   }, []);
   return <GraphSpace vault={vault} onOpen={() => { /* navigation gérée dans Memory */ }} />;
@@ -70,8 +73,11 @@ function GraphWrapper() {
 function LibraryWrapper() {
   const [vault, setVault] = useState('memory');
   useEffect(() => {
-    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
-      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    // INTEGRATION-FINAL-01 : coffre par défaut sinon le plus gros coffre (évite un graphe/library/canvas vide).
+    apiGet<{ defaultVault: string | null; vaults: { id: string; files?: number }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) { setVault(v.defaultVault); return; }
+      const best = [...v.vaults].sort((a, b) => (b.files ?? 0) - (a.files ?? 0))[0];
+      if (best) setVault(best.id);
     }).catch(() => {});
   }, []);
   return <LibrarySpace vault={vault} onOpenDoc={() => { /* ouvrir dans Memory */ }} />;
@@ -84,8 +90,11 @@ function CanvasWrapper() {
   const [current, setCurrent] = useState<string | null>(null);
   const [readonly, setReadonly] = useState(true);
   useEffect(() => {
-    apiGet<{ defaultVault: string | null; vaults: { id: string }[] }>('/api/vaults').then((v) => {
-      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) setVault(v.defaultVault);
+    // INTEGRATION-FINAL-01 : coffre par défaut sinon le plus gros coffre (évite un graphe/library/canvas vide).
+    apiGet<{ defaultVault: string | null; vaults: { id: string; files?: number }[] }>('/api/vaults').then((v) => {
+      if (v.defaultVault && v.vaults.some((x) => x.id === v.defaultVault)) { setVault(v.defaultVault); return; }
+      const best = [...v.vaults].sort((a, b) => (b.files ?? 0) - (a.files ?? 0))[0];
+      if (best) setVault(best.id);
     }).catch(() => {});
   }, []);
   useEffect(() => {

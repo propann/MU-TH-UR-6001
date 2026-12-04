@@ -87,10 +87,17 @@ cp -r "$SRC/bin" "$SRC/lib" "$SRC/etc" "$APP/" 2>/dev/null || true
 chmod 0755 "$APP/bin/"* 2>/dev/null || true
 
 # Lanceurs (résolution du binaire node effectif à chaque démarrage)
+# INTEGRATION-FINAL-01 : conserve le catalogue Mother Link custom (SUPERIA_MOTHER_LINK_TARGETS)
+# présent dans l'ancien lanceur — la mise à jour officielle ne doit pas perdre l'appairage.
+LINK_TARGETS=""
+if [ -f "$BIN/mother-start.sh" ]; then
+  LINK_TARGETS="$(grep -oE "SUPERIA_MOTHER_LINK_TARGETS='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/SUPERIA_MOTHER_LINK_TARGETS='//; s/'$//")"
+fi
 cat > "$BIN/mother-start.sh" <<EOF
 #!/usr/bin/env bash
 # Lance Mother en mode utilisateur (aucun sudo). Ne démarre que si le port est libre.
 set -euo pipefail
+LINK_TARGETS_INSTALL='$LINK_TARGETS'
 APP="$APP"
 PORT="$PORT"
 NODE_BIN="\$(command -v node || true)"
@@ -98,7 +105,9 @@ NODE_BIN="\$(command -v node || true)"
 "\$NODE_BIN" -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=5)?0:1)' || { echo "Node >= 22.5 requis" >&2; exit 1; }
 if ss -tln 2>/dev/null | grep -q ":\$PORT "; then echo "Port \$PORT déjà occupé — rien à faire."; exit 0; fi
 mkdir -p "\$APP/var/lib/mother"
-exec env SUPERIA_HOME="\$APP/var/lib/mother" SUPERIA_DOCS_ROOT="\$APP/var/lib/mother/docs" \
+LINK_ENV=""
+[ -n "\$LINK_TARGETS_INSTALL" ] && LINK_ENV="SUPERIA_MOTHER_LINK_TARGETS='\$LINK_TARGETS_INSTALL'"
+exec env \$LINK_ENV SUPERIA_HOME="\$APP/var/lib/mother" SUPERIA_DOCS_ROOT="\$APP/var/lib/mother/docs" \
   "\$NODE_BIN" "\$APP/lib/dist/index.js" web serve --host 127.0.0.1 --port "\$PORT"
 EOF
 cat > "$BIN/mother-stop.sh" <<EOF
