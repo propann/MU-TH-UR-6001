@@ -4,6 +4,7 @@
 // Import non destructif, dérivés réels via worker (sharp), réglages non destructifs en recettes.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost } from './api';
+import ImgThumb from './ImgThumb';
 
 interface Photo {
   id: string; logicalPath: string; size: number; mime: string; sha256: string;
@@ -236,7 +237,7 @@ export default function PhotoLabSpace({ onOpenDarkroom }: { onOpenDarkroom?: () 
               onClick={(e) => { if (e.shiftKey) { setSelectedMany((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; }); } else { open(p); setFullscreen(true); } }}>
               {p.metadata?.kind === 'raw'
                 ? <div className="photo-thumb photo-thumb-raw">RAW<br />{p.metadata?.format ?? ''}</div>
-                : <img className="photo-thumb" loading="lazy" src={`/api/assets/${p.id}/content`} alt={p.logicalPath} />}
+                : <ImgThumb className="photo-thumb" src={`/api/assets/${p.id}/content`} alt={p.logicalPath} />}
               <div className="photo-cell-label">
                 <span>{p.logicalPath.split('/').pop()}</span>
                 <span className="muted">{ratingOf(p) ? '★'.repeat(ratingOf(p)) : ''}{favOf(p) ? ' ☆' : ''}</span>
@@ -245,13 +246,13 @@ export default function PhotoLabSpace({ onOpenDarkroom }: { onOpenDarkroom?: () 
           ))}
           {!photos.length && <span className="muted" style={{ padding: 16 }}>Aucune photo. Importez des fichiers (bouton « Importer… »).</span>}
         </div>
-        {/* Colonne droite : réglages + EXIF compacts */}
-        <div className="photo-side">
-          <div className="muted" style={{ marginBottom: 6 }}>Réglages</div>
+        {/* Colonne droite : réglages + EXIF compacts (désactivés sans sélection) */}
+        <div className="photo-side" style={{ opacity: selected ? 1 : 0.45 }}>
+          <div className="muted" style={{ marginBottom: 6 }}>Réglages{!selected && ' — sélectionnez une photo'}</div>
           {ADJUSTMENTS.map((a) => (
             <label key={a.key} style={{ display: 'block', marginBottom: 6 }}>
               <span className="muted">{a.label} ({(adjust[a.key] ?? a.def).toFixed(2)})</span>
-              <input type="range" min={a.min} max={a.max} step={a.step} style={{ width: '100%' }}
+              <input type="range" min={a.min} max={a.max} step={a.step} style={{ width: '100%' }} disabled={!selected}
                 value={adjust[a.key] ?? a.def} onChange={(e) => setAdjust((s) => ({ ...s, [a.key]: Number(e.target.value) }))} />
             </label>
           ))}
@@ -269,12 +270,16 @@ export default function PhotoLabSpace({ onOpenDarkroom }: { onOpenDarkroom?: () 
             <button disabled={busy || !selected} onClick={() => void applyToMany()}>Exporter la sélection ({selectedMany.size || (selected ? 1 : 0)})</button>
             <button disabled={busy || !selected} onClick={() => void sendToDarkroom()} title="Ouvre la photo (original immuable) dans Darkroom">→ Darkroom</button>
           </div>
-          <div className="muted" style={{ margin: '10px 0 6px' }}>EXIF</div>
-          {selected && Object.keys(exif).length ? (
-            <dl className="photo-exif">
-              {Object.entries(exif).filter(([k]) => k !== 'hasIccProfile').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}
-            </dl>
-          ) : <span className="muted">—</span>}
+          {selected && (
+            <>
+              <div className="muted" style={{ margin: '10px 0 6px' }}>EXIF</div>
+              {Object.keys(exif).length ? (
+                <dl className="photo-exif">
+                  {Object.entries(exif).filter(([k]) => k !== 'hasIccProfile').map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}
+                </dl>
+              ) : <span className="muted">Aucune métadonnée EXIF.</span>}
+            </>
+          )}
           {hist && (
             <>
               <div className="muted" style={{ margin: '10px 0 6px' }}>Histogramme</div>

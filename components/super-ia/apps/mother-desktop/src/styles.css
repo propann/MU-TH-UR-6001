@@ -30,6 +30,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -297,3 +299,19 @@ ul.tasks input { width: auto; padding: 0; }
 .dr-frame.active { border: 2px solid var(--green); }
 .dr-frame img { width: 96px; height: 64px; object-fit: cover; display: block; }
 .dr-frame span { font-size: 10px; color: var(--muted); }
+
+/* UX POLISH 02 — placeholder miniature propre + topbar photo non tronquée */
+.thumb-ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 60px; color: var(--muted); font-size: 11px; text-align: center; background: repeating-linear-gradient(45deg, #101410, #101410 8px, #0c100c 8px, #0c100c 16px); }
+.photo-topbar { flex-wrap: wrap; row-gap: 4px; }
+.photo-topbar .button-like, .photo-topbar button { white-space: nowrap; }
+
+/* UX POLISH 02 — liste projets Creative Lab + sidebar compacte en hauteur */
+.cl-projlist { overflow-y: auto; max-height: calc(100vh - 220px); }
+.cl-proj { margin-bottom: 2px; }
+.cl-proj .linklike { display: block; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 840px) {
+  .nav { gap: 1px; margin-top: 6px; }
+  .nav-family { margin: 6px 0 2px 4px; }
+  .nav button { padding: 3px 8px; font-size: 12px; }
+  .brand { font-size: 19px; }
+}

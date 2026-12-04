@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiGet, apiPost } from './api';
+import ImgThumb from './ImgThumb';
 
 // Asset Store V14+ — bibliothèque centrale de ressources créatives.
 // Originaux immuables SHA256 (backend local SSD), hors du coffre documentaire.
@@ -179,7 +180,7 @@ export default function AssetStoreSpace() {
                   onClick={(e) => pick(a, e)} title={selectedIds.length > 1 ? 'Ctrl/Cmd+clic pour désélectionner' : undefined}>
                   <div style={{ height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', borderRadius: 3, marginBottom: 8, overflow: 'hidden' }}>
                     {a.preview === 'image'
-                      ? <img src={`/api/assets/${a.id}/content`} alt={a.logicalPath} style={{ maxWidth: '100%', maxHeight: 110, objectFit: 'contain' }} />
+                      ? <ImgThumb src={`/api/assets/${a.id}/content`} alt={a.logicalPath} style={{ maxWidth: '100%', maxHeight: 110, objectFit: 'contain' }} />
                       : <span style={{ fontSize: 40 }}>{CATEGORY_ICON[a.category ?? 'other']}</span>}
                   </div>
                   <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={a.logicalPath}>{a.logicalPath}</div>
