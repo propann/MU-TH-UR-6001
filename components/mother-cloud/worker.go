@@ -197,6 +197,13 @@ func (w *Worker) execute(parent context.Context, t Task) {
 				return
 			}
 			w.runOllamaChat(ctx, t.ID, p)
+		case TaskAIChat:
+			var p AIChatPayload
+			if json.Unmarshal(t.Payload, &p) != nil || p.Model == "" || p.Prompt == "" {
+				w.sendChunk(ctx, ResultChunk{TaskID: t.ID, Seq: 0, Final: true, Error: "payload ai.chat invalide"})
+				return
+			}
+			w.runAIChat(ctx, t.ID, p)
 		}
 	}()
 }
@@ -240,6 +247,18 @@ func (w *Worker) sendChunk(ctx context.Context, chunk ResultChunk) {
 			continue
 		}
 		return // 4xx définitif (ex. 409 rejoué) : on abandonne ce chunk
+	}
+}
+
+// runAIChat : contrat générique ai.chat. Le moteur est choisi par payload.engine ;
+// seul l'adaptateur "ollama" existe (loopback) — un moteur inconnu est refusé
+// explicitement, jamais remplacé automatiquement par un service externe.
+func (w *Worker) runAIChat(ctx context.Context, taskID string, p AIChatPayload) {
+	switch p.Engine {
+	case "ollama":
+		w.runOllamaChat(ctx, taskID, OllamaChatPayload{Model: p.Model, Prompt: p.Prompt, System: p.System, MaxChars: p.MaxChars})
+	default:
+		w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "moteur non supporté localement: " + p.Engine + " (aucune substitution externe)"})
 	}
 }
 

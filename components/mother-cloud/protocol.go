@@ -17,11 +17,12 @@ import (
 // Types de tâches autorisés. Toute capability hors de cette liste est refusée.
 const (
 	TaskPing       = "ping"
-	TaskOllamaChat = "ollama.chat" // inférence locale via Ollama 127.0.0.1, jamais distant
+	TaskOllamaChat = "ollama.chat" // alias historique, moteur Ollama local uniquement
+	TaskAIChat     = "ai.chat"     // LOT 5 NET-06 : contrat générique, moteur remplaçable sans changer le réseau
 )
 
 func allowedTaskType(t string) bool {
-	return t == TaskPing || t == TaskOllamaChat
+	return t == TaskPing || t == TaskOllamaChat || t == TaskAIChat
 }
 
 // Requête d'enregistrement / heartbeat du worker vers le coordinateur.
@@ -76,6 +77,17 @@ type AckResponse struct {
 // Contrat des payloads.
 type PingPayload struct {
 	Text string `json:"text,omitempty"`
+}
+
+// AIChatPayload : contrat générique. "engine" choisit l'adaptateur local ;
+// seul "ollama" est autorisé aujourd'hui (loopback) — aucun moteur distant,
+// aucune substitution automatique externe.
+type AIChatPayload struct {
+	Engine  string `json:"engine"` // "ollama" uniquement
+	Model   string `json:"model"`
+	Prompt  string `json:"prompt"`
+	System  string `json:"system,omitempty"`
+	MaxChars int   `json:"maxChars,omitempty"`
 }
 
 type OllamaChatPayload struct {

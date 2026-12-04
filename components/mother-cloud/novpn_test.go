@@ -499,3 +499,29 @@ func TestAdminRoutes(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 { t.Fatalf("task: %d", resp.StatusCode) }
 }
+
+// LOT 5 NET-06 : contrat générique ai.chat — même protocole réseau, moteur remplaçable.
+func TestAIChatGenericContract(t *testing.T) {
+	c, p, lis, coordURL := setup(t)
+	defer lis.Close()
+	c.Register("alpha", p.alphaLeaf, []string{TaskPing, TaskOllamaChat, TaskAIChat}) // capability ai.chat ajoutée
+	ollama := fakeOllama(t, []string{"OK"}, 0)
+	w, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, ollama.URL, []string{TaskAIChat}))
+	ctx, cancel := context.WithCancel(context.Background()); defer cancel()
+	go w.Run(ctx)
+	// engine=ollama -> exécuté localement
+	payload, _ := json.Marshal(AIChatPayload{Engine: "ollama", Model: "qwen3:8b", Prompt: "dis OK"})
+	id := "t-aichat-1"
+	if err := c.Enqueue(Task{ID: id, Type: TaskAIChat, Payload: payload, Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks := waitResult(t, c, id, 8*time.Second)
+	data := ""
+	for _, ch := range chunks { if !ch.Final { data += ch.Data } }
+	if data != "OK" { t.Fatalf("ai.chat ollama: %q", data) }
+	// engine inconnu -> refusé explicitement, jamais de substitution externe
+	payload2, _ := json.Marshal(AIChatPayload{Engine: "openai", Model: "gpt-x", Prompt: "x"})
+	id2 := "t-aichat-2"
+	if err := c.Enqueue(Task{ID: id2, Type: TaskAIChat, Payload: payload2, Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks2 := waitResult(t, c, id2, 8*time.Second)
+	last := chunks2[len(chunks2)-1]
+	if !last.Final || !strings.Contains(last.Error, "non supporté") { t.Fatalf("engine externe doit être refusé: %+v", last) }
+}
