@@ -42,6 +42,8 @@ async function apiSend<T>(method: string, path: string, body?: unknown): Promise
 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> { return apiSend<T>('POST', path, body); }
 export function apiPut<T>(path: string, body?: unknown): Promise<T> { return apiSend<T>('PUT', path, body); }
+export function apiPatch<T>(path: string, body?: unknown): Promise<T> { return apiSend<T>('PATCH', path, body); }
+export function apiDelete<T>(path: string): Promise<T> { return apiSend<T>('DELETE', path); }
 
 export interface ModuleInventory {
   schemaVersion: number;

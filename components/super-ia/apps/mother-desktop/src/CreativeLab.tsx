@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiGet, apiPost } from './api';
+import { apiGet, apiPatch, apiPost } from './api';
 
 /**
  * V17 — Mother Creative Lab : projets multimédias, composition graphique, photobook, liaison Sonic.
@@ -7,7 +7,7 @@ import { apiGet, apiPost } from './api';
  */
 
 interface ProjectItem { id: string; kind: string; ref: string; label: string; folder: string; addedAt: string }
-interface Project { id: string; name: string; kind: string; items: ProjectItem[]; sonic?: { pattern: string; seriesAssetIds: string[]; bpm?: number; note?: string }; history: { at: string; action: string; detail?: string }[]; createdAt: string; updatedAt: string }
+interface Project { id: string; name: string; kind: string; items: ProjectItem[]; sonic?: { pattern: string; seriesAssetIds: string[]; bpm?: number; note?: string }; composition?: CompDoc; history: { at: string; action: string; detail?: string }[]; createdAt: string; updatedAt: string }
 
 interface Layer { id: string; type: 'image' | 'text' | 'shape'; name: string; visible: boolean; opacity: number; x: number; y: number; w: number; h: number; rotation: number; z: number; imageAssetId?: string; text?: string; fontSize?: number; color?: string; shape?: 'rect' | 'ellipse' | 'line'; fill?: string; stroke?: string }
 interface CompDoc { id: string; name: string; width: number; height: number; background: string; layers: Layer[] }
@@ -56,6 +56,7 @@ export default function CreativeLabSpace() {
   const [selectedLayer, setSelectedLayer] = useState<string | null>(null);
   const [grid, setGrid] = useState(true);
   const [renderUrl, setRenderUrl] = useState('');
+  const [previewZoom, setPreviewZoom] = useState(1);
   // photobook
   const [book, setBook] = useState<{ title: string; coverText: string; pages: BookPage[] }>({ title: 'Livre photo', coverText: '', pages: [] });
   // sonic
@@ -71,7 +72,8 @@ export default function CreativeLabSpace() {
     apiGet<{ project: Project }>(`/api/creative-lab/projects/${id}`).then((r) => {
       setProject(r.project); setError('');
       setPattern(r.project.sonic?.pattern ?? '');
-      setDoc(null);
+      setDoc(r.project.composition ?? null); // composition persistée avec le projet
+      setUndoStack([]); setSelectedLayer(null); setPreviewZoom(1);
     }).catch((e) => setError(String(e.message || e)));
   }, []);
 
@@ -104,11 +106,11 @@ export default function CreativeLabSpace() {
     for (const l of layers) {
       const x = l.x * W, y = l.y * H, w = l.w * W, h = l.h * H;
       const common = `opacity="${l.opacity}" transform="rotate(${l.rotation} ${x + w / 2} ${y + h / 2})"`;
-      if (l.type === 'image' && l.imageAssetId) parts.push(`<image href="/api/assets/${l.imageAssetId}/content" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" ${common}/>`);
-      else if (l.type === 'text') parts.push(`<text x="${x}" y="${y + h / 2}" font-size="${l.fontSize ?? W / 40}" fill="${l.color ?? '#000'}" font-family="monospace" dominant-baseline="middle" ${common}>${(l.text ?? '').replace(/</g, '&lt;')}</text>`);
-      else if (l.type === 'shape' && l.shape === 'rect') parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${l.fill ?? 'none'}" stroke="${l.stroke ?? '#000'}" ${common}/>`);
-      else if (l.type === 'shape' && l.shape === 'ellipse') parts.push(`<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${l.fill ?? 'none'}" stroke="${l.stroke ?? '#000'}" ${common}/>`);
-      else if (l.type === 'shape') parts.push(`<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}" stroke="${l.stroke ?? '#000'}" stroke-width="2" ${common}/>`);
+      if (l.type === 'image' && l.imageAssetId) parts.push(`<image data-layer="${l.id}" href="/api/assets/${l.imageAssetId}/content" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" ${common}/>`);
+      else if (l.type === 'text') parts.push(`<text data-layer="${l.id}" x="${x}" y="${y + h / 2}" font-size="${l.fontSize ?? W / 40}" fill="${l.color ?? '#000'}" font-family="monospace" dominant-baseline="middle" ${common}>${(l.text ?? '').replace(/</g, '&lt;')}</text>`);
+      else if (l.type === 'shape' && l.shape === 'rect') parts.push(`<rect data-layer="${l.id}" x="${x}" y="${y}" width="${w}" height="${h}" fill="${l.fill ?? 'none'}" stroke="${l.stroke ?? '#000'}" ${common}/>`);
+      else if (l.type === 'shape' && l.shape === 'ellipse') parts.push(`<ellipse data-layer="${l.id}" cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${l.fill ?? 'none'}" stroke="${l.stroke ?? '#000'}" ${common}/>`);
+      else if (l.type === 'shape') parts.push(`<line data-layer="${l.id}" x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}" stroke="${l.stroke ?? '#000'}" stroke-width="2" ${common}/>`);
     }
     parts.push('</svg>');
     return parts.join('');
@@ -220,12 +222,21 @@ export default function CreativeLabSpace() {
                       <button onClick={() => doc && updateDoc({ layers: [...doc.layers, { id: uid(), type: 'shape', name: 'Forme', visible: true, opacity: 1, x: 0.3, y: 0.3, w: 0.4, h: 0.3, rotation: 0, z: doc.layers.length, shape: 'rect', fill: '#dddddd', stroke: '#111111' }] })}>+ Forme</button>
                       <label className="muted"><input type="checkbox" checked={grid} onChange={(e) => setGrid(e.target.checked)} /> grille</label>
                       <button onClick={undo} disabled={!undoStack.length}>↶ Annuler</button>
+                      <button onClick={async () => { if (doc && project) { await apiPatch(`/api/creative-lab/projects/${project.id}`, { composition: doc, action: 'save-composition' }); await refresh(project.id); } }}>💾 Enregistrer</button>
                       <button onClick={() => void renderPng()} className="primary">Rendu PNG</button>
                       {renderUrl && <a className="button-like" href={renderUrl} download="composition.png">⬇ PNG</a>}
+                      <span className="muted" style={{ marginLeft: 'auto' }}>
+                        <button onClick={() => setPreviewZoom((z) => Math.max(0.2, z / 1.25))}>−</button>{' '}
+                        {Math.round(previewZoom * 100)}%{' '}
+                        <button onClick={() => setPreviewZoom((z) => Math.min(4, z * 1.25))}>+</button>{' '}
+                        <button onClick={() => setPreviewZoom(1)}>Ajuster</button>
+                      </span>
                     </div>
                     {doc && (
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <div style={{ flex: 1, border: '1px solid var(--line)', position: 'relative' }} dangerouslySetInnerHTML={{ __html: svgPreview }} onClick={(e) => { const t = (e.target as HTMLElement).closest('[data-layer]') as HTMLElement | null; setSelectedLayer(t?.dataset.layer ?? null); }} />
+                        <div style={{ flex: 1, border: '1px solid var(--line)', position: 'relative', overflow: 'auto', minHeight: 320, background: '#0a0c0a' }}>
+                          <div style={{ transform: `scale(${previewZoom})`, transformOrigin: 'top left' }} dangerouslySetInnerHTML={{ __html: svgPreview }} onClick={(e) => { const t = (e.target as HTMLElement).closest('[data-layer]') as HTMLElement | null; setSelectedLayer(t?.dataset.layer ?? null); }} />
+                        </div>
                         <div style={{ width: 250, maxHeight: '60vh', overflowY: 'auto' }}>
                           <h3>Calques</h3>
                           {doc.layers.map((l) => (

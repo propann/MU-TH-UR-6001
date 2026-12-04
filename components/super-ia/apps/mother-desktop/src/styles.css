@@ -262,3 +262,38 @@ ul.tasks input { width: auto; padding: 0; }
 .photo-viewer-bar { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .photo-viewer-bar button { padding: 4px 10px; font-size: 12px; }
 .photo-viewer-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 12px; }
+
+/* Darkroom V16 — atelier de développement */
+.dr-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.dr-topbar { display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.dr-topbar button, .dr-topbar .button-like { padding: 4px 10px; font-size: 12px; }
+.dr-topbar .disabled { opacity: .5; pointer-events: none; }
+.dr-select { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 5px 8px; font-size: 12px; max-width: 260px; }
+.dr-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.dr-spacer { flex: 1; }
+.dr-check { display: flex; gap: 5px; align-items: center; font-size: 12px; cursor: pointer; }
+.dr-zoom { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.dr-zoom button { padding: 2px 9px; font-size: 12px; }
+.dr-main { flex: 1; display: flex; min-height: 0; }
+.dr-stage { flex: 1; min-width: 0; overflow: hidden; background: #050705; display: flex; align-items: center; justify-content: center; position: relative; }
+.dr-canvas { transform-origin: center center; cursor: grab; line-height: 0; }
+.dr-canvas:active { cursor: grabbing; }
+.dr-canvas img { max-width: 100%; max-height: 82vh; user-select: none; }
+.dr-compare { display: flex; gap: 8px; width: 100%; height: 100%; padding: 8px; overflow: auto; }
+.dr-compare figure { flex: 1; margin: 0; text-align: center; }
+.dr-compare img { max-width: 100%; max-height: 76vh; }
+.dr-compare figcaption { font-size: 11px; padding: 4px; }
+.dr-side { width: 264px; flex-shrink: 0; border-left: 1px solid var(--border); padding: 8px 10px; overflow-y: auto; background: var(--panel); }
+.dr-side h2 { margin: 4px 0 8px; font-size: 13px; }
+.dr-rollinfo { font-size: 11px; margin-bottom: 6px; line-height: 1.5; }
+.dr-hist { display: flex; align-items: flex-end; gap: 1px; height: 44px; padding: 4px; border: 1px solid var(--border); border-radius: 3px; margin-bottom: 10px; background: #0a0c0a; }
+.dr-hist div { flex: 1; min-height: 1px; background: var(--green); opacity: .65; }
+.dr-check { margin-bottom: 6px; }
+.dr-slider { display: grid; grid-template-columns: 78px 1fr 44px; gap: 6px; align-items: center; margin-bottom: 7px; font-size: 11px; }
+.dr-slider input[type=range] { width: 100%; padding: 0; }
+.dr-num { width: 44px; padding: 2px 4px; font-size: 11px; background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; }
+.dr-filmstrip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--panel); }
+.dr-frame { border: 1px solid var(--line); background: none; padding: 2px; cursor: pointer; border-radius: 3px; text-align: center; }
+.dr-frame.active { border: 2px solid var(--green); }
+.dr-frame img { width: 96px; height: 64px; object-fit: cover; display: block; }
+.dr-frame span { font-size: 10px; color: var(--muted); }

@@ -67,17 +67,60 @@ export function compositionToSvg(doc: CompositionDoc, resolveImage: (layer: Comp
   return parts.join("");
 }
 
-/** Rend la composition en PNG (images résolues via resolveImage -> data URI). */
-export async function renderComposition(doc: CompositionDoc, resolveImage: (layer: CompLayer) => Promise<string | undefined>, outWidth?: number): Promise<Buffer> {
+/** SVG d'un seul calque sur fond transparent (pour le rendu couche par couche). */
+function layerToSvg(doc: CompositionDoc, l: CompLayer): string {
+  const x = l.x * doc.width, y = l.y * doc.height, w = Math.max(1, l.w * doc.width), h = Math.max(1, l.h * doc.height);
+  const rot = ` transform="rotate(${l.rotation} ${x + w / 2} ${y + h / 2})"`;
+  const op = ` opacity="${Math.max(0, Math.min(1, l.opacity))}"`;
+  if (l.type === "text") {
+    const fs = l.fontSize ?? Math.round(doc.width / 40);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}"><text x="${x}" y="${y + h / 2}" font-size="${fs}" fill="${esc(l.color ?? "#000")}" font-family="monospace" text-anchor="start" dominant-baseline="middle"${rot}${op}>${esc(l.text ?? "")}</text></svg>`;
+  }
+  const fill = l.fill ?? "none", stroke = l.stroke ?? "#000";
+  if (l.shape === "rect") return `<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${esc(fill)}" stroke="${esc(stroke)}"${rot}${op}/></svg>`;
+  if (l.shape === "ellipse") return `<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}"><ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${w / 2}" ry="${h / 2}" fill="${esc(fill)}" stroke="${esc(stroke)}"${rot}${op}/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${doc.width}" height="${doc.height}" viewBox="0 0 ${doc.width} ${doc.height}"><line x1="${x}" y1="${y}" x2="${x + w}" y2="${y + h}" stroke="${esc(stroke)}" stroke-width="2"${op}/></svg>`;
+}
+
+/**
+ * Rend la composition en PNG, couche par couche dans l'ordre z (sharp composite).
+ * Nécessaire car librsvg (sharp) ne rend pas les <image> en data-URI : chaque calque
+ * vectoriel est rasterisé seul sur fond transparent, chaque image est décodée,
+ * redimensionnée, tournée puis compositée. Le z-order est ainsi respecté exactement.
+ */
+export async function renderComposition(doc: CompositionDoc, resolveImage: (layer: CompLayer) => Promise<Buffer | undefined>, outWidth?: number): Promise<Buffer> {
   const sharp = await getSharp();
-  const resolvers = new Map<string, Promise<string | undefined>>();
-  for (const l of doc.layers) if (l.type === "image" && !l.imageDataUri && l.imageAssetId) resolvers.set(l.id, resolveImage(l));
-  const resolved = new Map<string, string>();
-  await Promise.all([...resolvers.entries()].map(async ([id, p]) => { const v = await p; if (v) resolved.set(id, v); }));
-  const svg = compositionToSvg(doc, (l) => l.imageDataUri ?? resolved.get(l.id));
-  let img = sharp(Buffer.from(svg), { density: 72 }); // 1 px SVG = 1 px rendu
-  if (outWidth && outWidth !== doc.width) img = img.resize({ width: outWidth });
-  return img.png().toBuffer();
+  const layers = [...doc.layers].filter((l) => l.visible).sort((a, b) => a.z - b.z);
+  let canvas = sharp({ create: { width: doc.width, height: doc.height, channels: 4, background: doc.background } });
+  const composites: { input: Buffer; top: number; left: number }[] = [];
+  for (const l of layers) {
+    const x = Math.round(l.x * doc.width), y = Math.round(l.y * doc.height);
+    const w = Math.max(1, Math.round(l.w * doc.width)), h = Math.max(1, Math.round(l.h * doc.height));
+    if (l.type === "image") {
+      let src: Buffer | undefined;
+      if (l.imageAssetId) src = await resolveImage(l);
+      else if (l.imageDataUri) {
+        const m = /^data:[^;]+;base64,(.*)$/s.exec(l.imageDataUri);
+        if (m) src = Buffer.from(m[1], "base64") as unknown as Buffer;
+      }
+      if (!src) continue; // image non résolue : calque ignoré (aperçu UI inchangé)
+      let tile = sharp(src, { limitInputPixels: 100_000_000 }).resize({ width: w, height: h, fit: "fill" });
+      if (l.rotation) tile = tile.rotate(l.rotation, { background: { r: 0, g: 0, b: 0, alpha: 0 } });
+      const tileBuf = await tile.png().toBuffer();
+      const meta = await sharp(tileBuf).metadata();
+      // centrer la tuile tournée sur la boîte du calque
+      composites.push({ input: tileBuf, top: Math.round(y + h / 2 - (meta.height ?? h) / 2), left: Math.round(x + w / 2 - (meta.width ?? w) / 2) });
+    } else {
+      const svg = layerToSvg(doc, l);
+      composites.push({ input: await sharp(Buffer.from(svg)).png().toBuffer(), top: 0, left: 0 });
+    }
+  }
+  if (composites.length) canvas = canvas.composite(composites);
+  // Rasteriser à la taille de page, PUIS réduire : un resize dans le pipeline sharp
+  // ferait valider les calques contre la taille de sortie et échouerait (composite > sortie).
+  const full = await canvas.png().toBuffer();
+  if (outWidth && outWidth !== doc.width) return sharp(full, { limitInputPixels: 100_000_000 }).resize({ width: outWidth }).png().toBuffer();
+  return full;
 }
 
 /** Photobook : document multipage (pages avec layout + assets + légende). */
