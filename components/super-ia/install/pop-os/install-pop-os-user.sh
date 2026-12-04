@@ -99,11 +99,23 @@ if [ -f "$BIN/mother-start.sh" ]; then
   fi
   LINK_TARGETS="${LINK_TARGETS//\\\"/\"}"   # unescape éventuel des guillemets JSON
 fi
+# CREATIVE RELEASE 03 : conserve la banque Azothwave (SUPERIA_SONIC_LAB_DIR) présente dans
+# l'ancien lanceur — la mise à jour officielle ne doit pas perdre la configuration samples.
+SONIC_LAB_DIR=""
+if [ -f "$BIN/mother-start.sh" ]; then
+  # forme directe: SUPERIA_SONIC_LAB_DIR='...' dans l'ancien env
+  SONIC_LAB_DIR="$(grep -oE "SUPERIA_SONIC_LAB_DIR='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/SUPERIA_SONIC_LAB_DIR='//; s/'$//")"
+  # forme variable (lanceur généré): SONIC_LAB_DIR_INSTALL='...'
+  if [ -z "$SONIC_LAB_DIR" ]; then
+    SONIC_LAB_DIR="$(grep -oE "^SONIC_LAB_DIR_INSTALL='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/^SONIC_LAB_DIR_INSTALL='//; s/'$//")"
+  fi
+fi
 cat > "$BIN/mother-start.sh" <<EOF
 #!/usr/bin/env bash
 # Lance Mother en mode utilisateur (aucun sudo). Ne démarre que si le port est libre.
 set -euo pipefail
 LINK_TARGETS_INSTALL='$LINK_TARGETS'
+SONIC_LAB_DIR_INSTALL='$SONIC_LAB_DIR'
 APP="$APP"
 PORT="$PORT"
 NODE_BIN="\$(command -v node || true)"
@@ -113,6 +125,7 @@ if ss -tln 2>/dev/null | grep -q ":\$PORT "; then echo "Port \$PORT déjà occup
 mkdir -p "\$APP/var/lib/mother"
 LINK_ENV=""
 [ -n "\$LINK_TARGETS_INSTALL" ] && LINK_ENV="SUPERIA_MOTHER_LINK_TARGETS=\$LINK_TARGETS_INSTALL"
+[ -n "\$SONIC_LAB_DIR_INSTALL" ] && LINK_ENV="SUPERIA_SONIC_LAB_DIR=\$SONIC_LAB_DIR_INSTALL \$LINK_ENV"
 exec env \$LINK_ENV SUPERIA_HOME="\$APP/var/lib/mother" SUPERIA_DOCS_ROOT="\$APP/var/lib/mother/docs" \
   "\$NODE_BIN" "\$APP/lib/dist/index.js" web serve --host 127.0.0.1 --port "\$PORT"
 EOF
