@@ -5,6 +5,7 @@
 // préférences persistées en localStorage.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiGet, apiPost, apiPut } from './api';
+import { classifyDocPath } from './doc-class';
 import { SaveController, type SaveTransportResult } from '../../../dist/web/save-controller.js';
 import Reader from './Reader';
 import Writer from './Writer';
@@ -255,18 +256,23 @@ export default function MemorySpace() {
   };
 
   const renderTree = (nodes: DocNode[] | undefined, depth: number): React.ReactNode =>
-    (nodes ?? []).map((n) => (
+    (nodes ?? []).map((n) => {
+      // MCM-PSSI-02 LOT 3 : badge de classification (ordinaire / privé / credential)
+      const cls = classifyDocPath(n.path);
+      const badge = cls === 'private' ? ' 🔒' : cls === 'credential' ? ' ⛔' : '';
+      return (
       <div key={n.path} style={{ marginLeft: depth * 14 }}>
         {n.type === 'dir' ? (
           <>
-            <button className="treebtn" onClick={() => void toggleDir(n.path)}>▸ {n.name}/</button>
+            <button className="treebtn" onClick={() => void toggleDir(n.path)}>▸ {n.name}/{badge}</button>
             {openDirs[n.path] !== undefined && renderTree(openDirs[n.path], depth + 1)}
           </>
         ) : (
-          <button className={`treebtn ${current?.path === n.path ? 'active' : ''}`} onClick={() => void openDoc(n.path)}>📄 {n.name}</button>
+          <button className={`treebtn ${current?.path === n.path ? 'active' : ''}`} onClick={() => void openDoc(n.path)}>📄 {n.name}{badge}</button>
         )}
       </div>
-    ));
+      );
+    });
 
   const mountVault = async () => {
     try {
