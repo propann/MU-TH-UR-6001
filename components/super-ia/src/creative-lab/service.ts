@@ -21,7 +21,7 @@ export class CreativeLabService {
   listProjects() { return this.projects.list(); }
   getProject(id: string) { return this.projects.get(id); }
   createProject(name: string, kind?: CreativeProject["kind"]) { return this.projects.create({ name, kind }); }
-  updateProject(id: string, patch: Partial<Pick<CreativeProject, "name" | "kind" | "sonic">>, action: string, detail?: string) {
+  updateProject(id: string, patch: Partial<Pick<CreativeProject, "name" | "kind" | "sonic" | "composition">>, action: string, detail?: string) {
     return this.projects.update(id, patch, action, detail);
   }
   addItem(projectId: string, item: Parameters<CreativeProjectStore["addItem"]>[1]) {
@@ -31,16 +31,13 @@ export class CreativeLabService {
   deleteProject(id: string) { return this.projects.delete(id); }
   setSonic(projectId: string, sonic: SonicLink) { return this.projects.update(projectId, { sonic }, "sonic-link", `${sonic.seriesAssetIds.length} images`); }
 
-  /** Rend une composition en PNG (images résolues depuis l'Asset Store). */
+  /** Rend une composition en PNG (images résolues depuis l'Asset Store, en octets). */
   async renderCompositionPng(doc: CompositionDoc, outWidth?: number): Promise<Buffer> {
-    return renderComposition(doc, async (layer) => {
+    return renderComposition(doc, async (layer): Promise<Buffer | undefined> => {
       if (!layer.imageAssetId) return undefined;
       const bytes = await this.photos.getOriginalBytes(layer.imageAssetId as never);
       if (!bytes) return undefined;
-      const asset = await this.photos.getPhoto(layer.imageAssetId as never);
-      const mime = asset?.mime || "image/jpeg";
-      const buf = (Buffer as unknown as { from(b: unknown, enc: string): { toString(enc: string): string } }).from(bytes, "latin1");
-      return `data:${mime};base64,${buf.toString("base64")}`;
+      return Buffer.from(bytes as any) as unknown as Buffer;
     }, outWidth);
   }
 

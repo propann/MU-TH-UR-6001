@@ -39,6 +39,7 @@ export interface CreativeProject {
   kind: ProjectKind;
   items: CreativeProjectItem[];
   sonic?: SonicLink;
+  composition?: unknown;  // CompositionDoc persistée (rendu PNG via /compositions/render)
   recipes: unknown[];     // CreativeRecipe[] (contrat V05B)
   recipeHash: string;
   history: { at: string; action: string; detail?: string }[];
@@ -115,7 +116,7 @@ export class CreativeProjectStore {
     });
   }
 
-  async update(id: string, patch: Partial<Pick<CreativeProject, "name" | "kind" | "sonic">>, historyAction: string, detail?: string): Promise<CreativeProject | undefined> {
+  async update(id: string, patch: Partial<Pick<CreativeProject, "name" | "kind" | "sonic" | "composition">>, historyAction: string, detail?: string): Promise<CreativeProject | undefined> {
     return this.serialize(async () => {
       const p = await this.get(id);
       if (!p) return undefined;
