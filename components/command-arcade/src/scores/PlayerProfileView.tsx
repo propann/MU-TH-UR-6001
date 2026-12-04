@@ -32,8 +32,9 @@ interface PlayerProfileViewProps {
   masteryMap: Record<string, CommandMastery>;
   shortcutMastery: Record<string, ShortcutMastery>;
   sessionLogs: SessionLogEntry[];
-  onPracticeCommand: (commandId: string) => void;
-  onPracticeShortcut: (shortcutId: string) => void;
+  // GAMMA-02 LOT 02 : optionnels — masqués si non fournis (navigation retirée).
+  onPracticeCommand?: (commandId: string) => void;
+  onPracticeShortcut?: (shortcutId: string) => void;
   onResetStats: () => void;
 }
 
@@ -449,6 +450,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
                       : 'Pas encore pratiquée'}
                   </div>
                 </div>
+                {onPracticeCommand && (
                 <button
                   type="button"
                   onClick={() => onPracticeCommand(cmd.id)}
@@ -457,6 +459,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
                   <Play className="w-3.5 h-3.5" />
                   <span>Travailler</span>
                 </button>
+                )}
               </div>
               );
             })}
@@ -500,6 +503,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
                     )}
                   </div>
                 </div>
+                {onPracticeShortcut && (
                 <button
                   type="button"
                   onClick={() => onPracticeShortcut(sc.id)}
@@ -508,6 +512,7 @@ export const PlayerProfileView: React.FC<PlayerProfileViewProps> = ({
                   <Play className="w-3.5 h-3.5" />
                   <span>Travailler</span>
                 </button>
+                )}
               </div>
               );
             })}

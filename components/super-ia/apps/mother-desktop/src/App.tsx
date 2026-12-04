@@ -192,13 +192,11 @@ function SonicSpace() {
 function ArcadeSpace() {
   return (
     <div>
-      <h1>Command Arcade</h1>
-      <p className="muted">Jeu embarqué servi localement par Mother (route <code>/arcade</code>), aucune ressource externe.</p>
       <iframe
         src="/arcade"
         title="Command Arcade"
         sandbox="allow-scripts allow-same-origin allow-forms"
-        style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 420, border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+        style={{ width: '100%', height: 'calc(100vh - 48px)', minHeight: 420, display: 'block', border: '0', borderRadius: 6, background: '#0b0f0c' }}
       />
     </div>
   );
@@ -643,7 +641,7 @@ export default function App() {
         {space === 'system' && currentState === 'active' && <ConnectSpace />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'settings' && <SettingsSpace />}
-        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative'].includes(space) && <Planned label={current.label} state={currentState} />}
+        {!['deck', 'home', 'chat', 'link', 'settings', 'memory', 'watch', 'system', 'graph', 'library', 'canvas', 'sonic', 'assets', 'photo', 'darkroom', 'creative', 'arcade'].includes(space) && <Planned label={current.label} state={currentState} />}
       </main>
     </>
   );

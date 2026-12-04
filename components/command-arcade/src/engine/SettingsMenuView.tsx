@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Gauge,
   Keyboard,
+  ListOrdered,
   Music,
   Pause,
   Play,
@@ -140,6 +141,40 @@ export const SettingsMenuView: React.FC<SettingsMenuViewProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* GAMMA-02 LOT 04 — File NEXT : 0 à 5 commandes visibles */}
+        <div className="p-4 rounded-xs bg-[#0F1122] border-2 border-[#2A3257] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-2.5">
+            <ListOrdered className="w-4 h-4 text-[#38BDF8] mt-0.5 shrink-0" />
+            <div>
+              <div className="text-sm font-bold text-slate-100">
+                File NEXT (aperçu des prochaines commandes)
+              </div>
+              <div className="text-xs text-slate-400">
+                Nombre de commandes affichées à droite de l’arène, dans l’ordre exact
+                de spawn. 0 masque l’aperçu.
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Taille de la file NEXT">
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onUpdateSettings({ nextCount: n })}
+                aria-pressed={settings.nextCount === n}
+                className={`w-8 h-8 rounded-xs text-xs font-bold font-mono border-2 transition-colors cursor-pointer ${
+                  settings.nextCount === n
+                    ? 'bg-[#38BDF8] border-[#7DD3FC] text-[#060710]'
+                    : 'bg-[#181B30] border-[#353E6B] text-slate-300 hover:text-white'
+                }`}
+              >
+                {n}
+              </button>
+            ))}
           </div>
         </div>
 

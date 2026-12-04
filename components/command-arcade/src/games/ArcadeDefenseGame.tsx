@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Home,
   Maximize,
   Minimize,
   Minus,
@@ -28,7 +29,10 @@ const GAMEPLAY_BPM = STRUDEL_PATTERNS.boss.bpm;
 const TEMPO_FACTOR = GAMEPLAY_BPM / 120;
 import { ALL_SHORTCUTS } from '../catalog/index';
 import { soundFx } from '../audio/soundFx';
-import { getCategoryTheme, getShortcutSystemTheme } from '../themes/systemThemes';
+import { NextQueue, NEXT_COUNT_DEFAULT } from '../engine/nextQueue';
+import { NextQueuePanel } from './NextQueuePanel';
+import { SHORTCUT_SYSTEMS, SHORTCUT_SYSTEM_BY_ID, entryThemeOf, entryLabelOf } from './arcadeEntryMeta';
+import { getShortcutSystemTheme } from '../themes/systemThemes';
 import {
   CATEGORY_ORDER,
   LEARNING_PATHS,
@@ -46,23 +50,9 @@ const STORAGE_ARCADE_CATEGORIES = 'tr9.arcade.categories.v2';
 const STORAGE_ARCADE_SHORTCUTS = 'tr9.arcade.shortcutSystems';
 const STORAGE_ARCADE_MAX_LEVEL = 'tr9.arcade.maxLevel';
 
-/** Systèmes de raccourcis présents dans le curriculum, dans leur ordre d'apparition. */
-const SHORTCUT_SYSTEMS: ShortcutSystem[] = Array.from(
-  new Set(ALL_SHORTCUTS.map((s) => s.system))
-);
-const SHORTCUT_SYSTEM_BY_ID = new Map(ALL_SHORTCUTS.map((s) => [s.id, s.system]));
-
-/** Couleur d'une carte : celle du système pour un raccourci, du domaine pour une commande. */
-const entryTheme = (entry: CommandEntry) => {
-  const sys = SHORTCUT_SYSTEM_BY_ID.get(entry.id);
-  return sys ? getShortcutSystemTheme(sys) : getCategoryTheme(entry.category);
-};
-
-/** Étiquette d'une carte : « Raccourci · Windows 11 » ou le domaine de la commande. */
-const entryLabel = (entry: CommandEntry) => {
-  const sys = SHORTCUT_SYSTEM_BY_ID.get(entry.id);
-  return sys ? `Raccourci · ${sys}` : entry.category;
-};
+// GAMMA-02 : helpers d'affichage partagés avec le panneau NEXT (arcadeEntryMeta).
+const entryTheme = entryThemeOf;
+const entryLabel = entryLabelOf;
 import retroArenaShieldImg from '../assets/images/retro_arena_shield_1794739944020.jpg';
 
 /**
@@ -191,6 +181,11 @@ interface ArcadeDefenseGameProps {
   soundMuted: boolean;
   onToggleMute: () => void;
   onOpenSettings: () => void;
+  /** GAMMA-02 LOT 04 : nombre de commandes visibles dans la file NEXT (0..5). */
+  nextCount: number;
+  onNextCountChange: (n: number) => void;
+  /** GAMMA-02 LOT 01/03 : retour au Mother Arcade Center (arrêt propre du jeu). */
+  onExitToCenter: () => void;
   onRecordResult: (
     commandId: string,
     success: boolean,
@@ -257,6 +252,9 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
   soundMuted,
   onToggleMute,
   onOpenSettings,
+  nextCount,
+  onNextCountChange,
+  onExitToCenter,
   onRecordResult,
   onSessionComplete,
 }) => {
@@ -327,6 +325,19 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
   const usedIdsRef = useRef<Set<string>>(new Set());
   const recentIdsRef = useRef<string[]>([]);
   const lastCategoryRef = useRef<string | null>(null);
+
+  // GAMMA-02 LOT 04 : file NEXT unique, consommée par le spawn réel.
+  const nextQueueRef = useRef<NextQueue<CommandEntry> | null>(null);
+  const [nextPreview, setNextPreview] = useState<CommandEntry[]>([]);
+  const nextCountRef = useRef(nextCount);
+  nextCountRef.current = nextCount;
+  const pickRef = useRef<(lvl: number) => CommandEntry>(() => {
+    throw new Error('pick non initialisé');
+  });
+
+  const refreshNextPreview = useCallback(() => {
+    setNextPreview(nextQueueRef.current ? nextQueueRef.current.peek() : []);
+  }, []);
 
   packetsRef.current = packets;
   lockedUidRef.current = lockedUid;
@@ -478,13 +489,43 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
     },
     [activePool, mixesCategories]
   );
+  pickRef.current = pickCommandForLevel;
+
+  // GAMMA-02 LOT 04 : réinitialisation de la file NEXT au changement de deck
+  // (catégories / systèmes / difficulté) et au changement de taille d'aperçu.
+  useEffect(() => {
+    nextQueueRef.current?.reset();
+    refreshNextPreview();
+  }, [activePool, refreshNextPreview]);
+
+  useEffect(() => {
+    const q = nextQueueRef.current;
+    if (q) {
+      q.setVisibleSize(nextCount);
+      refreshNextPreview();
+    }
+  }, [nextCount, refreshNextPreview]);
+
+  // GAMMA-02 LOT 04 : réinitialisation au changement de niveau (hors startGame).
+  useEffect(() => {
+    if (nextQueueRef.current && gameState === 'PLAYING') {
+      nextQueueRef.current.reset();
+      refreshNextPreview();
+    }
+  }, [level, gameState, refreshNextPreview]);
+
+  // GAMMA-02 LOT 01 : arrêt propre des effets à la fermeture du jeu.
+  useEffect(() => () => { soundFx.stopAll(); }, []);
 
   const spawnPacket = useCallback(
     (currentLevel: number) => {
       if (activePool.length === 0) return;
       const spec =
         LEVEL_SPECS[Math.min(MAX_LEVEL - 1, Math.max(0, currentLevel - 1))];
-      const entry = pickCommandForLevel(currentLevel);
+      // GAMMA-02 LOT 04 : la tête de file est exactement le prochain spawn.
+      const entry =
+        nextQueueRef.current?.consume() ?? pickCommandForLevel(currentLevel);
+      refreshNextPreview();
 
       const laneCounts = [0, 1, 2].map(
         (l) => packetsRef.current.filter((p) => p.lane === l && p.yPercent < 42).length
@@ -508,7 +549,7 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
 
       setPackets((prev) => [...prev, pkt]);
     },
-    [activePool.length, pickCommandForLevel]
+    [activePool.length, pickCommandForLevel, refreshNextPreview]
   );
 
   const startGame = () => {
@@ -516,6 +557,12 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
     usedIdsRef.current.clear();
     recentIdsRef.current = [];
     lastCategoryRef.current = null;
+    // GAMMA-02 LOT 04 : file NEXT neuve, remplie dans l'ordre de spawn prévu.
+    nextQueueRef.current = new NextQueue<CommandEntry>(
+      () => pickRef.current(levelRef.current),
+      nextCountRef.current ?? NEXT_COUNT_DEFAULT
+    );
+    refreshNextPreview();
     setHp(100);
     setScore(0);
     setLevel(1);
@@ -1106,6 +1153,14 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
               </button>
               <button
                 type="button"
+                onClick={onExitToCenter}
+                className="py-3 px-4 bg-[#232A4A] hover:bg-[#353E6B] text-slate-100 font-bold text-xs rounded-xs pixel-btn flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Home className="w-4 h-4 text-[#FBBF24]" />
+                <span>Arcade Center</span>
+              </button>
+              <button
+                type="button"
                 onClick={toggleFullscreen}
                 aria-label="Plein écran"
                 title="Plein écran"
@@ -1121,15 +1176,18 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
     );
   }
 
+  // GAMMA-02 LOT 03 : zone de combat maximale, aucun défilement pendant le combat.
+  const lockedPkt = packets.find((p) => p.uid === lockedUid) ?? null;
+
   return (
     <div
-      className="max-w-6xl mx-auto px-6 py-4"
+      className="flex-1 min-h-0 w-full max-w-7xl mx-auto px-4 py-3 flex flex-col gap-2 overflow-hidden"
       onClick={() => {
         if (gameState === 'PLAYING') inputRef.current?.focus();
       }}
     >
-      {/* Top 16-Bit HUD */}
-      <div className="pixel-box rounded-sm px-5 py-3 mb-3 flex flex-wrap items-center justify-between gap-4">
+      {/* HUD supérieur compact */}
+      <div className="pixel-box rounded-sm px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
         <div className="flex flex-wrap items-center gap-5">
           <div>
             <div className="text-[11px] text-slate-400">Bouclier</div>
@@ -1227,9 +1285,11 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
           </button>
           <button
             type="button"
-            onClick={() =>
-              setGameState((st) => (st === 'PLAYING' ? 'PAUSED' : 'PLAYING'))
-            }
+            onClick={(e) => {
+              e.stopPropagation();
+              setGameState((st) => (st === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
+            }}
+            title={gameState === 'PAUSED' ? 'Reprendre' : 'Pause'}
             className="px-3 py-1.5 rounded-xs bg-[#FBBF24] text-[#060710] font-bold text-xs pixel-btn flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             {gameState === 'PAUSED' ? (
@@ -1243,6 +1303,18 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
                 <span>Pause</span>
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onExitToCenter();
+            }}
+            title="Retour au Mother Arcade Center (arrêt du jeu, du clavier et du son)"
+            className="px-3 py-1.5 rounded-xs bg-[#232A4A] hover:bg-[#353E6B] text-slate-100 font-bold text-xs pixel-btn flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Home className="w-3.5 h-3.5 text-[#FBBF24]" />
+            <span>Arcade Center</span>
           </button>
         </div>
       </div>
@@ -1258,9 +1330,10 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
         className="sr-only"
       />
 
-      {/* 16-Bit CRT Space Arena */}
+      {/* Zone centrale maximale : arène + file NEXT à droite */}
+      <div className="flex-1 flex gap-2 min-h-0">
       <div
-        className={`relative h-[450px] bg-[#090A14] border-2 rounded-sm overflow-hidden mb-3 crt-scanlines shadow-[4px_4px_0px_#060710] transition-colors ${
+        className={`relative flex-1 min-w-0 bg-[#090A14] border-2 rounded-sm overflow-hidden crt-scanlines shadow-[4px_4px_0px_#060710] transition-colors ${
           hasErrorFlash
             ? 'border-[#F43F5E] animate-shake shadow-[inset_0_0_40px_rgba(244,63,94,0.35)]'
             : warpActive
@@ -1621,35 +1694,44 @@ export const ArcadeDefenseGame: React.FC<ArcadeDefenseGameProps> = ({
                 >
                   Deck
                 </button>
+                <button
+                  type="button"
+                  onClick={onExitToCenter}
+                  className="py-2.5 px-4 bg-[#232A4A] hover:bg-[#353E6B] text-slate-100 text-sm font-bold rounded-xs pixel-btn flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Home className="w-4 h-4 text-[#FBBF24]" />
+                  Arcade Center
+                </button>
               </div>
             </div>
           </div>
         )}
       </div>
 
-      <div className="pixel-box rounded-sm px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        {lastNeutralized ? (
-          <>
-            <div className="flex items-center gap-3">
-              <Zap
-                className={`w-4 h-4 shrink-0 ${entryTheme(lastNeutralized).textClass}`}
-              />
-              <code
-                className={`font-mono text-xs font-bold ${entryTheme(lastNeutralized).textClass}`}
-              >
-                {lastNeutralized.command}
-              </code>
-              <span className="text-xs text-slate-200">{lastNeutralized.summary}</span>
-            </div>
-            <span className="text-xs text-slate-400 truncate max-w-md">
-              {lastNeutralized.tssrContext}
-            </span>
-          </>
+      {nextCount > 0 && <NextQueuePanel entries={nextPreview} />}
+      </div>
+
+      {/* Barre de saisie en bas + dernière commande neutralisée */}
+      <div className="pixel-box rounded-sm px-4 py-2 flex items-center gap-3 shrink-0">
+        <span className="font-mono font-bold text-[#4ADE80] select-none" aria-hidden="true">›</span>
+        {lockedPkt ? (
+          <code className="font-mono text-xs sm:text-sm bg-[#090A14] px-2.5 py-1 rounded-xs border border-[#2A3257] break-all min-w-0 truncate">
+            <span className="text-[#4ADE80] font-bold">{typedBuffer}</span>
+            {typedBuffer.length < lockedPkt.entry.command.length && (
+              <span className="bg-[#38BDF8] text-[#060710] font-bold px-0.5">{lockedPkt.entry.command[typedBuffer.length]}</span>
+            )}
+            <span className="text-slate-100">{lockedPkt.entry.command.slice(typedBuffer.length + 1)}</span>
+          </code>
         ) : (
-          <div className="text-xs text-slate-300">
-            Vaisseau prêt : tapez la première lettre d’une commande pour aligner le canon et tirer.
-          </div>
+          <span className="text-xs text-slate-400 truncate">
+            Tapez la première lettre d’une commande pour aligner le canon et tirer.
+          </span>
         )}
+        <span className="ml-auto text-[11px] text-slate-400 truncate max-w-[40%] hidden md:block">
+          {lastNeutralized
+            ? `${lastNeutralized.command} — ${lastNeutralized.summary}`
+            : 'Échap = Pause · Tab = Changer de cible'}
+        </span>
       </div>
     </div>
   );
