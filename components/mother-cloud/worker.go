@@ -1,7 +1,7 @@
 // Worker Mother Cloud : boucle 100 % sortante (HTTPS) vers le coordinateur.
 // Reconnexion avec backoff + jitter, annulation par tâche, streaming des résultats,
 // exécution UNIQUEMENT des tâches dont la capability est déclarée. Pas de shell.
-package main
+package cloud
 
 import (
 	"bytes"
@@ -25,7 +25,7 @@ import (
 
 const defaultOllama = "http://127.0.0.1:11434"
 
-type workerConfig struct {
+type WorkerConfig struct {
 	NodeID         string   `json:"nodeId"`
 	CoordinatorURL string   `json:"coordinatorUrl"` // https://... — seule URL connue
 	Cert           string   `json:"cert"`
@@ -37,12 +37,12 @@ type workerConfig struct {
 	HTTPTimeoutSec int      `json:"httpTimeoutSec,omitempty"`
 }
 
-func (c workerConfig) ollama() string {
+func (c WorkerConfig) ollama() string {
 	if c.OllamaURL != "" { return c.OllamaURL }
 	return defaultOllama
 }
 
-func validWorkerConfig(c workerConfig) error {
+func ValidWorkerConfig(c WorkerConfig) error {
 	if !nodeIDPattern.MatchString(c.NodeID) { return errors.New("nodeId invalide") }
 	if !strings.HasPrefix(c.CoordinatorURL, "https://") { return errors.New("coordinatorUrl doit être en https") }
 	if u := c.CoordinatorURL[len("https://"):]; strings.ContainsAny(u, " \t\r\n") { return errors.New("coordinatorUrl invalide") }
@@ -58,15 +58,15 @@ func validWorkerConfig(c workerConfig) error {
 var nodeIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 type Worker struct {
-	cfg    workerConfig
+	cfg    WorkerConfig
 	client *http.Client
 	// annulation par tâche
 	mu      sync.Mutex
 	cancels map[string]context.CancelFunc
 }
 
-func NewWorker(cfg workerConfig) (*Worker, error) {
-	if err := validWorkerConfig(cfg); err != nil { return nil, err }
+func NewWorker(cfg WorkerConfig) (*Worker, error) {
+	if err := ValidWorkerConfig(cfg); err != nil { return nil, err }
 	cert, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
 	if err != nil { return nil, err }
 	caPEM, err := os.ReadFile(cfg.CA)

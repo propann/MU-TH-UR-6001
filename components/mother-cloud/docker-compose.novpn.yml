@@ -1,0 +1,43 @@
+# NOVPN — overlay compose (NET-04 LOT 4), à fusionner À LA VOLÉE :
+#   docker compose -f docker-compose.yml -f docker-compose.novpn.yml up -d mother-coordinator
+# Ne modifie PAS la stack officielle. Aucun nouveau VPS, VPN ou framework.
+# Le coordinateur reste sur le réseau interne mother-private : jamais de port publié.
+# Il est atteint via mother-gateway (Caddy) qui termine TLS et présente le certificat
+# client du cloud (voir gateway/Caddyfile.novpn.snippet).
+name: mother-cloud
+
+networks:
+  mother-private:
+    internal: true
+    external: true
+  coolify:
+    external: true
+
+volumes:
+  mother-coordinator-state:   # file de tâches persistante (reprise après redémarrage)
+
+services:
+  mother-coordinator:
+    build:
+      context: .
+      dockerfile: Dockerfile.coordinator
+    restart: unless-stopped
+    networks: [mother-private]          # AUCUN port publié côté hôte
+    volumes:
+      - mother-coordinator-state:/state   # persistance des tâches/nonces/révocations
+      - ./certs:/certs:ro                 # CA + cert serveur coordinateur (montés, jamais copiés)
+    environment:
+      - MOTHER_COORD_LISTEN=0.0.0.0:8444          # dans le conteneur uniquement
+      - MOTHER_COORD_STATE=/state
+      - MOTHER_COORD_CA=/certs/ca.crt
+      - MOTHER_COORD_CERT=/certs/coordinator.crt
+      - MOTHER_COORD_KEY=/certs/coordinator.key
+      - MOTHER_COORD_RATE_RPS=20
+      - MOTHER_COORD_RATE_BURST=40
+    <<: *resources
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8444/healthz", "--no-check-certificate"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

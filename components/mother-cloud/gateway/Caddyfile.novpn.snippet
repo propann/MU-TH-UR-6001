@@ -1,0 +1,14 @@
+# NOVPN — snippet à AJOUTER au Caddyfile du gateway (ne remplace rien) :
+# route /v1/* du domaine public vers le coordinateur interne, en présentant le
+# certificat client cloud (mTLS) ; TLS externe toujours terminé par Traefik/Coolify.
+	@v1 path /v1/*
+	handle @v1 {
+		reverse_proxy https://mother-coordinator:8444 {
+			transport http {
+				tls
+				tls_trust_pool file /certs/ca.crt
+				tls_client_cert /certs/gateway-client.crt
+				tls_client_key /certs/gateway-client.key
+			}
+		}
+	}

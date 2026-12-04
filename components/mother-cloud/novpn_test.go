@@ -1,4 +1,4 @@
-package main
+package cloud
 
 // Tests NOVPN : PoC complet (coordinateur simulé + workers ALPHA/GAMMA simulés,
 // NAT implicite — aucune connexion entrante), sécurité mTLS/anti-rejeu/révocation/
@@ -80,9 +80,9 @@ func genPKI(t *testing.T) pki {
 		caPool: pool, alphaLeaf: alphaLeaf, gammaLeaf: gammaLeaf, foreignLeaf: foreignLeaf}
 }
 
-func (p pki) workerCfg(t *testing.T, nodeID, certFile, keyFile, coordURL, ollamaURL string, caps []string) workerConfig {
+func (p pki) workerCfg(t *testing.T, nodeID, certFile, keyFile, coordURL, ollamaURL string, caps []string) WorkerConfig {
 	t.Helper()
-	return workerConfig{NodeID: nodeID, CoordinatorURL: coordURL, Cert: certFile, Key: keyFile, CA: p.caPath, OllamaURL: ollamaURL, Capabilities: caps, PollTimeoutMs: 200, HTTPTimeoutSec: 5}
+	return WorkerConfig{NodeID: nodeID, CoordinatorURL: coordURL, Cert: certFile, Key: keyFile, CA: p.caPath, OllamaURL: ollamaURL, Capabilities: caps, PollTimeoutMs: 200, HTTPTimeoutSec: 5}
 }
 
 // startCoordinator : serveur mTLS réel sur port fixe (pour test de reconnexion).
@@ -317,7 +317,7 @@ func TestChunkReplay(t *testing.T) {
 // 9. Validation de configuration : https obligatoire, Ollama loopback obligatoire, capability whitelist.
 func TestWorkerConfigValidation(t *testing.T) {
 	p := genPKI(t)
-	base := workerConfig{NodeID: "alpha", CoordinatorURL: "https://127.0.0.1:9443", Cert: p.alphaCert, Key: p.alphaKey, CA: p.caPath, Capabilities: []string{TaskPing}}
+	base := WorkerConfig{NodeID: "alpha", CoordinatorURL: "https://127.0.0.1:9443", Cert: p.alphaCert, Key: p.alphaKey, CA: p.caPath, Capabilities: []string{TaskPing}}
 	if _, err := NewWorker(base); err != nil { t.Fatalf("config valide rejetée: %v", err) }
 	bad := base; bad.CoordinatorURL = "http://127.0.0.1:9443"
 	if _, err := NewWorker(bad); err == nil { t.Fatal("http doit être refusé") }

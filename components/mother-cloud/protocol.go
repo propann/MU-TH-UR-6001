@@ -7,7 +7,7 @@
 //   - Aucun shell distant, aucune commande système arbitraire, aucun proxy générique.
 //   - Le cloud ne relaie que des opérations Mother explicitement autorisées.
 //   - Aucune inférence IA sur le coordinateur (IONOS) : l'inférence reste locale.
-package main
+package cloud
 
 import (
  "encoding/json"

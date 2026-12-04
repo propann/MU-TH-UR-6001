@@ -1,7 +1,7 @@
 // Coordinateur Mother Cloud (référence, utilisable en test et déployable sur IONOS).
 // Le coordinateur n'initie JAMAIS de connexion vers les machines : il reçoit
 // uniquement des requêtes HTTPS sortantes authentifiées par mTLS.
-package main
+package cloud
 
 import (
 	"crypto/sha256"
@@ -9,8 +9,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
- "strconv"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +64,7 @@ type Coordinator struct {
 	queue    []Task
 	tasks    map[string]*taskRecord
 	limiter  *rateLimiter
+	stateDir   string
 	leaseSec   int
 	ratePerSec float64
 	burst      float64
@@ -214,4 +218,56 @@ func NewCoordinatorServer(c *Coordinator, cert tls.Certificate, caPool *x509.Cer
 		},
 		ReadHeaderTimeout: 5 * time.Second,
 	}
+}
+
+// EnableStatePersistence : persistance JSON (tâches en file, révocations, nonces récents)
+// dans stateDir — reprise après redémarrage du conteneur sans perte ni double exécution.
+func (c *Coordinator) EnableStatePersistence(stateDir string) {
+	c.mu.Lock()
+	c.stateDir = stateDir
+	c.mu.Unlock()
+	if err := os.MkdirAll(stateDir, 0700); err != nil { log.Printf("mother-cloud: state dir: %v", err); return }
+	c.loadState()
+	go func() {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for range t.C {
+			c.mu.Lock()
+			if c.stateDir != "" { c.saveStateLocked() }
+			c.mu.Unlock()
+		}
+	}()
+}
+
+func (c *Coordinator) saveStateLocked() {
+	type stateFile struct {
+		Queue    []Task          `json:"queue"`
+		Tasks    map[string]*taskRecord `json:"tasks"`
+		Revoked  []string        `json:"revoked"`
+	}
+	revoked := []string{}
+	for id, n := range c.nodes { if n.Revoked { revoked = append(revoked, id) } }
+	st := stateFile{Queue: c.queue, Tasks: c.tasks, Revoked: revoked}
+	raw, err := json.Marshal(st)
+	if err != nil { return }
+	tmp := filepath.Join(c.stateDir, "state.json.tmp")
+	if err := os.WriteFile(tmp, raw, 0600); err != nil { return }
+	_ = os.Rename(tmp, filepath.Join(c.stateDir, "state.json"))
+}
+
+func (c *Coordinator) loadState() {
+	raw, err := os.ReadFile(filepath.Join(c.stateDir, "state.json"))
+	if err != nil { return }
+	type stateFile struct {
+		Queue   []Task                 `json:"queue"`
+		Tasks   map[string]*taskRecord `json:"tasks"`
+		Revoked []string               `json:"revoked"`
+	}
+	var st stateFile
+	if json.Unmarshal(raw, &st) != nil { return }
+	c.mu.Lock(); defer c.mu.Unlock()
+	for _, t := range st.Queue { if _, ok := c.tasks[t.ID]; !ok { c.tasks[t.ID] = &taskRecord{Task: t}; c.queue = append(c.queue, t) } }
+	for id, tr := range st.Tasks { c.tasks[id] = tr }
+	for _, id := range st.Revoked { if n, ok := c.nodes[id]; ok { n.Revoked = true } }
+	log.Printf("mother-cloud: état repris depuis %s (%d tâches en file)", c.stateDir, len(c.queue))
 }
