@@ -15,6 +15,7 @@ const C = {
   carbone: 'var(--carbone)',
   circuit: 'var(--circuit)',
   ivoire: 'var(--ivoire)',
+  muted: 'var(--muted)',
 };
 
 export const PRESENCE_COLOR: Record<string, string> = {
@@ -78,9 +79,11 @@ export function Sparkline({ data, width = 120, height = 32, color, demo = false,
   const step = width / (pts.length - 1 || 1);
   const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(height - 2 - (p / max) * (height - 4)).toFixed(1)}`).join(' ');
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? 'courbe'} data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
+    <span data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined} style={{ display: 'inline-block' }}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? 'courbe'}>
       <path d={d} fill="none" stroke={color ?? C.phosphore} strokeWidth="1.4" />
     </svg>
+    </span>
   );
 }
 
@@ -89,11 +92,13 @@ export function Histogram({ bins, width = 120, height = 40, demo = false, label 
   const max = Math.max(1, ...bins);
   const bw = width / bins.length;
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? 'histogramme'} data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
+    <span data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined} style={{ display: 'inline-block' }}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? 'histogramme'}>
       {bins.map((b, i) => (
         <rect key={i} x={i * bw + 0.5} y={height - (b / max) * (height - 2)} width={Math.max(0.5, bw - 1)} height={Math.max(0.5, (b / max) * (height - 2))} fill={C.phosphore} opacity="0.8" />
       ))}
     </svg>
+    </span>
   );
 }
 
@@ -104,10 +109,12 @@ export function Scope({ samples, width = 160, height = 40, demo = false }: { sam
   const mid = height / 2;
   const d = samples.map((s, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(mid - Math.max(-1, Math.min(1, s)) * (mid - 2)).toFixed(1)}`).join(' ');
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="oscilloscope" data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
+    <span data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined} style={{ display: 'inline-block' }}>
+      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="oscilloscope">
       <line x1="0" y1={mid} x2={width} y2={mid} stroke={C.circuit} strokeWidth="1" />
       <path d={d} fill="none" stroke={C.cyan} strokeWidth="1.2" />
     </svg>
+    </span>
   );
 }
 
@@ -115,13 +122,15 @@ export function Scope({ samples, width = 160, height = 40, demo = false }: { sam
 export function MachineGlyph({ id, state, loadPct, demo = false }: { id: string; state: string; loadPct?: number; demo?: boolean }) {
   const color = PRESENCE_COLOR[state] ?? C.phosphore;
   return (
-    <svg width="46" height="40" viewBox="0 0 46 40" role="img" aria-label={`machine ${id}`} data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
+    <span data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined} style={{ display: 'inline-block' }}>
+      <svg width="46" height="40" viewBox="0 0 46 40" role="img" aria-label={`machine ${id}`}>
       <rect x="3" y="4" width="40" height="26" rx="2" fill="none" stroke={color} strokeWidth="1.4" />
       <line x1="3" y1="12" x2="43" y2="12" stroke={color} strokeWidth="1" />
       <circle cx="8" cy="8" r="1.6" fill={color} />
       <text x="23" y="23" textAnchor="middle" fontSize="8" fill={C.ivoire} fontFamily="monospace">{id.slice(0, 8)}</text>
       {loadPct !== undefined && <rect x="3" y="33" width={40 * Math.max(0, Math.min(1, loadPct / 100))} height="3" fill={color} />}
     </svg>
+    </span>
   );
 }
 
@@ -130,10 +139,12 @@ export function ServiceGlyph({ label, ok, demo = false }: { label: string; ok: b
   const color = ok ? C.phosphore : C.alarme;
   const pts = [12, 2, 22, 2, 30, 10, 30, 20, 22, 28, 12, 28, 4, 20, 4, 10].map((v, i, a) => `${a[i] ?? 0},${v}`).join(' ');
   return (
-    <svg width="32" height="32" viewBox="0 0 32 32" role="img" aria-label={`service ${label} ${ok ? 'ok' : 'ko'}`} data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined}>
+    <span data-demo={demo || undefined} title={demo ? 'DÉMONSTRATION — données fictives' : undefined} style={{ display: 'inline-block' }}>
+      <svg width="32" height="32" viewBox="0 0 32 32" role="img" aria-label={`service ${label} ${ok ? 'ok' : 'ko'}`}>
       <polygon points={pts} fill="none" stroke={color} strokeWidth="1.4" />
       <text x="16" y="19" textAnchor="middle" fontSize="7" fill={C.ivoire} fontFamily="monospace">{label.slice(0, 4)}</text>
     </svg>
+    </span>
   );
 }
 
