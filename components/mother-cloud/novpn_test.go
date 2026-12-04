@@ -58,6 +58,7 @@ type pki struct {
 	caPath, srvCert, srvKey              string
 	alphaCert, alphaKey, gammaCert, gammaKey, foreignCert, foreignKey string
 	caPool                               *x509.CertPool
+	caKey                                *ecdsa.PrivateKey
 	alphaLeaf, gammaLeaf, foreignLeaf    *x509.Certificate
 }
 
@@ -72,7 +73,7 @@ func genPKI(t *testing.T) pki {
 	foreignCert, foreignKey, foreignLeaf := mkLeaf(t, foreignCA, foreignCAKey, "intrus", false)
 	w := func(name string, b []byte) string { p := filepath.Join(dir, name); if err := os.WriteFile(p, b, 0600); err != nil { t.Fatal(err) }; return p }
 	pool := x509.NewCertPool(); pool.AppendCertsFromPEM(caPEM)
-	return pki{dir: dir, caPath: w("ca.crt", caPEM), srvCert: w("srv.crt", srvCert), srvKey: w("srv.key", srvKey),
+	return pki{dir: dir, caPath: w("ca.crt", caPEM), caKey: caKey, srvCert: w("srv.crt", srvCert), srvKey: w("srv.key", srvKey),
 		alphaCert: w("alpha.crt", alphaCert), alphaKey: w("alpha.key", alphaKey),
 		gammaCert: w("gamma.crt", gammaCert), gammaKey: w("gamma.key", gammaKey),
 		foreignCert: w("foreign.crt", foreignCert), foreignKey: w("foreign.key", foreignKey),
@@ -344,4 +345,117 @@ func TestPerfPingThroughput(t *testing.T) {
 	for i := 0; i < n; i++ { waitResult(t, c, fmt.Sprintf("perf-%d", i), 20*time.Second) }
 	elapsed := time.Since(start)
 	t.Logf("PERF: %d tâches ping de bout en bout en %s => %.1f tâches/s, latence moyenne %.1f ms", n, elapsed, float64(n)/elapsed.Seconds(), float64(elapsed.Milliseconds())/float64(n))
+}
+
+// === LOT 2 NET-04 — sécurité NOVPN ===
+
+// Rotation de certificat : même nodeId, nouveau certificat -> l'ancien est révoqué (401), le nouveau OK.
+// L'identité est liée au certificat, jamais à l'IP (indépendance DHCP/Tailscale).
+func TestCertRotation(t *testing.T) {
+	p := genPKI(t)
+	c := NewCoordinator(30, 100, 200)
+	c.Register("alpha", p.alphaLeaf, []string{TaskPing})
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer lis.Close()
+	startCoordinator(t, c, p, lis)
+	coordURL := "https://" + lis.Addr().String()
+	// ancien certificat accepté
+	wOld, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, "", []string{TaskPing}))
+	r, err := wOld.post(context.Background(), "/v1/hello", HelloRequest{NodeID: "alpha", Nonce: newNonce(), Timestamp: time.Now().UnixMilli(), Capabilities: []string{TaskPing}})
+	if err != nil { t.Fatal(err) }
+	r.Body.Close()
+	if r.StatusCode != 200 { t.Fatalf("avant rotation: %d", r.StatusCode) }
+	// rotation : nouveau certificat pour le même nodeId, signé par la même CA
+	newCertPEM, newKeyPEM, newLeaf := mkLeaf(t, mustParseCA(t, p), p.caKey, "alpha-v2", false)
+	newCert := filepath.Join(p.dir, "alpha-v2.crt"); newKey := filepath.Join(p.dir, "alpha-v2.key")
+	os.WriteFile(newCert, newCertPEM, 0600); os.WriteFile(newKey, newKeyPEM, 0600)
+	c.Register("alpha", newLeaf, []string{TaskPing}) // réenregistrement = rotation (révoque l'ancien cert)
+	// ancien cert -> 401
+	r, err = wOld.post(context.Background(), "/v1/hello", HelloRequest{NodeID: "alpha", Nonce: newNonce(), Timestamp: time.Now().UnixMilli(), Capabilities: []string{TaskPing}})
+	if err != nil { t.Fatal(err) }
+	r.Body.Close()
+	if r.StatusCode != 401 { t.Fatalf("après rotation, ancien cert: attendu 401, reçu %d", r.StatusCode) }
+	// nouveau cert -> 200
+	wNew, _ := NewWorker(p.workerCfg(t, "alpha", newCert, newKey, coordURL, "", []string{TaskPing}))
+	r, err = wNew.post(context.Background(), "/v1/hello", HelloRequest{NodeID: "alpha", Nonce: newNonce(), Timestamp: time.Now().UnixMilli(), Capabilities: []string{TaskPing}})
+	if err != nil { t.Fatal(err) }
+	r.Body.Close()
+	if r.StatusCode != 200 { t.Fatalf("après rotation, nouveau cert: attendu 200, reçu %d", r.StatusCode) }
+}
+
+// Retry sans double exécution : un chunk renvoyé (retry après 429) est dédupliqué (409),
+// la tâche n'est exécutée qu'une fois et le résultat ne contient qu'un exemplaire.
+func TestRetryNoDoubleExecution(t *testing.T) {
+	c, p, lis, coordURL := setup(t)
+	defer lis.Close()
+	ollama := fakeOllama(t, []string{"un", "deux"}, 0)
+	w, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, ollama.URL, []string{TaskOllamaChat}))
+	ctx, cancel := context.WithCancel(context.Background()); defer cancel()
+	go w.Run(ctx)
+	payload, _ := json.Marshal(OllamaChatPayload{Model: "qwen3:8b", Prompt: "test"})
+	id := "t-dedup-1"
+	if err := c.Enqueue(Task{ID: id, Type: TaskOllamaChat, Payload: payload, Deadline: time.Now().Add(15 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks := waitResult(t, c, id, 8*time.Second)
+	data := ""
+	for _, ch := range chunks { if !ch.Final { data += ch.Data } }
+	if data != "undeux" { t.Fatalf("contenu: %q", data) }
+	// doublon de tâche (même id) refusé à l'enqueue
+	if err := c.Enqueue(Task{ID: id, Type: TaskPing, Payload: json.RawMessage(`{}`), Nonce: newNonce()}); err == nil {
+		t.Fatal("une tâche dupliquée ne doit jamais être ré-exécutée")
+	}
+	// seq dupliqué refusé, résultat inchangé
+	dup := ResultChunk{TaskID: id, Seq: 0, Data: "pirate", Final: false}
+	r, err := w.post(context.Background(), "/v1/tasks/result", dup)
+	if err != nil { t.Fatal(err) }
+	r.Body.Close()
+	if r.StatusCode == 200 { t.Fatal("un seq rejoué ne doit pas être accepté") }
+	chunks2, _ := c.Result(id)
+	for _, ch := range chunks2 { if ch.Data == "pirate" { t.Fatal("chunk pirate ingéré") } }
+}
+
+// Persistance/reprise : une tâche non terminée reste en file après déconnexion du worker
+// et est reprise par le prochain cycle (pas de perte, pas de double exécution).
+func TestTaskSurvivesReconnect(t *testing.T) {
+	c, p, lis, coordURL := setup(t)
+	defer lis.Close()
+	ollama := fakeOllama(t, []string{"ok"}, 0)
+	w, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, ollama.URL, []string{TaskPing, TaskOllamaChat}))
+	ctx, cancel := context.WithCancel(context.Background())
+	go w.Run(ctx)
+	if err := c.Enqueue(Task{ID: "t-persist", Type: TaskPing, Payload: json.RawMessage(`{}`), Deadline: time.Now().Add(20 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	cancel() // déconnexion immédiate du worker
+	time.Sleep(300 * time.Millisecond)
+	ctx2, cancel2 := context.WithCancel(context.Background()); defer cancel2()
+	go w.Run(ctx2) // reconnexion
+	chunks := waitResult(t, c, "t-persist", 8*time.Second)
+	if chunks[len(chunks)-1].Data != "pong" { t.Fatalf("reprise: %+v", chunks) }
+}
+
+// Inférence Ollama RÉELLE (pas un simulateur) — exécutée seulement si MOTHER_CLOUD_REAL_OLLAMA=1.
+// Le test démarre un coordinateur local, un worker réel, et stream une vraie réponse de qwen3:8b.
+func TestLiveRealOllamaInference(t *testing.T) {
+	if os.Getenv("MOTHER_CLOUD_REAL_OLLAMA") != "1" {
+		t.Skip("simulateur uniquement en CI ; lancer avec MOTHER_CLOUD_REAL_OLLAMA=1 et Ollama actif pour l'inférence réelle")
+	}
+	c, p, lis, coordURL := setup(t)
+	defer lis.Close()
+	w, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, "http://127.0.0.1:11434", []string{TaskOllamaChat}))
+	ctx, cancel := context.WithCancel(context.Background()); defer cancel()
+	go w.Run(ctx)
+	payload, _ := json.Marshal(OllamaChatPayload{Model: "qwen3:8b", Prompt: "Réponds exactement: OK", System: "Tu es un test. Un seul mot."})
+	if err := c.Enqueue(Task{ID: "t-real-1", Type: TaskOllamaChat, Payload: payload, Deadline: time.Now().Add(60 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks := waitResult(t, c, "t-real-1", 60*time.Second)
+	var sb strings.Builder
+	for _, ch := range chunks { sb.WriteString(ch.Data) }
+	t.Logf("INférence réelle qwen3:8b -> %q", sb.String())
+	if !strings.Contains(sb.String(), "OK") { t.Fatalf("réponse inattendue: %q", sb.String()) }
+}
+
+func mustParseCA(t *testing.T, p pki) *x509.Certificate {
+	t.Helper()
+	b, err := os.ReadFile(p.caPath); if err != nil { t.Fatal(err) }
+	blk, _ := pem.Decode(b); if blk == nil { t.Fatal("ca pem") }
+	cert, err := x509.ParseCertificate(blk.Bytes); if err != nil { t.Fatal(err) }
+	return cert
 }

@@ -109,6 +109,8 @@ func (c *Coordinator) Register(nodeID string, cert *x509.Certificate, caps []str
 	m := map[string]bool{}
 	for _, cap := range caps { if allowedTaskType(cap) { m[cap] = true } }
 	c.mu.Lock(); defer c.mu.Unlock()
+	// Rotation : l'ancien certificat du même nœud est immédiatement révoqué et déréférencé.
+	if old, ok := c.nodes[nodeID]; ok { old.Revoked = true; delete(c.byFP, old.CertFP) }
 	c.nodes[nodeID] = &nodeRecord{NodeID: nodeID, CertFP: fp, Capabilities: m, LastSeen: c.now()}
 	c.byFP[fp] = nodeID
 }
