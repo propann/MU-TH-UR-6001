@@ -440,6 +440,10 @@ function ChatSpace() {
   const [error, setError] = useState('');
   const [log, setLog] = useState<{ role: string; text: string; meta?: string; sources?: string[] }[]>([]);
   const [abort, setAbort] = useState<AbortController | null>(null);
+  // Historique persisté (API /api/conversations, SQLite local) — AI LAB LOT 3.
+  const [convs, setConvs] = useState<{ id: string; title: string; model: string; revision: number; messageCount: number }[]>([]);
+  const [convId, setConvId] = useState('');
+  const convRev = useRef(0);
   // NOSTROMO-03 LOT 4 : voix locale réelle (Piper via /api/speech + chaîne Web Audio),
   // preset NOSTROMO/OPERATOR/SILENT choisi dans Settings > VoiceLab, OFF par défaut.
   // NOSTROMO-04A LOT 3 : aucun repli Web Speech — Chromium peut router speechSynthesis
@@ -468,6 +472,28 @@ function ChatSpace() {
   }, []);
 
   useEffect(() => { void loadModels(); }, [loadModels]);
+  const loadConvs = useCallback(() => {
+    apiGet<{ conversations: { id: string; title: string; model: string; revision: number; messageCount: number }[] }>('/api/conversations')
+      .then((r) => setConvs(r.conversations)).catch(() => {});
+  }, []);
+  useEffect(() => { loadConvs(); }, [loadConvs]);
+
+  const newConv = useCallback(async () => {
+    try {
+      const r = await apiPost<{ id: string; revision: number }>('/api/conversations', { title: 'Nouvelle conversation', model: model || 'auto' });
+      setConvId(r.id); convRev.current = r.revision; setLog([]); setError('');
+      loadConvs();
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }, [model, loadConvs]);
+
+  const openConv = useCallback(async (id: string) => {
+    try {
+      const c = await apiGet<{ id: string; revision: number; messages: { role: string; content: string }[] }>(`/api/conversations/item?id=${encodeURIComponent(id)}`);
+      setConvId(c.id); convRev.current = c.revision;
+      setLog(c.messages.map((m) => ({ role: m.role, text: m.content })));
+      setError('');
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }, []);
 
   const send = useCallback(async () => {
     if (!prompt.trim() || busy) return;
@@ -475,19 +501,22 @@ function ChatSpace() {
     setPrompt(''); setError(''); setBusy(true);
     const controller = new AbortController();
     setAbort(controller);
-    setLog((l) => [...l, { role: 'user', text: question }, { role: 'assistant', text: '', meta: 'en cours…' }]);
+    setLog((l) => [...l, { role: 'user', text: question }, { role: 'assistant', text: '', meta: 'génération… 0 car.' }]);
     try {
       await chatStream(
         // vaultContext + docsContext : citations depuis le coffre Mother Memory
         // (repli automatique quand aucun coffre Obsidian n'est configuré).
-        { model, messages: [{ role: 'user', content: question }], vaultContext: true, docsContext: true },
+        {
+          model, messages: [{ role: 'user', content: question }], vaultContext: true, docsContext: true,
+          ...(convId ? { conversationId: convId, conversationRevision: convRev.current } : {}),
+        },
         (ev) => {
           setLog((l) => {
             const copy = [...l];
             const last = copy[copy.length - 1];
-            if (ev.type === 'delta' && typeof ev.text === 'string') last.text += ev.text;
+            if (ev.type === 'delta' && typeof ev.text === 'string') { last.text += ev.text; last.meta = `génération… ${last.text.length} car.`; }
             else if (ev.type === 'sources' && Array.isArray(ev.sources)) last.sources = ev.sources;
-            else if (ev.type === 'done') last.meta = `terminé · ${ev.model ?? model}`;
+            else if (ev.type === 'done') { last.meta = `terminé · ${ev.model ?? model} · local`; if (typeof ev.revision === 'number') convRev.current = ev.revision; }
             else if (ev.type === 'error') last.meta = 'erreur';
             else if (ev.type === 'status' && typeof ev.message === 'string') last.meta = ev.message;
             return copy;
@@ -495,23 +524,30 @@ function ChatSpace() {
         },
         controller.signal,
       );
+      loadConvs();
     } catch (e) {
       if (controller.signal.aborted) setLog((l) => [...l.slice(0, -1), { role: 'assistant', text: '(interrompu)', meta: 'annulé' }]);
       else setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false); setAbort(null);
     }
-  }, [prompt, busy, model]);
+  }, [prompt, busy, model, convId, loadConvs]);
 
   return (
-    <div>
-      <h1>Chat Mother</h1>
-      <div className="row" style={{ marginBottom: 12 }}>
-        <select value={model} onChange={(e) => setModel(e.target.value)} style={{ maxWidth: 320 }}>
+    <div className="chat-root">
+      <div className="row" style={{ marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
+        <h1 style={{ margin: 0, marginRight: 8 }}>Chat Mother</h1>
+        <select value={model} onChange={(e) => setModel(e.target.value)} style={{ maxWidth: 280 }} title="Modèle local (Ollama)">
           {models.length === 0 && <option value="">Aucun modèle disponible</option>}
           {models.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
-        <button onClick={() => void loadModels()}>↻ Modèles</button>
+        <span className="badge ok" title="Toute inférence est exécutée localement (Ollama). Aucun fournisseur externe.">100 % local</span>
+        <button onClick={() => void loadModels()} title="Recharger la liste des modèles locaux">↻</button>
+        <select value={convId} onChange={(e) => { const id = e.target.value; if (id) void openConv(id); }} style={{ maxWidth: 220 }} title="Historique des conversations (persisté localement)">
+          <option value="">Historique…</option>
+          {convs.map((c) => <option key={c.id} value={c.id}>{c.title.slice(0, 40)} ({c.messageCount})</option>)}
+        </select>
+        <button onClick={() => void newConv()} title="Nouvelle conversation persistée">+ Nouveau</button>
         {abort && <button onClick={() => abort.abort()}>■ Stop</button>}
         <label className="muted" style={{ fontSize: 11 }} title="Voix optionnelle 100 % locale (Piper via le serveur). Aucun repli Web Speech (pas de garantie hors ligne). Aucun micro, aucune donnée externe. OFF par défaut.">
           <input type="checkbox" checked={voiceOn} onChange={(e) => { setVoiceOn(e.target.checked); if (!e.target.checked) { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } }} /> 🔊 voix (optionnel)
@@ -519,7 +555,7 @@ function ChatSpace() {
         {voiceOn && <button onClick={() => { stopVoice(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }} title="Arrêter la voix immédiatement">■ Stop voix</button>}
       </div>
       <div className="messages">
-        {log.length === 0 && <p className="muted">Conversation locale. Les réponses proviennent exclusivement d'un modèle local.</p>}
+        {log.length === 0 && <p className="muted">Conversation 100 % locale (Ollama). Aucune donnée ne quitte cette machine. L'espace privé n'est jamais inclus automatiquement dans le contexte.</p>}
         {log.map((m, i) => (
           <div key={i} className={`msg ${m.role}`}>
             {m.meta && <span className="meta">{m.meta}</span>}
