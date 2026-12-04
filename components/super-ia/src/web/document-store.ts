@@ -177,7 +177,9 @@ export class DocumentStore {
   async save(rel: string, content: string, baseSha256?: string): Promise<SaveResult> {
     if (content.length > 500_000) throw Object.assign(new Error("Contenu trop long."), { status: 413 });
     const target = await this.safeResolve(rel);
-    if (!rel.toLowerCase().endsWith(".md")) throw Object.assign(new Error("Seules les notes Markdown (.md) sont acceptées."), { status: 400 });
+    // ACCEPTANCE-01 : les dessins .canvas sont acceptés (créés/édités par le Canvas du Desktop) en plus des notes .md.
+    if (!rel.toLowerCase().endsWith(".md") && !rel.toLowerCase().endsWith(".canvas"))
+      throw Object.assign(new Error("Seules les notes Markdown (.md) et dessins (.canvas) sont acceptés."), { status: 400 });
     await mkdir(dirname(target), { recursive: true });
     let currentSha256: string | undefined;
     try {
