@@ -1,41 +1,78 @@
 import { useEffect, useState } from 'react';
-import { apiGet } from './api';
 
-// NOSTROMO-05A LOT 5 — séquence de démarrage vectorielle.
-// Chaque étape affichée est une étape RÉELLEMENT exécutée (appel loopback).
+// NOSTROMO-05B LOT 4 — séquence de démarrage vectorielle à états réels.
+// États : prêt | indisponible | dégradé | hors-ligne | erreur.
+// Chaque étape = une opération RÉELLEMENT exécutée en loopback, avec délai borné (3 s max).
+// Aucun service distant ne bloque : en cas d'échec, on continue en mode dégradé.
 // Aucune temporisation décorative : l'overlay disparaît dès que tout est réglé.
-// Respecte prefers-reduced-motion (classe .reduced sur le body / média query CSS).
+// prefers-reduced-motion respecté via CSS.
 
-type Step = { id: string; label: string; done: boolean; detail?: string };
+type StepState = 'pending' | 'ready' | 'unavailable' | 'degraded' | 'offline' | 'error';
+type Step = { id: string; label: string; state: StepState; detail?: string };
+
+const BOUND_MS = 3000;
+
+async function probe<T>(path: string): Promise<{ ok: boolean; value?: T; offline?: boolean }> {
+  try {
+    const res = await fetch(path, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(BOUND_MS) });
+    if (!res.ok) return { ok: false };
+    return { ok: true, value: (await res.json()) as T };
+  } catch (e) {
+    const offline = e instanceof TypeError; // navigateur hors ligne / DNS bloqué
+    return { ok: false, offline };
+  }
+}
 
 export default function BootSequence({ onDone }: { onDone: () => void }) {
   const [steps, setSteps] = useState<Step[]>([
-    { id: 'logo', label: 'Identité Mother CORE', done: true },
-    { id: 'core', label: 'Core local', done: false },
-    { id: 'modules', label: 'Modules', done: false },
-    { id: 'vaults', label: 'Coffres documentaires', done: false },
-    { id: 'speech', label: 'Voix locale', done: false },
+    { id: 'logo', label: 'Identité Mother CORE', state: 'ready' },
+    { id: 'core', label: 'Core local', state: 'pending' },
+    { id: 'modules', label: 'Modules', state: 'pending' },
+    { id: 'vaults', label: 'Stockage documentaire', state: 'pending' },
+    { id: 'speech', label: 'Voix locale', state: 'pending' },
+    { id: 'network', label: 'État réseau', state: 'pending' },
   ]);
 
   useEffect(() => {
     let alive = true;
-    const mark = (id: string, detail?: string) =>
-      setSteps((s) => s.map((x) => (x.id === id ? { ...x, done: true, detail } : x)));
+    const set = (id: string, state: StepState, detail?: string) =>
+      setSteps((s) => s.map((x) => (x.id === id ? { ...x, state, detail } : x)));
     const run = async () => {
-      const core = await apiGet<{ version?: string }>('/healthz').then((h) => h.version || 'ok').catch(() => 'indisponible');
-      if (alive) mark('core', String(core));
-      const mods = await apiGet<{ modules: unknown[] }>('/api/modules').then((m) => `${m.modules.length} actifs`).catch(() => 'indisponible');
-      if (alive) mark('modules', String(mods));
-      const vaults = await apiGet<{ vaults: unknown[] }>('/api/vaults').then((v) => `${v.vaults.length} coffre(s)`).catch(() => 'indisponible');
-      if (alive) mark('vaults', String(vaults));
-      const speech = await apiGet<{ available: boolean; engine?: string }>('/api/speech/status').then((s) => (s.available ? s.engine || 'ok' : 'désactivée')).catch(() => 'indisponible');
-      if (alive) mark('speech', String(speech));
-      if (alive) onDone();
+      const core = await probe<{ version?: string }>('/healthz');
+      if (!alive) return;
+      if (core.ok) set('core', 'ready', core.value?.version || 'ok');
+      else set('core', core.offline ? 'offline' : 'error', core.offline ? 'réseau injoignable' : 'indisponible');
+
+      const mods = await probe<{ modules: { state: string }[] }>('/api/modules');
+      if (!alive) return;
+      if (mods.ok) {
+        const ko = (mods.value?.modules || []).filter((m) => m.state !== 'active').length;
+        set('modules', ko === 0 ? 'ready' : 'degraded', `${mods.value?.modules.length || 0} actifs${ko ? `, ${ko} non actif(s)` : ''}`);
+      } else set('modules', mods.offline ? 'offline' : 'error');
+
+      const vaults = await probe<{ vaults: unknown[]; defaultVault?: string | null }>('/api/vaults');
+      if (!alive) return;
+      if (vaults.ok) set('vaults', 'ready', `${vaults.value?.vaults.length || 0} coffre(s)${vaults.value?.defaultVault ? '' : ', aucun par défaut'}`);
+      else set('vaults', vaults.offline ? 'offline' : 'degraded', vaults.offline ? 'hors ligne' : 'aucun coffre monté');
+
+      const speech = await probe<{ available: boolean; engine?: string }>('/api/speech/status');
+      if (!alive) return;
+      if (speech.ok && speech.value?.available) set('speech', 'ready', speech.value.engine || 'piper');
+      else set('speech', 'unavailable', 'désactivée (facultatif)');
+
+      const net = typeof navigator !== 'undefined' && 'onLine' in navigator ? navigator.onLine : true;
+      if (!alive) return;
+      set('network', net ? 'ready' : 'offline', net ? 'connecté' : 'hors ligne — mode autonome');
+
+      onDone();
     };
     void run();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const label = (s: Step) =>
+    s.state === 'ready' ? 'prêt' : s.state === 'unavailable' ? 'indisponible' : s.state === 'degraded' ? 'dégradé' : s.state === 'offline' ? 'hors ligne' : s.state === 'error' ? 'erreur' : '';
 
   return (
     <div className="boot-overlay" role="status" aria-live="polite">
@@ -43,9 +80,10 @@ export default function BootSequence({ onDone }: { onDone: () => void }) {
       <div className="boot-title">MOTHER <span>//</span> OS</div>
       <ul className="boot-steps">
         {steps.map((s) => (
-          <li key={s.id} className={s.done ? 'done' : 'pending'}>
+          <li key={s.id} className={`step-${s.state}`}>
             <span className="boot-dot" aria-hidden="true" />
             {s.label}
+            {s.state !== 'pending' && <span className={`boot-state st-${s.state}`}>{label(s)}</span>}
             {s.detail && <span className="muted"> — {s.detail}</span>}
           </li>
         ))}

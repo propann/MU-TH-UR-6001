@@ -216,3 +216,20 @@ ul.tasks input { width: auto; padding: 0; }
 .boot-dot{width:8px;height:8px;border-radius:50%;background:#17241B;display:inline-block}
 .boot-steps li.done .boot-dot{background:#80F5A4;box-shadow:0 0 6px rgba(128,245,164,.8)}
 @media (prefers-reduced-motion:reduce){.boot-logo{filter:none}.boot-steps li.done .boot-dot{box-shadow:none}}
+
+/* NOSTROMO-05B LOT 4 — états du démarrage */
+.boot-steps li.step-pending{opacity:.45}
+.boot-steps li.step-ready{opacity:1}
+.boot-steps li.step-unavailable,.boot-steps li.step-degraded{opacity:.8}
+.boot-steps li.step-offline,.boot-steps li.step-error{opacity:.8}
+.boot-state{font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:1px 5px;border:1px solid currentColor;border-radius:2px}
+.st-ready{color:#80F5A4}
+.st-unavailable{color:#83C5D8}
+.st-degraded{color:#E4AB54}
+.st-offline{color:#83C5D8}
+.st-error{color:#EA6860}
+.boot-steps li.step-ready .boot-dot{background:#80F5A4;box-shadow:0 0 6px rgba(128,245,164,.8)}
+.boot-steps li.step-degraded .boot-dot{background:#E4AB54}
+.boot-steps li.step-offline .boot-dot,.boot-steps li.step-unavailable .boot-dot{background:#83C5D8}
+.boot-steps li.step-error .boot-dot{background:#EA6860}
+@media (prefers-reduced-motion:reduce){.boot-steps li.step-ready .boot-dot{box-shadow:none}}
