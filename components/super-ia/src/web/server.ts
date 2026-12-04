@@ -1,4 +1,5 @@
 import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { request as httpsRequest } from "node:https";
 import { lstat, mkdir, readdir, readFile, realpath, statfs, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -663,8 +664,16 @@ function positiveInteger(value: string | null, fallback: number, maximum: number
   return Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, maximum) : fallback;
 }
 
+function tokenEquals(a: string, b: string): boolean {
+  const ba = Buffer.from(a), bb = Buffer.from(b);
+  return ba.byteLength === bb.byteLength && timingSafeEqual(ba, bb);
+}
+
 export async function startWebServer(options: WebServerOptions = {}): Promise<RunningWebServer> {
   const host = options.host ?? DEFAULT_HOST;
+  // LOT 6 (NET-03C) : jeton porteur optionnel. Sans variable d'env, comportement inchangé.
+  const webToken = process.env.MOTHER_WEB_TOKEN?.trim()
+    ?? (process.env.MOTHER_WEB_TOKEN_FILE ? (await readFile(process.env.MOTHER_WEB_TOKEN_FILE, "utf8")).trim() : undefined);
   const requestedPort = options.port ?? DEFAULT_PORT;
   // RC3 Mother Cloud : écoute non-loopback UNIQUEMENT sur opt-in explicite, réservé au
   // conteneur docker derrière le proxy TLS (jamais sur un hôte nu). Le port reste non
@@ -759,6 +768,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
         if(!sameOrigin){sendJson(response,403,{error:"Action depuis une autre origine refusée."});return;}
       }
 
+
+      // LOT 6 (NET-03C) : si un jeton est configuré, toute route sauf /healthz exige
+      // "Authorization: Bearer <token>" (comparaison à temps constant, jamais logué).
+      if (webToken && url.pathname !== "/healthz") {
+        const m = /^Bearer\s+(\S+)\s*$/i.exec(String(request.headers.authorization ?? ""));
+        if (!m || !tokenEquals(m[1], webToken)) { sendJson(response, 401, { error: "authentification requise" }); return; }
+      }
 
       if (request.method === "GET" && url.pathname === "/healthz") {
         // MES-02 LOT 5 : métadonnées de build générées à la construction (dist/build-info.json).
