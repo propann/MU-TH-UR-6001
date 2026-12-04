@@ -247,8 +247,10 @@ function ArcadeSpace() {
   const [available, setAvailable] = useState<boolean | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch('/arcade', { method: 'HEAD' })
-      .then((r) => { if (!cancelled) setAvailable(r.ok && (r.headers.get('content-type') ?? '').includes('text/html')); })
+    // UX POLISH 02 (corrigé) : sonde en GET — le serveur renvoie 405 sur HEAD ; on vérifie
+    // le content-type text/html pour distinguer la page Arcade du JSON d'erreur.
+    fetch('/arcade', { method: 'GET', headers: { range: 'bytes=0-0' } })
+      .then(async (r) => { if (!cancelled) setAvailable(r.ok && (r.headers.get('content-type') ?? '').includes('text/html')); await r.arrayBuffer().catch(() => {}); })
       .catch(() => { if (!cancelled) setAvailable(false); });
     return () => { cancelled = true; };
   }, []);
