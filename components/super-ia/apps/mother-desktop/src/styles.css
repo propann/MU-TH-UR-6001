@@ -233,3 +233,9 @@ ul.tasks input { width: auto; padding: 0; }
 .boot-steps li.step-offline .boot-dot,.boot-steps li.step-unavailable .boot-dot{background:#83C5D8}
 .boot-steps li.step-error .boot-dot{background:#EA6860}
 @media (prefers-reduced-motion:reduce){.boot-steps li.step-ready .boot-dot{box-shadow:none}}
+
+/* Asset Store : barre d'outils compacte sur une ligne (les contrôles globaux sont width:100%). */
+.asset-toolbar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+.asset-toolbar input, .asset-toolbar select { width: auto; padding: 6px 8px; font-size: 12px; }
+.asset-toolbar .asset-search { flex: 1; min-width: 200px; }
+.asset-toolbar button, .asset-toolbar .button-like { padding: 6px 10px; font-size: 12px; }
