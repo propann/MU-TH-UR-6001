@@ -27,7 +27,8 @@ bash components/super-ia/install/pop-os/install-pop-os-user.sh mother-release-42
 ## IONOS (BETA uniquement, après autorisation opérateur)
 
 - Application **Coolify ID 8 historique** exclusivement ; label `traefik.docker.network=coolify`, projet Docker, volumes persistants, authentification, domaine : inchangés.
-- Build image depuis develop `bbff5ad` ; sauvegarde des volumes existants + rollback testé avant déploiement.
+- Build image depuis develop `427d0e2` ; sauvegarde des volumes existants + rollback testé avant déploiement.
+- **Blocage IONOS (2026-12-04)** : incident SSH non résolu — port 22 ouvert sur 87.106.53.52 mais clé publique refusée (`Permission denied (publickey)`), Coolify core :8000 UP (`/api/health` = OK). Déploiement suspendu jusqu'à résolution de l'incident **et** autorisation opérateur explicite.
 - **Aucune IA sur IONOS** ; aucune donnée migrée sans autorisation distincte.
 
 ## État Alpha
