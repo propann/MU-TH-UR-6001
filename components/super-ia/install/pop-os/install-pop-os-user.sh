@@ -92,6 +92,7 @@ chmod 0755 "$APP/bin/"* 2>/dev/null || true
 LINK_TARGETS=""
 if [ -f "$BIN/mother-start.sh" ]; then
   LINK_TARGETS="$(grep -oE "SUPERIA_MOTHER_LINK_TARGETS='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/SUPERIA_MOTHER_LINK_TARGETS='//; s/'$//")"
+  LINK_TARGETS="${LINK_TARGETS//\\\"/\"}"   # unescape éventuel des guillemets JSON
 fi
 cat > "$BIN/mother-start.sh" <<EOF
 #!/usr/bin/env bash
@@ -106,7 +107,7 @@ NODE_BIN="\$(command -v node || true)"
 if ss -tln 2>/dev/null | grep -q ":\$PORT "; then echo "Port \$PORT déjà occupé — rien à faire."; exit 0; fi
 mkdir -p "\$APP/var/lib/mother"
 LINK_ENV=""
-[ -n "\$LINK_TARGETS_INSTALL" ] && LINK_ENV="SUPERIA_MOTHER_LINK_TARGETS='\$LINK_TARGETS_INSTALL'"
+[ -n "\$LINK_TARGETS_INSTALL" ] && LINK_ENV="SUPERIA_MOTHER_LINK_TARGETS=\$LINK_TARGETS_INSTALL"
 exec env \$LINK_ENV SUPERIA_HOME="\$APP/var/lib/mother" SUPERIA_DOCS_ROOT="\$APP/var/lib/mother/docs" \
   "\$NODE_BIN" "\$APP/lib/dist/index.js" web serve --host 127.0.0.1 --port "\$PORT"
 EOF
