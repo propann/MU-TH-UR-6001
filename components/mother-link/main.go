@@ -19,6 +19,7 @@ import (
  "regexp"
  "runtime"
  "strings"
+ "sync"
  "time"
 )
 
@@ -188,11 +189,70 @@ func buildServer(path string)(*http.Server,config,error){
 func serve(ctx context.Context,path string)error{
  return serveReady(ctx,path,func(){},func(){})
 }
+
+// errAddressLost signale que l'adresse d'écoute a disparu en cours de route (changement DHCP, câble retiré).
+var errAddressLost=errors.New("adresse d'écoute retirée")
+var addrPollInterval=2*time.Second
+var addrMaxBackoff=30*time.Second
+
+func localHasAddress(ip net.IP)bool{
+ if ip==nil{return false}
+ addrs,e:=net.InterfaceAddrs();if e!=nil{return false}
+ for _,a:=range addrs{
+  switch v:=a.(type){
+  case *net.IPNet:if v.IP.Equal(ip){return true}
+  case *net.IPAddr:if v.IP.Equal(ip){return true}
+  }
+ }
+ return false
+}
+func sleepCtx(ctx context.Context,d time.Duration)error{
+ t:=time.NewTimer(d);defer t.Stop()
+ select{case <-ctx.Done():return ctx.Err();case <-t.C:return nil}
+}
+func nextBackoff(cur time.Duration)time.Duration{
+ cur*=2;if cur>addrMaxBackoff{cur=addrMaxBackoff};return cur
+}
+
+// waitForAddress bloque jusqu'à ce que l'adresse d'écoute soit présente sur une interface locale.
+// Jamais de repli sur une écoute générale : l'adresse explicite reste requise.
+func waitForAddress(ctx context.Context,ip net.IP)error{
+ if localHasAddress(ip){return nil}
+ log.Printf("Mother Link : adresse %s absente, état waiting-network",ip)
+ backoff:=addrPollInterval
+ for{
+  if e:=sleepCtx(ctx,backoff);e!=nil{return e}
+  if localHasAddress(ip){log.Printf("Mother Link : adresse %s disponible, reprise du bind",ip);return nil}
+  log.Printf("Mother Link : waiting-network pour %s, prochaine vérification dans %s",ip,backoff)
+  backoff=nextBackoff(backoff)
+ }
+}
 func serveReady(ctx context.Context,path string,ready,stopping func())error{
  s,c,e:=buildServer(path);if e!=nil{return e}
  cert,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil{return e}
  s.TLSConfig.Certificates=[]tls.Certificate{cert}
- listener,e:=net.Listen("tcp",s.Addr);if e!=nil{return e};defer listener.Close()
+ host,_,_:=net.SplitHostPort(s.Addr);ip:=net.ParseIP(host)
+ for{
+  if ctx.Err()!=nil{return nil}
+  // Arrêt demandé pendant l'attente réseau : sortie propre (exit 0), aucun crash-loop systemd.
+  if e:=waitForAddress(ctx,ip);e!=nil{return nil}
+  listener,e:=net.Listen("tcp",s.Addr)
+  if e!=nil{
+   if ctx.Err()!=nil{return nil}
+   log.Printf("Mother Link : bind %s impossible (%v), attente de l'adresse avec temporisation progressive",s.Addr,e)
+   if e:=waitForAddress(ctx,ip);e!=nil{return nil}
+   continue
+  }
+  e=serveListener(ctx,s,c,listener,ip,ready,stopping)
+  _=listener.Close()
+  if errors.Is(e,errAddressLost){
+   log.Printf("Mother Link : adresse %s perdue (changement réseau), retour en waiting-network",host)
+   continue
+  }
+  return e
+ }
+}
+func serveListener(ctx context.Context,s *http.Server,c config,listener net.Listener,ip net.IP,ready,stopping func())error{
  s.BaseContext=func(net.Listener)context.Context{return ctx}
  done:=make(chan struct{});defer close(done)
  stopped:=make(chan struct{})
@@ -200,10 +260,23 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
  engineDone:=make(chan struct{})
  if c.Engine!=nil{go func(){defer close(engineDone);superviseEngine(engineCtx,*c.Engine)}()}else{close(engineDone)}
  defer func(){engineCancel();<-engineDone}()
+ // Surveillance de la perte de l'adresse : on ferme le listener uniquement, jamais d'écoute générale.
+ addressLost:=make(chan struct{});var lostOnce sync.Once
+ go func(){
+  t:=time.NewTicker(addrPollInterval);defer t.Stop()
+  for{
+   select{
+   case <-done:return
+   case <-ctx.Done():return
+   case <-t.C:if !localHasAddress(ip){lostOnce.Do(func(){close(addressLost);_ = listener.Close()})}
+   }
+  }
+ }()
  ready()
  go func(){defer close(stopped);select{case <-ctx.Done(): stopping();stop,cancel:=context.WithTimeout(context.Background(),5*time.Second);defer cancel();if s.Shutdown(stop)!=nil{_ = s.Close()};case <-done:}}()
- log.Print("Mother Link écoute sur ",c.Listen)
- e=s.ServeTLS(listener,"","")
+ log.Print("Mother Link écoute sur ",s.Addr)
+ e:=s.ServeTLS(listener,"","")
+ select{case <-addressLost:return errAddressLost;default:}
  if errors.Is(e,http.ErrServerClosed){if ctx.Err()!=nil{<-stopped};return nil};return e
 }
 func main(){handled,e:=commandMain(os.Args[1:]);if !handled{e=platformMain()};if e!=nil{fmt.Fprintln(os.Stderr,e);os.Exit(1)}}

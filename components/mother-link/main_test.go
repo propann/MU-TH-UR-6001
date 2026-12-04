@@ -1,12 +1,16 @@
 package main
 import (
+ "context"
  "crypto/tls"
  "crypto/x509"
+ "errors"
  "io"
+ "net"
  "net/http"
  "net/http/httptest"
  "strings"
  "testing"
+ "time"
 )
 type transport func(*http.Request)(*http.Response,error)
 func (f transport) RoundTrip(r *http.Request)(*http.Response,error){return f(r)}
@@ -56,4 +60,31 @@ func TestConfig(t *testing.T){
  c:=config{Listen:"192.168.2.128:8766",Cert:"cert",Key:"key",ClientCA:"ca",Models:map[string]string{"test:8b":digest}}
  if e:=validConfig(c);e!=nil{t.Fatal(e)}
  c.Listen="0.0.0.0:8766";if validConfig(c)==nil{t.Fatal("wildcard accepté")}
+}
+
+func TestLocalHasAddress(t *testing.T){
+ if !localHasAddress(net.ParseIP("127.0.0.1")){t.Fatal("127.0.0.1 doit être une adresse locale")}
+ if localHasAddress(net.ParseIP("203.0.113.1")){t.Fatal("203.0.113.1 ne doit pas être locale")}
+ if localHasAddress(nil){t.Fatal("nil ne doit pas être local")}
+}
+func TestNextBackoff(t *testing.T){
+ oldPoll,oldMax:=addrPollInterval,addrMaxBackoff
+ addrPollInterval=time.Second;addrMaxBackoff=8*time.Second
+ defer func(){addrPollInterval,addrMaxBackoff=oldPoll,oldMax}()
+ cur:=time.Second
+ for _,want:=range []time.Duration{2*time.Second,4*time.Second,8*time.Second,8*time.Second}{
+  cur=nextBackoff(cur)
+  if cur!=want{t.Fatalf("backoff: attendu %s, reçu %s",want,cur)}
+ }
+}
+func TestWaitForAddressImmediate(t *testing.T){
+ if e:=waitForAddress(context.Background(),net.ParseIP("127.0.0.1"));e!=nil{t.Fatalf("adresse locale: %v",e)}
+}
+func TestWaitForAddressCancel(t *testing.T){
+ old:=addrPollInterval;addrPollInterval=10*time.Millisecond;defer func(){addrPollInterval=old}()
+ ctx,cancel:=context.WithCancel(context.Background())
+ go func(){time.Sleep(50*time.Millisecond);cancel()}()
+ if e:=waitForAddress(ctx,net.ParseIP("203.0.113.1"));!errors.Is(e,context.Canceled){
+  t.Fatalf("attendu context.Canceled, reçu %v",e)
+ }
 }
