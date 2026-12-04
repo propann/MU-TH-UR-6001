@@ -35,6 +35,7 @@ import { ReadingState } from "./reading-state.js";
 import { AssetService } from "../creative/asset-service.js";
 import { LocalSsdBackend } from "../creative/backends/local-ssd.js";
 import { handleAssetsRoute } from "./routes/assets.js";
+import { handleSonicSamplesRoute } from "./routes/sonic-samples.js";
 import { PhotoService } from "../photo/service.js";
 import { isCloudProfile } from "../photo/storage-policy.js";
 import { handlePhotosRoute } from "./routes/photos.js";
@@ -793,6 +794,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V14 : Asset Store — originaux immuables SHA256, métadonnées versionnées, dérivés, sauvegarde.
       if (url.pathname.startsWith("/api/assets")) {
         if (await handleAssetsRoute(await assets(), request, url, sendJson, response)) return;
+      }
+
+      // SAMPLES FIX 01 : banque Azothwave locale servie en lecture seule au cockpit (boucle locale).
+      if (url.pathname.startsWith("/api/sonic/samples") && isLoopbackHost(host)) {
+        if (await handleSonicSamplesRoute(request, url, sendJson, response, options.controlHome ?? resolveSuperIaHome())) return;
       }
 
       // V15 : Mother Photo Lab — import non destructif, EXIF, recettes, jobs, export.

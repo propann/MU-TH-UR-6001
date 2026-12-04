@@ -152,6 +152,46 @@ function SonicSpace() {
     } catch { setSaved([]); }
   };
   useEffect(() => { void listSaved(); }, []);
+  // SAMPLES FIX 01 : répondre aux sample-request de l'iframe /sonic (banque Azothwave locale,
+  // servie en lecture seule par /api/sonic/samples). Source vérifiée, canal vérifié.
+  useEffect(() => {
+    const onMessage = async (e: MessageEvent) => {
+      const f = frameRef.current;
+      if (!f || e.source !== f.contentWindow || e.origin !== window.location.origin) return;
+      const m = e.data;
+      if (!m || m.channel !== 'sonic-v2' || m.type !== 'sample-request') return;
+      if (typeof m.id !== 'string' || !/^\d{1,12}$/.test(m.id)) return;
+      const reply = (fields: Record<string, unknown>, transfer?: Transferable[]) =>
+        f.contentWindow?.postMessage({ channel: 'sonic-v2', type: 'sample-response', id: m.id, ...fields }, window.location.origin, transfer ?? []);
+      try {
+        if (m.action === 'search') {
+          const p = new URLSearchParams({ q: String(m.query ?? '').slice(0, 120), family: String(m.family ?? 'ALL'), offset: String(m.offset ?? 0) });
+          if (m.folder !== undefined) p.set('folder', String(m.folder));
+          const r = await apiGet<{ ok?: boolean; total?: number; entries?: unknown[]; folders?: unknown[]; folderCount?: number }>(`/api/sonic/samples/search?${p}`);
+          reply({ ok: true, total: r.total ?? 0, entries: r.entries ?? [], folders: r.folders ?? [], folderCount: r.folderCount ?? 0 });
+        } else if (m.action === 'read' || m.action === 'resolve') {
+          let key = m.key as number | undefined, stamp = m.stamp as number | undefined;
+          if (m.action === 'resolve') {
+            if (typeof m.soundId !== 'string') throw new Error('Identifiant invalide');
+            const r = await apiGet<{ key: number; stamp: number }>(`/api/sonic/samples/resolve?id=${encodeURIComponent(m.soundId)}`);
+            key = r.key; stamp = r.stamp;
+          }
+          if (!Number.isSafeInteger(key) || typeof stamp !== 'number') throw new Error('Requête read invalide');
+          const res = await fetch(`/api/sonic/samples/read?key=${key}&stamp=${stamp}`);
+          if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`);
+          const soundId = res.headers.get('x-sonic-soundid') ?? '';
+          const bytes = await res.arrayBuffer();
+          reply({ ok: true, soundId, bytes }, [bytes]);
+        } else {
+          reply({ ok: false, message: 'Action sample inconnue' });
+        }
+      } catch (err) {
+        reply({ ok: false, message: String((err as Error)?.message ?? err).slice(0, 200) });
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
   const saveProject = async () => {
     const code = readCode();
     if (!code.trim()) { setMsg('Rien à enregistrer.'); return; }
