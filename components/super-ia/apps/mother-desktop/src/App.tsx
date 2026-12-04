@@ -138,15 +138,17 @@ function SonicSpace() {
   const [saved, setSaved] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  const readCode = () => {
+  // QUALIFICATION-02 : en mode projet (3 partitions), la partition visible est la cible,
+  // pas le textarea monopartition caché (#live-code).
+  const activeEditor = () => {
     const d = frameRef.current?.contentDocument;
-    const ta = d?.querySelector('#editor textarea') as HTMLTextAreaElement | null;
-    return ta?.value ?? '';
+    return (d?.querySelector('[data-score]:not([hidden]) textarea') ?? d?.querySelector('#editor textarea')) as HTMLTextAreaElement | null;
   };
+  const readCode = () => activeEditor()?.value ?? '';
   const listSaved = async () => {
     try {
-      const r = await apiGet<{ items?: { path: string }[] }>(`/api/docs/tree?vault=memory&path=Musique`);
-      setSaved((r.items ?? []).map((i) => i.path).filter((p) => p.endsWith('.md')));
+      const r = await apiGet<{ items?: { path: string }[]; entries?: { path: string }[] }>(`/api/docs/tree?vault=memory&path=Musique`);
+      setSaved(((r.entries ?? r.items) ?? []).map((i) => i.path).filter((p) => p.endsWith('.md')));
     } catch { setSaved([]); }
   };
   useEffect(() => { void listSaved(); }, []);
@@ -163,10 +165,11 @@ function SonicSpace() {
     const r = await apiGet<{ content?: string }>(`/api/docs/file?vault=memory&path=${encodeURIComponent(path)}`);
     const m = /```strudel\n([\s\S]*?)```/.exec(r.content ?? '');
     const d = frameRef.current?.contentDocument;
-    const ta = d?.querySelector('#editor textarea') as HTMLTextAreaElement | null;
+    const ta = activeEditor();
     if (ta && m) {
-      const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!;
-      set.call(ta, m[1]); ta.dispatchEvent(new Event('input', { bubbles: true }));
+      // QUALIFICATION-02 : écrire via le setter d'instance (pont CodeMirror du moteur),
+      // pas via le setter natif qui laisse la partition inchangée en mode projet.
+      ta.value = m[1]; ta.dispatchEvent(new Event('input', { bubbles: true }));
       d?.querySelector('#update')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       setMsg(`Ouvert : ${path}`);
     }
