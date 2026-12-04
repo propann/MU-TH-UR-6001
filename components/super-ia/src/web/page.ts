@@ -1157,7 +1157,7 @@ function renderMatrix(data){
           '<pre class="console-preview">'+esc(consoleLines(x).slice(0,3).join('\\n'))+'</pre>' +
         '</div>' +
         '<div class="matrix-footer">' +
-          '<span class="status '+(x.state||'ready')+'">'+esc((x.state||'ready').toUpperCase())+'</span>' +
+          '<span class="status '+(x.availability?.state||x.state||'configured')+'">'+esc((x.availability?.state||x.state||'configured').toUpperCase())+'</span>' +
           '<button class="card-btn" type="button" data-action="expand" data-id="'+esc(x.id)+'">AGRANDIR</button>' +
         '</div>' +
       '</div>';
@@ -1198,7 +1198,7 @@ function renderArena(data){
   renderProjectsSidebar(projects, data.selectedProject);
 
   const agentCards = agents.map((x)=>'<button draggable="true" data-type="agent" data-id="'+esc(x.id)+'" class="entity-card '+(arenaState.selected.includes(entityKey('agent',x.id))?'selected':'')+'" type="button"><span class="entity-icon">AI</span><span class="entity-name">'+esc(x.label)+'</span><span class="entity-meta">'+esc(x.kind)+' · '+(x.enabled!==false?'prêt':'off')+'</span></button>').join('');
-  const machineCards = machines.map((x)=>'<article draggable="true" data-type="machine" data-id="'+esc(x.id)+'" class="entity-card '+(arenaState.selected.includes(entityKey('machine',x.id))?'selected':'')+'"><span class="entity-icon">⌘</span><span class="entity-name">'+esc(x.label)+'</span><span class="entity-meta">'+esc(x.platform)+' · '+esc(x.state||'ready')+'</span><pre class="console-preview">'+esc(consoleLines(x).slice(0,3).join('\\n'))+'</pre><span class="console-actions"><button class="card-expand" type="button" data-action="expand" data-id="'+esc(x.id)+'">AGRANDIR</button></span></article>').join('');
+  const machineCards = machines.map((x)=>'<article draggable="true" data-type="machine" data-id="'+esc(x.id)+'" class="entity-card '+(arenaState.selected.includes(entityKey('machine',x.id))?'selected':'')+'"><span class="entity-icon">⌘</span><span class="entity-name">'+esc(x.label)+'</span><span class="entity-meta">'+esc(x.platform)+' · '+esc(x.availability?.state||x.state||'configured')+'</span><pre class="console-preview">'+esc(consoleLines(x).slice(0,3).join('\\n'))+'</pre><span class="console-actions"><button class="card-expand" type="button" data-action="expand" data-id="'+esc(x.id)+'">AGRANDIR</button></span></article>').join('');
   const projectCards = projects.map((x)=>'<button draggable="true" data-type="project" data-id="'+esc(x.id)+'" class="entity-card '+(arenaState.selected.includes(entityKey('project',x.id))?'selected':'')+'" type="button"><span class="entity-icon">G</span><span class="entity-name">'+esc(x.name)+'</span><span class="entity-meta">Git · '+esc(x.status)+'</span></button>').join('');
 
   el('agent-cards').innerHTML = agentCards || '<div class="empty">Aucune IA enregistrée</div>';

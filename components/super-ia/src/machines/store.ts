@@ -113,7 +113,9 @@ export async function inspectMachine(machine: RemoteMachine, executableResolver:
   if (!(await executableResolver("ssh"))) reasons.push("commande ssh absente du PATH");
   if (machine.platform === "windows" && !machine.shell) reasons.push("shell Windows absent");
   if (reasons.length) return { ...machine, state: "invalid", ready: false, reasons, networkChecked: false };
-  return { ...machine, state: machine.authMode === "manual" ? "manual" : "ready", ready: true, reasons: ["SSH configuré; aucun test réseau automatique"], networkChecked: false };
+  // LOT 3 : SSH installé ne signifie pas opérationnel. L'état "ready" est réservé à une
+  // disponibilité réellement observée (voir availability.ts) ; ici on est seulement "configured".
+  return { ...machine, state: machine.authMode === "manual" ? "manual" : "configured", ready: false, reasons: ["SSH configuré ; la disponibilité réseau est suivie séparément (cache TTL)"], networkChecked: false };
 }
 
 export async function inspectMachines(root?: string): Promise<MachineCheck[]> {

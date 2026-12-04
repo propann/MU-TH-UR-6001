@@ -24,8 +24,8 @@ test("machine registry supports Linux SSH, Windows SSH and manual WinRM without 
     assert.equal(store.store.machines.find(item => item.id === "pi5").host, "192.0.2.10");
     assert.equal((await stat(store.path)).mode & 0o777, 0o600);
     assert.doesNotMatch(await readFile(store.path, "utf8"), /password|secret|token/i);
-    assert.equal((await inspectMachine(machine(), async () => "/usr/bin/ssh")).state, "ready");
-    assert.equal((await inspectMachine(machine({ id: "windows", platform: "windows", shell: "powershell" }), async () => "/usr/bin/ssh")).state, "ready");
+    assert.equal((await inspectMachine(machine(), async () => "/usr/bin/ssh")).state, "configured"); // LOT 3 : SSH présent = configurée, pas opérationnelle
+    assert.equal((await inspectMachine(machine({ id: "windows", platform: "windows", shell: "powershell" }), async () => "/usr/bin/ssh")).state, "configured");
     assert.equal((await inspectMachine(machine({ id: "winrm", platform: "windows", transport: "winrm", port: 5985, shell: "powershell" }), async () => undefined)).state, "manual");
   } finally {
     process.env.SUPERIA_HOME = previous;

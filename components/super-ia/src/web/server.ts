@@ -13,6 +13,8 @@ import { openControlPlane } from "../control/control-plane.js";
 import { listNotificationRecords } from "../notifications/store.js";
 import { loadEmergencyStop } from "../safety/store.js";
 import { ensureMachineStore, inspectMachines, saveMachine } from "../machines/store.js";
+import { AvailabilityTracker, type MachineAvailability, type Prober } from "../machines/availability.js";
+import { connect as netConnect } from "node:net";
 import { ensureConnectionStore, inspectConnections, saveConnection } from "../connections/store.js";
 import { ensureArenaState, writeArenaState } from "../arena/store.js";
 import { ConsoleManager } from "./console.js";
@@ -686,6 +688,15 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   const linkTargets = configuredLinkTargets(process.env.SUPERIA_MOTHER_LINK_TARGETS);
   const chatPool = targets.length || linkTargets.length ? new ChatNodePool(targets,undefined,undefined,undefined,linkTargets) : undefined;
   const consoles = new ConsoleManager();
+  // LOT 3 : état de disponibilité mis en cache (TTL 30 s) — aucune sonde à chaque rendu.
+  const availability = new AvailabilityTracker(30_000);
+  const sshProber: Prober = (machine) => new Promise((resolve, reject) => {
+    const socket = netConnect({ host: machine.host, port: machine.port, timeout: 3000 });
+    const done = (err?: Error) => { socket.destroy(); err ? reject(err) : resolve({ state: "reachable", networkReachable: true, engineState: "unknown", detail: `TCP ${machine.host}:${machine.port} joignable` }); };
+    socket.once("connect", () => done());
+    socket.once("timeout", () => done(new Error("délai dépassé")));
+    socket.once("error", (e) => done(e));
+  });
   const moduleRegistry = createModuleRegistry();
   registerCoreModules(moduleRegistry);
   registerPlannedModules(moduleRegistry); // V05B : modules prévus, état "planned"
@@ -1000,11 +1011,15 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           }catch{return {name,online:false,configured:port===11434||targets.some(t=>t.port===port),models:[],loaded:[],residencyKnown:false,gpus:null};}
         }));
         const linkNodes=await Promise.all([...new Map(linkTargets.map(t=>[t.id,t])).values()].map(async t=>{
-          try{
-            const [d,telemetry]=await Promise.all([inspectLink(t,AbortSignal.timeout(6000)),inspectLinkTelemetry(t,linkTargets)]);
-            const models=d.models.filter((m:any)=>linkTargets.some(n=>n.id===t.id&&n.model===m.name&&n.digest===m.digest)).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:true}));
-            return {name:t.id,online:d.state!=="degraded",configured:true,state:d.state,transport:"mother-link",models,...telemetry,loaded:telemetry.loaded.filter(m=>models.some((n:any)=>n.name===m.name))};
-          }catch{return {name:t.id,online:false,configured:true,state:"offline",transport:"mother-link",models:[],loaded:[],residencyKnown:false,gpus:null};}
+          // LOT 3/8 : sonde mTLS mutualisée, mise en cache 15 s, jamais à chaque affichage.
+          const cached=await availability.remember("link:"+t.id,15_000,async()=>{
+            try{
+              const [d,telemetry]=await Promise.all([inspectLink(t,AbortSignal.timeout(6000)),inspectLinkTelemetry(t,linkTargets)]);
+              const models=d.models.filter((m:any)=>linkTargets.some(n=>n.id===t.id&&n.model===m.name&&n.digest===m.digest)).map((m:any)=>({name:m.name,size:Number(m.size)||0,authorized:true}));
+              return {name:t.id,online:d.state!=="degraded",configured:true,state:d.state,transport:"mother-link",models,...telemetry,loaded:telemetry.loaded.filter(m=>models.some((n:any)=>n.name===m.name))};
+            }catch{return {name:t.id,online:false,configured:true,state:"offline",transport:"mother-link",models:[],loaded:[],residencyKnown:false,gpus:null};}
+          });
+          return cached;
         }));
         sendJson(response,200,{nodes:[...nodes.filter((_,i)=>!linkTargets.length||i===0),...linkNodes],automatic:true,router:linkTargets.length?"mother-link":chatPool?"catalogue":"local",rag:process.env.MOTHER_RAG_LEXICAL_ONLY==="0"?"hybride":"lexical",ragBudgetMs:5000,quantTools:quantEnabled()?quantTools.length:0});return;
       }
@@ -1642,6 +1657,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
           );
           const emergencyStop = await loadEmergencyStop(control.paths.root);
           const [machines, connections] = await Promise.all([inspectMachines(control.paths.root), inspectConnections(control.paths.root)]);
+          // LOT 3 : snapshot immédiat (cache), sondes déclenchées en arrière-plan, jamais au rendu.
+          const machinesWithAvailability = machines.map((m) => {
+            if (m.enabled && m.state !== "invalid" && m.state !== "disabled") void availability.refresh(m, sshProber);
+            return { ...m, availability: availability.snapshot(m) };
+          });
 
           // Calcul de la comptabilité du travail de chaque IA
           const agentLedger = connections.map((conn) => {
@@ -1689,7 +1709,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
             events,
             notifications,
             emergencyStop,
-            machines,
+            machines: machinesWithAvailability,
             connections,
             agentLedger,
             readiness: readinessReport,
