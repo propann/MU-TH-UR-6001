@@ -1,6 +1,6 @@
 # Contrôle obligatoire avant fusion : aucune fuite de secrets ni d'infos
 # opérationnelles personnelles dans un dépôt PUBLIC (voir docs/mother/PUBLIC-REPO-SECURITY-01.md).
-# Scan limité au diff de la PR + gitleaks sur le diff — ne bloque pas sur l'historique ancien.
+# Scan limité au diff de la PR — ne bloque pas sur l'historique ancien.
 name: public-safety
 on:
   pull_request:
@@ -17,9 +17,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - name: Gitleaks (diff PR)
-        uses: gitleaks/gitleaks-action@v2
-        with:
-          config-path: .gitleaks.toml
+      - name: Gitleaks (diff PR, config .gitleaks.toml, valeurs redactées)
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar xz -C /tmp
+          /tmp/gitleaks detect --source . --no-banner --redact --config .gitleaks.toml --log-opts "origin/develop...HEAD" --exit-code 1
       - name: Scan infos opérationnelles (fichiers modifiés)
         run: node scripts/security/scan-public-safety.mjs

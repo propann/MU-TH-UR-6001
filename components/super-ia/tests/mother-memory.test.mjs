@@ -185,3 +185,30 @@ test("V08 : brouillon IA dans Inbox/ du coffre documentaire (confirmation humain
     assert.doesNotMatch(doc.content, /evil/);
   });
 });
+
+test("MCM-UA03 : le renommage conserve l'historique de versions sous le nouveau chemin", async () => {
+  await withServer(async (base) => {
+    const post = (p, b) => fetch(`${base}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+    const get = (p) => fetch(`${base}${p}`);
+    // create v1 + save v2 -> une version archivée
+    let res = await post("/api/docs/file", { path: "Projets/histo.md", content: "v1\n" });
+    assert.equal(res.status, 201);
+    const created = await res.json();
+    res = await fetch(`${base}/api/docs/file`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "Projets/histo.md", content: "v2\n", baseSha256: created.sha256 }) });
+    assert.equal(res.status, 200);
+    // renommage
+    res = await post("/api/docs/rename", { from: "Projets/histo.md", to: "Projets/histo-renomme.md" });
+    assert.equal(res.status, 200);
+    // les versions suivent le nouveau chemin
+    const vNew = await (await get(`/api/docs/versions?path=${encodeURIComponent("Projets/histo-renomme.md")}`)).json();
+    assert.equal(vNew.versions.length, 1);
+    const vOld = await (await get(`/api/docs/versions?path=${encodeURIComponent("Projets/histo.md")}`)).json();
+    assert.equal(vOld.versions.length, 0);
+    // restauration possible sur le nouveau chemin -> retour à v1
+    res = await post("/api/docs/versions/restore", { path: "Projets/histo-renomme.md", version: vNew.versions[0].version });
+    assert.equal(res.status, 200);
+    const back = await (await get(`/api/docs/file?path=${encodeURIComponent("Projets/histo-renomme.md")}`)).json();
+    assert.equal(back.content, "v1\n");
+    assert.equal(back.sha256, created.sha256);
+  });
+});
