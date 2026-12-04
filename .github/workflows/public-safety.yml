@@ -1,0 +1,25 @@
+# Contrôle obligatoire avant fusion : aucune fuite de secrets ni d'infos
+# opérationnelles personnelles dans un dépôt PUBLIC (voir docs/mother/PUBLIC-REPO-SECURITY-01.md).
+# Scan limité au diff de la PR + gitleaks sur le diff — ne bloque pas sur l'historique ancien.
+name: public-safety
+on:
+  pull_request:
+    branches: [develop, main]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Gitleaks (diff PR)
+        uses: gitleaks/gitleaks-action@v2
+        with:
+          config-path: .gitleaks.toml
+      - name: Scan infos opérationnelles (fichiers modifiés)
+        run: node scripts/security/scan-public-safety.mjs

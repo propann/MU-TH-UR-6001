@@ -1,0 +1,25 @@
+# Gitleaks — dépôt PUBLIC. Secret scanning standard + règles explicites.
+title = "Mother public repo — secret scan"
+
+[allowlist]
+  description = "Placeholders de test et exemples documentaires autorisés"
+  regexes = [
+    '''(?i)(sk|ghp|gho|github_pat)_(abc|xxx|test|example|dummy)''',
+    '''(?i)(password|secret|token)\s*[:=]\s*["']?(changeme|example|placeholder|xxx|dummy)''',
+  ]
+  paths = [
+    '''\.env\.example$''',
+    '''(?i)(test|fixture|mock)''',
+  ]
+
+[[rules]]
+  id = "private-key"
+  description = "Clé privée embarquée"
+  regex = '''-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+  tags = ["key", "p0"]
+
+[[rules]]
+  id = "generic-api-key"
+  description = "API key générique"
+  regex = '''(?i)(api[_-]?key|secret|token|passwd|password)\s*[:=]\s*["'][A-Za-z0-9/+_\-]{16,}["']'''
+  tags = ["secret"]

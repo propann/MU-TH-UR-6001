@@ -109,8 +109,8 @@ sans attendre la finalisation de tous les autres. Ne jamais déployer de branche
 ### Release Cloud 2026-12-03 — SHA 0f2a65c (develop)
 | Outil | Version intégrée | Version déployée (prod IONOS app ID 8) | URL | État réel | Dernière qualification |
 |---|---|---|---|---|---|
-| Mother Desktop | develop 0f2a65c | core 0f2a65c / gateway 5b370b1 | https://mu-th-ur-6001.duckdns.org/desktop/ | 200, Command Deck OK | Chromium 2026-12-03 |
-| Command Arcade | develop 0f2a65c (PR #16/#19) | core 0f2a65c | https://mu-th-ur-6001.duckdns.org/arcade | 200, jeu lancé depuis HTTPS, 0 erreur | harnais 12/12 + Chromium prod |
+| Mother Desktop | develop 0f2a65c | core 0f2a65c / gateway 5b370b1 | https://app.example.org/desktop/ | 200, Command Deck OK | Chromium 2026-12-03 |
+| Command Arcade | develop 0f2a65c (PR #16/#19) | core 0f2a65c | https://app.example.org/arcade | 200, jeu lancé depuis HTTPS, 0 erreur | harnais 12/12 + Chromium prod |
 | Sonic Studio | develop 0f2a65c | core 0f2a65c | /sonic | 200 | build sonic OK |
 | Core/Storage | develop 0f2a65c | healthy | /healthz | 200 | docker ps healthy |
 | Traefik | label traefik.docker.network=coolify | compose déployé | — | vérifié sur conteneur | CLOUD-RECOVERY-01 |
@@ -149,3 +149,16 @@ intégration (tag archive/* avant suppression). Beta coordonne les déploiements
 - THEME-SYSTEM-01 : thèmes de couleurs globaux.
 - FILE-EXPLORER-01 : explorateur distribué.
 - APPLICATION-MANAGER : installation sélective par machine.
+
+### Dépôt PUBLIC — règles anti-fuite (tous agents, P0)
+- Ce dépôt est public : **aucune IP réelle** (cloud, Tailscale, LAN), **aucun domaine opérationnel**,
+  **aucun email personnel**, **aucun nom de machine interne**, **aucune capture d'écran à contenu personnel**,
+  **aucune clé/secret** ne doit y être committé. Utiliser les plages TEST-NET (192.0.2/198.51.100/203.0.113)
+  et example.com/example.invalid.
+- Les rapports d'audit détaillés et documents d'infrastructure restent **locaux** (hors dépôt) ou dans
+  l'espace privé Nostromo (Memory Cloud) — cf. docs/mother/PUBLIC-REPO-SECURITY-01.md.
+- Avant chaque commit : `git config core.hooksPath .githooks` (une fois) puis le pre-commit bloque
+  automatiquement (gitleaks + scripts/security/scan-public-safety.mjs --staged).
+- La CI `public-safety` scanne chaque PR (diff) et bloque la fusion en cas de fuite.
+- En cas de fuite accidentelle : ne pas réécrire l'historique seul — notifier l'opérateur (visibilité,
+  rotation des secrets exposés, git-filter-repo sur copie isolée uniquement avec autorisation).
