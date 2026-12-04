@@ -188,3 +188,30 @@ Commit intégrable : **b18ba19** dans `C:\Users\azoth\wt-photo-integration` (bas
 - **Refus Cloud renforcé côté API** : `/api/assets/import` (détection par **octets magiques**, pas extension), `/api/assets/import/batch` (refus par fichier), `/api/assets/jobs/process` (dérivés image), `/api/creative-lab/compositions/render`, plus `/api/photos/*` et `/api/darkroom/*` (déjà en place) → **403** sur `MOTHER_MACHINE_PROFILE=cloud|ionos` ou `MOTHER_PHOTO_STORAGE=deny`. Les assets **non-photo** (pièces jointes texte/PDF de Mother Memory) restent autorisés sur Cloud. Tests route-level ajoutés (refus Cloud + fonctionnement local).
 - **Config IONOS documentée** : `DEPLOYMENT-PROFILES.md` — profil `cloud` exige `MOTHER_MACHINE_PROFILE=cloud` + `MOTHER_PHOTO_STORAGE=deny`.
 - **Limites mesurées réellement** (recette 3299, serveur PID 7564) : import TIFF 34,3 Mo via base64 (corps HTTP 45,8 Mo, limite readBody 60 Mo) accepté en 4,8 s ; **RSS serveur passée de 78,4 Mo à 1168,9 Mo** pendant l'import (pic ~1,1 Go ≈ 34× la taille fichier, à cause des copies base64/latin1/Uint8Array). Limites : photos 60 Mo de corps (~45 Mo binaire), assets 40 Mo, batch 120 Mo/50 fichiers, raster 25 Mo, RAW/TIFF 300 Mo. **La mémoire n'est pas strictement bornée** : un RAW de 300 Mo pourrait mobiliser plusieurs Go en transient — à prendre en compte avant toute hausse de limite.
+
+---
+
+# PHOTOGRAPHIC RC FREEZE (PR #44 @ 90a4219, CI verte)
+
+Arrêt définitif des développements photographiques pour cette session.
+
+## Limites mémoire mesurées (réelles, recette 3299)
+
+- Import TIFF 34,3 Mo via base64 (corps HTTP 45,8 Mo) : RSS serveur **78,4 → 1168,9 Mo** (pic ~1,1 Go ≈ 34× la taille du fichier, copies base64/latin1/Uint8Array en transit).
+- Limites effectives : photos 60 Mo de corps (~45 Mo binaire), assets 40 Mo, batch 120 Mo / 50 fichiers, raster 25 Mo, RAW/TIFF 300 Mo (jobs worker ≤ 100 Mo, raw-develop en fils isolé ≤ 300 Mo / 100 MP).
+- **La mémoire n'est pas strictement bornée** : un RAW de 300 Mo peut mobiliser plusieurs Go en transient.
+
+## IMPORT-STREAMING-01 — évolution future (non démarrée)
+
+Remplacer le transport base64-en-mémoire des imports par un **streaming** (upload chunké ou multipart) pour borner la mémoire à O(chunk) au lieu de O(taille fichier × ~34). Ne pas démarrer sans validation ; la mesure ci-dessus en est la justification.
+
+## Interdiction Cloud
+
+La suite photographique (Photo Lab, Darkroom, Creative Lab, imports/traitements Asset Store) **ne doit jamais être activée sur IONOS** : `MOTHER_MACHINE_PROFILE=cloud` + `MOTHER_PHOTO_STORAGE=deny` obligatoires (refus 403 côté API, voir DEPLOYMENT-PROFILES.md). Protections serveur conservées telles quelles.
+
+## État conservé
+
+- Recette locale maintenue : http://127.0.0.1:3299
+- Sauvegardes : `C:\Users\azoth\photo-backup-full.bundle`, `photo-625c7c0.diff`, commits 625c7c0 / 764d831
+- Images de qualification : `C:\Users\azoth\qualif-photo-out\`, captures `C:\Users\azoth\qualif-captures\`
+- Tests : 60/60 modules photo ; branche `fix/photographic-suite-final` @ 90a4219, PR #44 ouverte (CI verte), aucune fusion effectuée ici.
