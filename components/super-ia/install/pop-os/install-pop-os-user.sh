@@ -92,6 +92,7 @@ chmod 0755 "$APP/bin/"* 2>/dev/null || true
 LINK_TARGETS=""
 if [ -f "$BIN/mother-start.sh" ]; then
   LINK_TARGETS="$(grep -oE "SUPERIA_MOTHER_LINK_TARGETS='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/SUPERIA_MOTHER_LINK_TARGETS='//; s/'$//")"
+  LINK_TARGETS="${LINK_TARGETS//\\\"/\"}"   # unescape éventuel des guillemets JSON
 fi
 cat > "$BIN/mother-start.sh" <<EOF
 #!/usr/bin/env bash
