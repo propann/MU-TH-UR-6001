@@ -91,7 +91,12 @@ chmod 0755 "$APP/bin/"* 2>/dev/null || true
 # présent dans l'ancien lanceur — la mise à jour officielle ne doit pas perdre l'appairage.
 LINK_TARGETS=""
 if [ -f "$BIN/mother-start.sh" ]; then
+  # forme directe: SUPERIA_MOTHER_LINK_TARGETS='[...]' dans l'ancien env
   LINK_TARGETS="$(grep -oE "SUPERIA_MOTHER_LINK_TARGETS='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/SUPERIA_MOTHER_LINK_TARGETS='//; s/'$//")"
+  # forme variable (lanceur généré >= INTEGRATION-FINAL-01): LINK_TARGETS_INSTALL='[...]'
+  if [ -z "$LINK_TARGETS" ]; then
+    LINK_TARGETS="$(grep -oE "^LINK_TARGETS_INSTALL='[^']*'" "$BIN/mother-start.sh" | head -1 | sed "s/^LINK_TARGETS_INSTALL='//; s/'$//")"
+  fi
   LINK_TARGETS="${LINK_TARGETS//\\\"/\"}"   # unescape éventuel des guillemets JSON
 fi
 cat > "$BIN/mother-start.sh" <<EOF

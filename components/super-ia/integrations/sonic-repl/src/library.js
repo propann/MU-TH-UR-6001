@@ -2,7 +2,9 @@ import {assembleTracks} from './compat.js';
 import {catalog} from '../strudel/index.js';
 export {catalog};
 export const categories=[...new Set(catalog.map(x=>x.category))];
-export function searchCatalog(category,query=''){const q=query.trim().toLowerCase();return catalog.filter(x=>(category==='Tout'||x.category===category)&&[x.title,x.description,x.code,x.id].join(' ').toLowerCase().includes(q));}
+// SAMPLES FIX 01 : recherche insensible aux accents (arpege = arpège), comme searchNative.
+const fold=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+export function searchCatalog(category,query=''){const q=fold(query).trim();if(!q)return catalog.filter(x=>category==='Tout'||x.category===category);return catalog.filter(x=>(category==='Tout'||x.category===category)&&fold([x.title,x.description,x.code,x.id].join(' ')).includes(q));}
 export function appendTrack(before,fragment){return assembleTracks(before,fragment);}
 
  // Cible volontairement limitée aux pistes monolignes autonomes du catalogue.
