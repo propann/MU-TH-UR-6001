@@ -5,21 +5,22 @@
 package main
 
 import (
-	"fmt"
-	cloud "mother-cloud"
-)
-
-import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+
+	cloud "mother-cloud"
 )
 
 func main() {
@@ -32,7 +33,7 @@ func main() {
 	}
 	rate := envFloat("MOTHER_COORD_RATE_RPS", 20)
 	burst := envFloat("MOTHER_COORD_RATE_BURST", 40)
-	c := cloud.NewCoordinator(30, rate, burst)
+	c := cloud.NewCoordinator(30, rate, burst, os.Getenv("MOTHER_COORD_ADMIN_TOKEN"))
 	// Persistance minimale : les révocations et la file survivent à un redémarrage.
 	if stateDir := os.Getenv("MOTHER_COORD_STATE"); stateDir != "" {
 		c.EnableStatePersistence(stateDir)
@@ -54,6 +55,22 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}()
+	// Appairage : empreintes des certificats nœuds enregistrées au démarrage.
+	if nodes := os.Getenv("MOTHER_COORD_NODES"); nodes != "" {
+		for _, pair := range strings.Split(nodes, ",") {
+			kv := strings.SplitN(pair, "=", 2)
+			if len(kv) != 2 { continue }
+			pemBytes, err := os.ReadFile(kv[1])
+			if err != nil { log.Printf("nœud %s: %v", kv[0], err); continue }
+			blk, _ := pem.Decode(pemBytes)
+			if blk == nil { log.Printf("nœud %s: pem invalide", kv[0]); continue }
+			cert, err := x509.ParseCertificate(blk.Bytes)
+			if err != nil { log.Printf("nœud %s: %v", kv[0], err); continue }
+			caps := strings.Split(os.Getenv("MOTHER_COORD_CAPS_"+strings.ToUpper(kv[0])), ",")
+			c.Register(kv[0], cert, caps)
+			log.Printf("nœud appairé: %s (empreinte %x)", kv[0], sha256.Sum256(cert.Raw))
+		}
+	}
 	log.Printf("mother-cloud coordinator: écoute mTLS sur %s", listen)
 	if err := srv.ServeTLS(lis, "", ""); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

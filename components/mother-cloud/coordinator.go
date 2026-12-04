@@ -5,6 +5,7 @@ package cloud
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -65,20 +66,23 @@ type Coordinator struct {
 	tasks    map[string]*taskRecord
 	limiter  *rateLimiter
 	stateDir   string
+	adminToken string
 	leaseSec   int
 	ratePerSec float64
 	burst      float64
 	now        func() time.Time // injectable pour les tests
 }
 
-func NewCoordinator(leaseSeconds int, ratePerSec, burst float64) *Coordinator {
+func NewCoordinator(leaseSeconds int, ratePerSec, burst float64, adminToken ...string) *Coordinator {
 	if ratePerSec <= 0 { ratePerSec = 20 }
 	if burst <= 0 { burst = 40 }
-	return &Coordinator{
+	c := &Coordinator{
 		nodes: map[string]*nodeRecord{}, byFP: map[[32]byte]string{}, nonces: map[string]time.Time{},
 		queue: []Task{}, tasks: map[string]*taskRecord{}, limiter: newRateLimiter(),
 		leaseSec: leaseSeconds, ratePerSec: ratePerSec, burst: burst, now: time.Now,
 	}
+	if len(adminToken) > 0 { c.adminToken = adminToken[0] }
+	return c
 }
 
 func (c *Coordinator) checkReplay(nodeID, nonce string, ts int64) error {
@@ -132,6 +136,12 @@ func (c *Coordinator) Enqueue(t Task) error {
 	c.tasks[t.ID] = &taskRecord{Task: t}
 	c.queue = append(c.queue, t)
 	return nil
+}
+
+func (c *Coordinator) HasTask(taskID string) bool {
+	c.mu.Lock(); defer c.mu.Unlock()
+	_, ok := c.tasks[taskID]
+	return ok
 }
 
 func (c *Coordinator) Result(taskID string) ([]ResultChunk, bool) {
@@ -197,6 +207,29 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 		writeJSON(w, 200, AckResponse{OK: true})
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]any{"ok": true}) })
+	// Administration cloud (Mother Core) : enqueue + consultation, protégées par jeton admin
+	// dédié (jamais un certificat nœud, jamais un en-tête client non vérifié).
+	admin := func(w http.ResponseWriter, r *http.Request) bool {
+		if c.adminToken == "" { http.Error(w, `{"error":"admin non configuré"}`, 503); return false }
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		a, b := []byte(tok), []byte(c.adminToken)
+		if len(a) != len(b) || subtle.ConstantTimeCompare(a, b) != 1 { http.Error(w, `{"error":"admin refusé"}`, 401); return false }
+		return true
+	}
+	mux.HandleFunc("POST /v1/admin/enqueue", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) { return }
+		var t Task
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&t) != nil { http.Error(w, `{"error":"JSON invalide"}`, 400); return }
+		if err := c.Enqueue(t); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, 409); return }
+		writeJSON(w, 200, AckResponse{OK: true, Message: t.ID})
+	})
+	mux.HandleFunc("GET /v1/admin/task", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) { return }
+		id := r.URL.Query().Get("id")
+		if !c.HasTask(id) { http.Error(w, `{"error":"tâche inconnue"}`, 404); return }
+		chunks, done := c.Result(id)
+		writeJSON(w, 200, map[string]any{"id": id, "done": done, "chunks": chunks})
+	})
 	return mux
 }
 

@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -458,4 +459,43 @@ func mustParseCA(t *testing.T, p pki) *x509.Certificate {
 	blk, _ := pem.Decode(b); if blk == nil { t.Fatal("ca pem") }
 	cert, err := x509.ParseCertificate(blk.Bytes); if err != nil { t.Fatal(err) }
 	return cert
+}
+
+// LOT 5 NET-05 : routes admin (enqueue/consultation) protégées par jeton dédié,
+// jamais par un certificat nœud ni un en-tête client non vérifié.
+func TestAdminRoutes(t *testing.T) {
+	p := genPKI(t)
+	c := NewCoordinator(30, 100, 200, "admin-secret")
+	c.Register("alpha", p.alphaLeaf, []string{TaskPing})
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer lis.Close()
+	startCoordinator(t, c, p, lis)
+	base := "https://" + lis.Addr().String()
+	// mTLS toujours exigé (même sur /v1/admin/*) + jeton admin en plus.
+	clientCert, err := tls.LoadX509KeyPair(p.alphaCert, p.alphaKey)
+	if err != nil { t.Fatal(err) }
+	adminClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, Certificates: []tls.Certificate{clientCert}}}}
+	body := `{"id":"adm-1","type":"ping","payload":{},"deadline":` + strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10) + `,"nonce":"n-adm-1"}`
+	for _, tok := range []string{"", "mauvais"} {
+		req, _ := http.NewRequest("POST", base+"/v1/admin/enqueue", strings.NewReader(body))
+		if tok != "" { req.Header.Set("Authorization", "Bearer "+tok) }
+		resp, err := adminClient.Do(req)
+		if err != nil { t.Fatal(err) }
+		resp.Body.Close()
+		if resp.StatusCode != 401 { t.Fatalf("token %q: attendu 401, reçu %d", tok, resp.StatusCode) }
+	}
+	req, _ := http.NewRequest("POST", base+"/v1/admin/enqueue", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer admin-secret")
+	resp, err := adminClient.Do(req)
+	if err != nil { t.Fatal(err) }
+	resp.Body.Close()
+	if resp.StatusCode != 200 { t.Fatalf("bon token: attendu 200, reçu %d", resp.StatusCode) }
+	// consultation du résultat
+	req, _ = http.NewRequest("GET", base+"/v1/admin/task?id=adm-1", nil)
+	req.Header.Set("Authorization", "Bearer admin-secret")
+	resp, err = adminClient.Do(req)
+	if err != nil { t.Fatal(err) }
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 { t.Fatalf("task: %d", resp.StatusCode) }
 }
