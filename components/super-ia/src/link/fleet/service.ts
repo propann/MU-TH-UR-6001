@@ -57,6 +57,8 @@ export interface FleetMachineView {
   agentVersion: string;
   fingerprint?: string;
   lastHeartbeat: string | null;
+  /** Source de présence réelle : heartbeat Mother Connect ou dernière vue NOVPN (distincts). */
+  presenceSource: "self" | "connect-heartbeat" | "novpn-lastseen" | "none";
   capabilities: Record<string, unknown>;
   resources: Record<string, unknown>;
   novpn?: { nodeId: string; connected: boolean; lastSeen: string | null };
@@ -278,6 +280,7 @@ export class FleetService {
       agentVersion: "mother-core",
       fingerprint: this.connect.identity.fingerprint,
       lastHeartbeat: new Date().toISOString(),
+      presenceSource: "self",
       capabilities: { ping: true, "ai.chat": true, "file.transfer": true },
       resources: await this.localResources(),
       novpn: novpn.get("alpha") ? { nodeId: "alpha", ...novpn.get("alpha")! } : undefined,
@@ -287,7 +290,10 @@ export class FleetService {
       // inventaire réel : correspondance par libellé (ex. 'gamma-node-002' -> 'gamma'), jamais devinée
       const inv = inventory.find((x) => labels.some((l) => l.toLowerCase().includes(x.id)) || m.id === x.id);
       const novpnEntry = [...novpn.entries()].find(([nodeId]) => labels.some((l) => l.includes(nodeId)));
-      const online = m.online;
+      const novpnConnected = novpnEntry?.[1].connected === true;
+      // Présence automatique : heartbeat Connect frais OU dernière vue NOVPN fraîche (sources distinctes).
+      const online = m.online || novpnConnected;
+      const presenceSource = m.online ? "connect-heartbeat" : novpnConnected ? "novpn-lastseen" : "none";
       const approved = m.approved;
       const revoked = m.revoked;
       return {
@@ -297,13 +303,14 @@ export class FleetService {
         approved,
         revoked,
         authenticated: true, // tout enrôlement passe par vérification de certificat (empreinte)
-        computeReady: online && approved && !revoked && novpnEntry?.[1].connected === true,
+        computeReady: online && approved && !revoked && novpnConnected,
         ip: inv?.host,
         os: String(m.capabilities?.os ?? inv?.platform ?? ""),
         labels,
         agentVersion: m.agentVersion,
         fingerprint: m.fingerprint,
         lastHeartbeat: m.lastHeartbeat,
+        presenceSource,
         capabilities: m.capabilities ?? {},
         resources: m.capabilities ?? {}, // gpu/vramMiB/ramMiB/threads/os remontés par heartbeat réel
         novpn: novpnEntry ? { nodeId: novpnEntry[0], ...novpnEntry[1] } : undefined,
