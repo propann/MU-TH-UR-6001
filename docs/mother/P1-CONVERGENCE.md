@@ -73,3 +73,7 @@ Après convergence, inventaire et qualification de chaque nœud (voir MACHINE-QU
 ## Memory Sync — planificateur candidat
 
 Inventaire SHA256 en lecture seule et comparaison à trois états (base commune vérifiée, local, maître). Détection des conflits, suppressions à valider, exclusion des états techniques et clés usuelles. Aucun transfert, aucun effacement, aucune API publique ajoutée. Les manifestes sont privés. Le scan n'est pas un snapshot transactionnel ; revalider les empreintes avant toute future application. Les tests restent à exécuter.
+
+### Memory — clôture des corrections de concurrence
+
+Version restore sous verrou, création journal sans écrasement concurrent, chemins internes vérifiés, corbeille à identifiant unique, réécriture des liens via sauvegarde versionnée. Tests non exécutés. Synchronisation réelle, écriture binaire et déploiement cloud reportés en lot dédié après qualification ; ne pas présenter le planificateur comme un client de synchronisation opérationnel.

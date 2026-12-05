@@ -29,3 +29,13 @@ test("read-only store rejects mutations",async()=>{
   assert.equal((await a.read("note.md")).content,"original");
  } finally {await rm(root,{recursive:true,force:true});}
 });
+
+test("concurrent daily journal initialization does not overwrite",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"mother-journal-"));
+ try {
+  const a=await DocumentStore.open(root), b=await DocumentStore.open(root);
+  const [x,y]=await Promise.all([a.journal("2026-01-01"),b.journal("2026-01-01")]);
+  assert.equal(x.sha256,y.sha256);
+  assert.equal((await a.listVersions("Journal/2026-01-01.md")).length,0);
+ } finally {await rm(root,{recursive:true,force:true});}
+});

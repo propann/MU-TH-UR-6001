@@ -95,7 +95,12 @@ export class DocumentStore {
       await mkdir(root, { recursive: true });
       return realpath(root);
     });
-    for (const sub of [".versions", ".trash", ".meta", "Inbox", "Journal"]) await mkdir(join(real, sub), { recursive: true });
+    for (const sub of [".versions", ".trash", ".meta", "Inbox", "Journal"]) {
+      const path = join(real, sub);
+      await mkdir(path, { recursive: true, mode: 0o700 });
+      const info = await lstat(path);
+      if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("Répertoire documentaire invalide");
+    }
     return new DocumentStore(real);
   }
 
@@ -111,9 +116,9 @@ export class DocumentStore {
   async safeResolve(rel: string): Promise<string> {
     if (typeof rel !== "string" || /^[\\/]|^[A-Za-z]:|\0/.test(rel) || rel.split(/[/\\]/).includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
     const cleaned = normalize(String(rel || "")).replace(/^([/\\])+/, "");
-    if (!cleaned || cleaned.includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
+    if (!cleaned || cleaned.split(/[/\\]/).includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
     const parts = cleaned.split(/[/\\]/);
-    if (parts.some((p) => RESERVED.has(p) || p === "")) throw Object.assign(new Error("Chemin réservé refusé."), { status: 403 });
+    if (parts.some((p) => RESERVED.has(p.toLowerCase()) || p === "")) throw Object.assign(new Error("Chemin réservé refusé."), { status: 403 });
     const target = resolve(this.root, cleaned);
     if (target !== this.root && !target.startsWith(this.root + sep)) throw Object.assign(new Error("Chemin hors de la racine."), { status: 403 });
     // Refuse tout composant étant un lien symbolique.
@@ -144,7 +149,7 @@ export class DocumentStore {
         const info = await lstat(current);
         if (info.isSymbolicLink()) throw Object.assign(new Error("Lien symbolique refusé."), { status: 403 });
       } catch (e) {
-        if ((e as any)?.status === 403) throw e;
+        if ((e as any)?.code !== "ENOENT") throw e;
       }
     }
     return target;
@@ -251,7 +256,7 @@ export class DocumentStore {
   private async renameUnlocked(from: string, to: string): Promise<{ ok: boolean; from: string; to: string; linksRewritten: number }> {
     const src = await this.safeResolve(from);
     const dst = await this.safeResolve(to);
-    try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status === 409) throw e; }
+    try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.code !== "ENOENT") throw e; }
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
     // MCM-UA03 : l'historique de versions suit le renommage (.versions/<from> -> .versions/<to>),
@@ -288,7 +293,7 @@ export class DocumentStore {
           .replaceAll(`[[${fromBase}]]`, `[[${toBase}]]`)
           .replaceAll(`[[${fromBase}|`, `[[${toBase}|`)
           .replaceAll(`](${from})`, `](${to})`);
-        if (next !== content) { await writeFile(target, next, "utf8"); linksRewritten++; }
+        if (next !== content) { await this.saveUnlocked(p, next, sha256Of(content)); linksRewritten++; }
       }
     };
     await walk("");
@@ -301,7 +306,7 @@ export class DocumentStore {
 
   private async deleteUnlocked(rel: string): Promise<{ ok: boolean; trash: string }> {
     const src = await this.safeResolve(rel);
-    const trashRel = join(".trash", `${Date.now()}-${basename(rel)}`);
+    const trashRel = join(".trash", `${Date.now()}-${randomUUID()}-${basename(rel)}`);
     const dst = await this.safeResolveInternal(trashRel);
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
@@ -341,7 +346,7 @@ export class DocumentStore {
       await lstat(dst);
       throw Object.assign(new Error(`Destination existante, restauration refusée : ${original}`), { status: 409 });
     } catch (e) {
-      if ((e as any)?.status === 409) throw e;
+      if ((e as any)?.code !== "ENOENT") throw e;
     }
     await mkdir(dirname(dst), { recursive: true });
     await rename(src, dst);
@@ -352,13 +357,14 @@ export class DocumentStore {
   /** Liste les versions archivées d'une note (.versions/<path>/). */
   async listVersions(rel: string): Promise<{ version: string; size: number; mtime: string }[]> {
     await this.safeResolve(rel);
-    const dir = join(this.root, ".versions", rel);
+    const dir = await this.safeResolveInternal(join(".versions", rel));
     let entries;
     try { entries = await readdir(dir); } catch { return []; }
     const out = [];
     for (const name of entries.sort().reverse()) {
       if (!name.endsWith(".md")) continue;
       const info = await lstat(join(dir, name));
+      if (!info.isFile() || info.isSymbolicLink()) continue;
       out.push({ version: name.replace(/\.md$/, ""), size: info.size, mtime: info.mtime.toISOString() });
     }
     return out;
@@ -366,20 +372,25 @@ export class DocumentStore {
 
   /** Restaure une ancienne version comme nouvelle sauvegarde versionnée (jamais d'écrasement silencieux). */
   async restoreVersion(rel: string, version: string): Promise<SaveResult> {
+    return this.mutate(() => this.restoreVersionUnlocked(rel, version));
+  }
+
+  private async restoreVersionUnlocked(rel: string, version: string): Promise<SaveResult> {
     await this.safeResolve(rel);
     if (!/^\d{4}-\d{2}-\d{2}T[0-9-]+Z(?:-[a-f0-9]{32})?$/.test(version)) throw Object.assign(new Error("Version invalide."), { status: 400 });
-    const versionPath = join(this.root, ".versions", rel, `${version}.md`);
+    const versionPath = await this.safeResolveInternal(join(".versions", rel, `${version}.md`));
     const realVersion = await realpath(versionPath).catch(() => null);
     const versionsRoot = await realpath(join(this.root, ".versions"));
     if (!realVersion || !realVersion.startsWith(versionsRoot + sep)) throw Object.assign(new Error("Version introuvable."), { status: 404 });
     const content = await readFile(realVersion, "utf8");
     let baseSha256: string | undefined;
     try { baseSha256 = sha256Of(await readFile(await this.safeResolve(rel), "utf8")); } catch { /* nouveau */ }
-    return this.save(rel, content, baseSha256);
+    return this.saveUnlocked(rel, content, baseSha256);
   }
 
   async touchRecent(rel: string): Promise<void> {
-    const metaPath = join(this.root, ".meta", "recent.json");
+    if (this.readOnly) throw Object.assign(new Error("Coffre en lecture seule."), { status: 403 });
+    const metaPath = await this.safeResolveInternal(join(".meta", "recent.json"));
     let list: string[] = [];
     try { list = JSON.parse(await readFile(metaPath, "utf8")); } catch { /* première fois */ }
     list = [rel, ...list.filter((p) => p !== rel)].slice(0, 50);
@@ -396,9 +407,11 @@ export class DocumentStore {
     const rel = `Journal/${day}.md`;
     try {
       return await this.read(rel);
-    } catch {
+    } catch (error) {
+      if ((error as any)?.status !== 404) throw error;
       const content = `---\ncreated: ${new Date().toISOString()}\ntype: journal\ntags: journal\n---\n\n# Journal — ${day}\n\n`;
-      await this.save(rel, content);
+      try { await this.create(rel, content); }
+      catch (error) { if ((error as any)?.status !== 409) throw error; }
       return this.read(rel);
     }
   }
