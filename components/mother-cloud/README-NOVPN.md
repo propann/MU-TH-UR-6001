@@ -35,5 +35,6 @@ aucun shell/proxy, anti-rejeu nonce+fenêtre 60 s, révocation par empreinte de 
 
 ## Tests
 
-`go test -race .` (14 tests) + `node --test tests/novpn-overlay.test.mjs` (3 tests).
+`go test -race ./...` + `node --test tests/novpn-overlay.test.mjs`.
+Les distributions nouvelles incluent `BUILD-INFO.txt` (SHA source et tag) et `SHA256SUMS` au format standard. Vérifier avec `sha256sum -c SHA256SUMS` dans le dossier des artefacts. Les anciennes releases ne sont pas modifiées.
 Inférence réelle : `MOTHER_CLOUD_REAL_OLLAMA=1 go test -run TestLiveRealOllamaInference .`

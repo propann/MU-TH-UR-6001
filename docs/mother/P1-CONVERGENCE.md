@@ -41,3 +41,7 @@ Master enregistré dans le frontmatter des nouveaux projets, restauré après pr
 ## Cloud / NOVPN — convergence ciblée
 
 Les anciennes branches Cloud contiennent un second gateway et des contrats de connexion antérieurs au transport NOVPN. Aucune fusion globale. Le compose de base et le gateway actif restent inchangés (coordination P0). L’overlay candidat corrige une ancre YAML inter-fichier non résolue, une redéclaration réseau incompatible et la sonde wget/HTTP d’une image distroless mTLS. La nouvelle sonde est une vivacité TCP locale, pas une preuve d’authentification ni de disponibilité fonctionnelle. Qualification : docker compose config, build, tests Go race, échange mTLS réel et reprise après redémarrage avec volume de test. Vérifier permissions du volume nonroot et persistance effective avant toute promotion. Aucun retrait de VPN, aucune modification de production.
+
+### NOVPN — distribution
+
+Le workflow candidat sépare les métadonnées de build des empreintes, vérifie le manifeste avant publication et exécute les tests Go race avant compilation. La détection textuelle de clés privées ne saute plus les binaires ; elle ne constitue pas un audit exhaustif. Les binaires déjà suivis dans Git sont réservés au nettoyage P0 : aucune suppression ni republication ici.

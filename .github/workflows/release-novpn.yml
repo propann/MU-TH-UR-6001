@@ -22,6 +22,10 @@ jobs:
         with:
           go-version: "1.23"
 
+      - name: Tests NOVPN
+        working-directory: components/mother-cloud
+        run: go test -race ./...
+
       - name: Build worker/coordinator (multiplateforme)
         working-directory: components/mother-cloud
         run: |
@@ -35,15 +39,14 @@ jobs:
         working-directory: components/mother-cloud
         run: |
           cd dist
-          sha256sum * > SHA256SUMS
-          echo "commit=$(git rev-parse HEAD)" >> SHA256SUMS
-          echo "tag=${{ github.ref_name }}" >> SHA256SUMS
-          cat SHA256SUMS
+          printf "commit=%s\ntag=%s\n" "$(git rev-parse HEAD)" "$GITHUB_REF_NAME" > BUILD-INFO.txt
+          sha256sum mother-cloud-* BUILD-INFO.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
 
       - name: Vérification anti-secret (aucune clé privée dans les artefacts)
         working-directory: components/mother-cloud
         run: |
-          if grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY' dist/; then
+          if grep -ralE 'BEGIN [A-Z ]*PRIVATE KEY' dist/; then
             echo "ERREUR: clé privée détectée dans les artefacts" >&2; exit 1
           fi
 
