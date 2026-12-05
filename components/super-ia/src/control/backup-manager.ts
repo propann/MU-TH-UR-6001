@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { loadBenchmarkStore } from "../providers/benchmark-store.js";
@@ -76,8 +76,14 @@ function missing(error: unknown): boolean {
     && (error as { code?: unknown }).code === "ENOENT";
 }
 
+async function readRegularFile(path: string) {
+  const st = await lstat(path);
+  if (!st.isFile() || st.isSymbolicLink()) throw new Error('Fichier de sauvegarde non régulier');
+  return readFile(path);
+}
+
 async function fileRecord(path: string): Promise<BackupFileRecord> {
-  const data = await readFile(path);
+  const data = await readRegularFile(path);
   return {
     name: basename(path),
     bytes: data.byteLength,
@@ -133,7 +139,7 @@ function manifestShapeErrors(value: unknown): string[] {
 }
 
 async function readManifest(directory: string): Promise<{ manifest: BackupManifest; raw: string }> {
-  const raw = await readFile(join(directory, "MANIFEST.json"), "utf8");
+  const raw = (await readRegularFile(join(directory, "MANIFEST.json"))).toString("utf8");
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw) as unknown;
@@ -202,7 +208,8 @@ export async function createControlBackup(
   const createdAt = now().toISOString();
   const id = `backup-${safeTimestamp(new Date(createdAt))}`;
   const directory = join(paths.backups, id);
-  await mkdir(directory, { recursive: false });
+  await mkdir(directory, { recursive: false, mode: 0o700 });
+  try {
   const databasePath = join(directory, "control.sqlite");
   const eventsPath = join(directory, "events.jsonl");
   const manifestPath = join(directory, "MANIFEST.json");
@@ -218,7 +225,8 @@ export async function createControlBackup(
   try {
     const events = await readFile(paths.eventJournal, "utf8");
     await writeFile(eventsPath, events, { encoding: "utf8", mode: 0o600 });
-  } catch {
+  } catch (error) {
+    if (!missing(error)) throw error;
     await writeFile(eventsPath, "", { encoding: "utf8", mode: 0o600 });
   }
   await Promise.all([chmod(databasePath, 0o600), chmod(eventsPath, 0o600)]);
@@ -271,6 +279,10 @@ export async function createControlBackup(
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   await chmod(manifestPath, 0o600);
   return { directory, manifestPath, manifest };
+  } catch (error) {
+    await rm(directory, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export async function listControlBackups(root?: string): Promise<string[]> {
@@ -293,7 +305,7 @@ export async function verifyControlBackup(directory: string): Promise<{
       if (actual.bytes !== expected.bytes) errors.push(`${expected.name}: taille différente`);
       if (actual.sha256 !== expected.sha256) {
         // Compatibilité avec les anciens manifestes qui hachaient la représentation JSON du Buffer.
-        const legacyHash = digest(await readFile(join(resolved, expected.name)));
+        const legacyHash = digest(await readRegularFile(join(resolved, expected.name)));
         if (legacyHash !== expected.sha256) errors.push(`${expected.name}: empreinte différente`);
       }
     } catch {
@@ -319,7 +331,7 @@ export async function restoreControlBackup(
   const parent = dirname(target);
   const staging = join(parent, `.${basename(target)}.restore-${randomUUID()}`);
   await mkdir(parent, { recursive: true });
-  await mkdir(staging, { recursive: false });
+  await mkdir(staging, { recursive: false, mode: 0o700 });
   try {
     await Promise.all([
       mkdir(join(staging, "events"), { recursive: true }),
@@ -333,7 +345,12 @@ export async function restoreControlBackup(
 
     for (const expected of verification.manifest.files) {
       const destination = restoreDestination(staging, expected.name);
-      await copyFile(join(source, expected.name), destination);
+      const data = await readRegularFile(join(source, expected.name));
+      const hash = createHash("sha256").update(data).digest("hex");
+      if (data.byteLength !== expected.bytes || (hash !== expected.sha256 && digest(data) !== expected.sha256)) {
+        throw new Error(`Sauvegarde modifiée : ${expected.name}`);
+      }
+      await writeFile(destination, data, { mode: 0o600, flag: "wx" });
       await chmod(destination, 0o600);
     }
 
@@ -366,6 +383,7 @@ export async function restoreControlBackup(
     await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     await chmod(receiptPath, 0o600);
 
+    await assertTargetAbsent(target);
     await rename(staging, target);
     return {
       targetHome: target,

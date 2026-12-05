@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -207,3 +207,17 @@ test("offline recovery drill compares durable data and removes its temporary cop
     await rm(home, { recursive: true, force: true });
   }
 });
+
+ test("legacy backup refuses symbolic links even when content matches", { skip: process.platform === "win32" }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "superia-backup-link-"));
+  try {
+    const control = await openControlPlane(root); control.close();
+    const backup = await createControlBackup(root);
+    const path = join(backup.directory, "events.jsonl");
+    const outside = join(root, "outside.jsonl");
+    await writeFile(outside, await readFile(path));
+    await rm(path); await symlink(outside, path);
+    assert.equal((await verifyControlBackup(backup.directory)).valid, false);
+    await assert.rejects(restoreControlBackup(backup.directory, join(root, "restored")), /Sauvegarde invalide/);
+  } finally { await rm(root, {recursive:true,force:true}); }
+ });

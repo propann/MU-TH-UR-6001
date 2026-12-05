@@ -49,3 +49,7 @@ Le workflow candidat sépare les métadonnées de build des empreintes, vérifie
 ## Quant Core — recherche uniquement
 
 Décision opérateur : aucun démarrage de bot, même dry-run ; pas de portefeuille, credentials ni trading réel. Les anciens scripts d'accès bot restent archivables après revue, sans import. Le contrôleur de qualité reconnaît désormais les fichiers futures/funding/mark/index et vérifie valeurs finies, prix positifs lorsque pertinents, ordre, grille temporelle et trous. Un audit sans série valide échoue. Tests synthétiques ajoutés ; aucun téléchargement ni exécution de bot. Develop a avancé de deux commits P0 depuis la base P1 ; convergence à effectuer sans écraser leurs neuf chemins de sécurité.
+
+## Private Backup — P1
+
+Durcissement du format historique V1 sans changement de format : répertoires privés, nettoyage après échec, refus des fichiers symboliques, vérification des octets réellement restaurés, refus des erreurs de lecture du journal hors ENOENT. La branche chiffrée V2 reste conservée sans fusion : elle refuse V1 et sa gestion des clés et des fichiers temporaires doit être qualifiée. Le gestionnaire de clés existant peut remplacer une clé de longueur invalide : chantier sécurité à coordonner avec P0 avant activation V2. Aucun accès aux données réelles ni migration effectuée.
