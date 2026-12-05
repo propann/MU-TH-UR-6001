@@ -8,6 +8,9 @@ package cloud
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
@@ -524,4 +527,60 @@ func TestAIChatGenericContract(t *testing.T) {
 	chunks2 := waitResult(t, c, id2, 8*time.Second)
 	last := chunks2[len(chunks2)-1]
 	if !last.Final || !strings.Contains(last.Error, "non supporté") { t.Fatalf("engine externe doit être refusé: %+v", last) }
+}
+
+// NET-08 : routage par cible — une tâche target=gamma n'est prise que par gamma.
+func TestTaskTargetRouting(t *testing.T) {
+	p := genPKI(t)
+	c := NewCoordinator(30, 100, 200)
+	c.Register("alpha", p.alphaLeaf, []string{TaskPing, TaskAIChat, TaskFileTransfer})
+	c.Register("gamma", p.gammaLeaf, []string{TaskPing, TaskAIChat, TaskFileTransfer})
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer lis.Close()
+	startCoordinator(t, c, p, lis)
+	coordURL := "https://" + lis.Addr().String()
+	// seul le worker gamma tourne
+	wg, _ := NewWorker(p.workerCfg(t, "gamma", p.gammaCert, p.gammaKey, coordURL, "", []string{TaskPing, TaskAIChat, TaskFileTransfer}))
+	ctx, cancel := context.WithCancel(context.Background()); defer cancel()
+	go wg.Run(ctx)
+	// tâche ciblant alpha -> gamma ne doit PAS la prendre
+	if err := c.Enqueue(Task{ID: "t-target-alpha", Type: TaskPing, Target: "alpha", Payload: json.RawMessage(`{}`), Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	time.Sleep(500 * time.Millisecond)
+	c.mu.Lock(); n := len(c.queue); c.mu.Unlock()
+	if n != 1 { t.Fatalf("tâche ciblant alpha doit rester en file pour gamma, file=%d", n) }
+	// tâche ciblant gamma -> exécutée
+	if err := c.Enqueue(Task{ID: "t-target-gamma", Type: TaskPing, Target: "gamma", Payload: json.RawMessage(`{}`), Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks := waitResult(t, c, "t-target-gamma", 8*time.Second)
+	if chunks[len(chunks)-1].Data != "pong" { t.Fatalf("routage gamma: %+v", chunks) }
+}
+
+// NET-08 : transfert de fichier sécurisé — sha256 vérifié, quarantaine 0600, nom sans chemin.
+func TestFileTransferSecure(t *testing.T) {
+	c, p, lis, coordURL := setup(t)
+	defer lis.Close()
+	c.Register("alpha", p.alphaLeaf, []string{TaskPing, TaskFileTransfer})
+	w, _ := NewWorker(p.workerCfg(t, "alpha", p.alphaCert, p.alphaKey, coordURL, "", []string{TaskFileTransfer}))
+	ctx, cancel := context.WithCancel(context.Background()); defer cancel()
+	go w.Run(ctx)
+	content := []byte("contenu secret de test\n")
+	sum := sha256.Sum256(content)
+	payload, _ := json.Marshal(map[string]any{
+		"name": "rapport.txt", "sha256": hex.EncodeToString(sum[:]), "size": len(content),
+		"encoding": "base64", "content": base64.StdEncoding.EncodeToString(content),
+	})
+	id := "t-file-1"
+	if err := c.Enqueue(Task{ID: id, Type: TaskFileTransfer, Payload: payload, Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks := waitResult(t, c, id, 8*time.Second)
+	dst := chunks[len(chunks)-1].Data
+	got, err := os.ReadFile(dst)
+	if err != nil { t.Fatal(err) }
+	if string(got) != string(content) { t.Fatalf("contenu reçu: %q", got) }
+	fi, _ := os.Stat(dst)
+	if fi.Mode().Perm() != 0600 { t.Fatalf("permissions: %v", fi.Mode().Perm()) }
+	// nom avec chemin -> refusé
+	bad, _ := json.Marshal(map[string]any{"name": "../evil.txt", "sha256": "aa", "size": 1, "encoding": "base64", "content": "aGk="})
+	if err := c.Enqueue(Task{ID: "t-file-bad", Type: TaskFileTransfer, Payload: bad, Deadline: time.Now().Add(10 * time.Second).UnixMilli(), Nonce: newNonce()}); err != nil { t.Fatal(err) }
+	chunks2 := waitResult(t, c, "t-file-bad", 8*time.Second)
+	if !strings.Contains(chunks2[len(chunks2)-1].Error, "invalide") { t.Fatalf("chemin refusé attendu: %+v", chunks2[len(chunks2)-1]) }
 }

@@ -177,7 +177,8 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 			c.mu.Lock()
 			var task *Task
 			for i, t := range c.queue {
-				if rec.Capabilities[t.Type] { task = &t; c.queue = append(c.queue[:i], c.queue[i+1:]...); break }
+				// routage : capability requise ET target vide ou égal au nœud demandeur
+				if rec.Capabilities[t.Type] && (t.Target == "" || t.Target == rec.NodeID) { task = &t; c.queue = append(c.queue[:i], c.queue[i+1:]...); break }
 			}
 			c.mu.Unlock()
 			if task != nil { writeJSON(w, 200, NextResponse{Task: task}); return }
@@ -219,7 +220,7 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 	mux.HandleFunc("POST /v1/admin/enqueue", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) { return }
 		var t Task
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&t) != nil { http.Error(w, `{"error":"JSON invalide"}`, 400); return }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 70<<20)).Decode(&t) != nil { http.Error(w, `{"error":"JSON invalide"}`, 400); return }
 		if err := c.Enqueue(t); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, 409); return }
 		writeJSON(w, 200, AckResponse{OK: true, Message: t.ID})
 	})

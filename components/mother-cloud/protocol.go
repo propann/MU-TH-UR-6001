@@ -16,13 +16,14 @@ import (
 
 // Types de tâches autorisés. Toute capability hors de cette liste est refusée.
 const (
-	TaskPing       = "ping"
-	TaskOllamaChat = "ollama.chat" // alias historique, moteur Ollama local uniquement
-	TaskAIChat     = "ai.chat"     // LOT 5 NET-06 : contrat générique, moteur remplaçable sans changer le réseau
+	TaskPing        = "ping"
+	TaskOllamaChat  = "ollama.chat"  // alias historique, moteur Ollama local uniquement
+	TaskAIChat      = "ai.chat"      // LOT 5 NET-06 : contrat générique, moteur remplaçable sans changer le réseau
+	TaskFileTransfer = "file.transfer" // NET-08 : transfert de fichiers chiffré bout-en-bout, jamais d'exécution
 )
 
 func allowedTaskType(t string) bool {
-	return t == TaskPing || t == TaskOllamaChat || t == TaskAIChat
+	return t == TaskPing || t == TaskOllamaChat || t == TaskAIChat || t == TaskFileTransfer
 }
 
 // Requête d'enregistrement / heartbeat du worker vers le coordinateur.
@@ -44,9 +45,19 @@ type HelloResponse struct {
 type Task struct {
 	ID       string          `json:"id"`       // unique, anti-doublon
 	Type     string          `json:"type"`     // voir allowedTaskType
+	Target   string          `json:"target,omitempty"` // nodeId cible (ex. BETA->GAMMA) ; vide = n'importe quel nœud capable
 	Payload  json.RawMessage `json:"payload"`  // contrat validé par type
 	Deadline int64           `json:"deadline"` // unix ms
 	Nonce    string          `json:"nonce"`    // anti-rejeu côté coordinateur
+}
+
+// FileTransferPayload : fichier transféré en chunks base64, sha256 vérifié, déposé
+// dans un dossier de quarantaine en 0600 — jamais exécuté, jamais de shell.
+type FileTransferPayload struct {
+	Name     string `json:"name"`     // nom de fichier simple, sans chemin
+	Sha256   string `json:"sha256"`   // empreinte du contenu complet
+	Size     int64  `json:"size"`
+	Encoding string `json:"encoding"` // "base64"
 }
 
 type NextRequest struct {

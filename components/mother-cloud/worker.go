@@ -4,6 +4,9 @@
 package cloud
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"path/filepath"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -166,6 +169,10 @@ func (w *Worker) cycle(ctx context.Context) error {
 
 // execute : n'exécute que les tâches dont la capability est déclarée ; jamais de shell.
 func (w *Worker) execute(parent context.Context, t Task) {
+	if t.Target != "" && t.Target != w.cfg.NodeID {
+		log.Printf("mother-cloud: tâche %s ciblant %s ignorée par %s", t.ID, t.Target, w.cfg.NodeID)
+		return
+	}
 	if !allowedTaskType(t.Type) || !w.hasCap(t.Type) {
 		log.Printf("mother-cloud: tâche %s type %s non autorisée localement — ignorée", t.ID, t.Type)
 		return
@@ -197,6 +204,13 @@ func (w *Worker) execute(parent context.Context, t Task) {
 				return
 			}
 			w.runOllamaChat(ctx, t.ID, p)
+		case TaskFileTransfer:
+			var p FileTransferPayload
+			if json.Unmarshal(t.Payload, &p) != nil || p.Name == "" || p.Sha256 == "" {
+				w.sendChunk(ctx, ResultChunk{TaskID: t.ID, Seq: 0, Final: true, Error: "payload file.transfer invalide"})
+				return
+			}
+			w.runFileTransfer(ctx, t.ID, p, t.Payload)
 		case TaskAIChat:
 			var p AIChatPayload
 			if json.Unmarshal(t.Payload, &p) != nil || p.Model == "" || p.Prompt == "" {
@@ -335,4 +349,33 @@ func randInt63(n int64) int64 {
 	for _, c := range b { v = (v << 8) | int64(c) }
 	if v < 0 { v = -v }
 	return v % n
+}
+
+
+// runFileTransfer : dépose le fichier en quarantaine (0600), vérifie sha256, jamais d'exécution.
+func (w *Worker) runFileTransfer(ctx context.Context, taskID string, p FileTransferPayload, raw json.RawMessage) {
+	if p.Encoding != "base64" { w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "encoding non supporté"}); return }
+	if !regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`).MatchString(p.Name) { w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "nom de fichier invalide"}); return }
+	if p.Size < 0 || p.Size > 64<<20 { w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "taille invalide"}); return }
+	dir := filepath.Join(os.TempDir(), "mother-inbox")
+	if err := os.MkdirAll(dir, 0700); err != nil { w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: err.Error()}); return }
+	dst := filepath.Join(dir, p.Name)
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil { w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: err.Error()}); return }
+	h := sha256.New()
+	// le contenu est dans le champ "data" des chunks (base64) ; on reconstruit via les chunks reçus côté coordinateur.
+	// Ici le worker reçoit le payload complet : on attend un champ content base64 dans le payload.
+	var full struct{ Content string `json:"content"` }
+	if json.Unmarshal(raw, &full) != nil || full.Content == "" { f.Close(); w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "contenu absent"}); return }
+	data, err := base64.StdEncoding.DecodeString(full.Content)
+	if err != nil || int64(len(data)) != p.Size { f.Close(); w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "contenu invalide"}); return }
+	if _, err := f.Write(data); err != nil { f.Close(); w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: err.Error()}); return }
+	f.Close()
+	h.Write(data)
+	if hex.EncodeToString(h.Sum(nil)) != strings.ToLower(strings.TrimPrefix(p.Sha256, "sha256:")) {
+		os.Remove(dst)
+		w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Final: true, Error: "sha256 ne correspond pas, fichier supprimé"})
+		return
+	}
+	w.sendChunkSafe(ctx, ResultChunk{TaskID: taskID, Seq: 0, Data: dst, Final: true})
 }
