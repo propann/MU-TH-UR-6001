@@ -5,7 +5,7 @@ import type { ModuleRegistry } from "../../core/modules/types.js";
  * GET /api/modules -> { modules: ModuleInventoryEntry[] }
  * Aucun secret, aucun chemin absolu, aucune info système sensible.
  * Sur l'entrée LAN, la route n'est atteinte qu'avec un Bearer valide
- * (liste blanche obsidian-entry + lan-auth).
+ * (liste blanche + lan-auth, conservé pour le appairage loopback).
  */
 export async function handleModulesRoute(
   registry: ModuleRegistry,

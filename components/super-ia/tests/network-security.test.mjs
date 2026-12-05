@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryHttp } from './http-memory.mjs';
 import { startWebServer, webFetch } from '../dist/web/server.js';
-import { createObsidianEntry } from '../dist/web/obsidian-entry.js';
 import { loadOrCreateLanToken, revokeLanToken, LAN_TOKEN_FILE } from '../dist/web/lan-auth.js';
 
 // FIX-04 : vérifications Phase 1 (FIX-03) + protections réseau Phase 2.

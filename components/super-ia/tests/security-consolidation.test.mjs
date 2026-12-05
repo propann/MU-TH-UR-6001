@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryHttp } from './http-memory.mjs';
 import { startWebServer } from '../dist/web/server.js';
-import { createObsidianEntry } from '../dist/web/obsidian-entry.js';
 import { loadLanToken, loadOrCreateLanToken, saveLanToken, LAN_TOKEN_FILE } from '../dist/web/lan-auth.js';
 
 // FIX-05 : consolidation. Répertoires temporaires uniquement.
