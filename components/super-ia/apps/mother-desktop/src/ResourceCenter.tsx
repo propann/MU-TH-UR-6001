@@ -158,7 +158,7 @@ export default function ResourceCenterSpace() {
           </select>
           <select value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">N'importe quel nœud capable</option>
-            {runnable.map((m) => <option key={m.id} value={m.id}>{m.id}{m.self ? ' (local)' : ''}</option>)}
+            {runnable.map((m) => <option key={m.id} value={m.novpn?.nodeId ?? m.id}>{m.id}{m.novpn ? ` (NOVPN ${m.novpn.nodeId})` : ''}{m.self ? ' (local)' : ''}</option>)}
           </select>
           {taskType === 'ai.chat' && (
             <>
@@ -168,7 +168,7 @@ export default function ResourceCenterSpace() {
           )}
           <button className="primary" onClick={() => void submitTask()}>Exécuter</button>
         </div>
-        <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>Seules les machines approuvées et non révoquées sont sélectionnables. Le jeton admin du coordinateur reste côté serveur.</p>
+        <p className="muted" style={{ fontSize: 11, marginTop: 6 }}>Seules les machines approuvées et non révoquées sont sélectionnables. Cible = nodeId NOVPN. ai.chat exige <code>engine: "ollama"</code>. Le jeton admin du coordinateur reste côté serveur.</p>
       </div>
 
       <div className="panel" style={{ marginBottom: 12 }}>
@@ -177,7 +177,7 @@ export default function ResourceCenterSpace() {
           <input ref={fileRef} type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <select value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">N'importe quel nœud</option>
-            {runnable.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+            {runnable.map((m) => <option key={m.id} value={m.novpn?.nodeId ?? m.id}>{m.id}{m.novpn ? ` (NOVPN ${m.novpn.nodeId})` : ''}</option>)}
           </select>
           <button className="primary" disabled={!file} onClick={() => void sendFile()}>Envoyer (chiffré, sha256 vérifié)</button>
         </div>

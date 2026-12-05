@@ -326,15 +326,16 @@ export class FleetService {
     };
   }
 
-  /** Cible valide : machine approuvée et non révoquée (ou aucune cible = nœud capable quelconque). */
+  /** Cible valide : machine approuvée et non révoquée. Accepte l'id Connect OU le nodeId NOVPN
+   *  (la cible envoyée au coordinateur est toujours le nodeId NOVPN). */
   private async resolveTarget(target: string | undefined): Promise<string> {
     if (!target) return "";
     const machines = await this.machines();
-    const m = machines.find((x) => x.id === target);
+    const m = machines.find((x) => x.id === target || x.novpn?.nodeId === target);
     if (!m) throw Object.assign(new Error("Machine inconnue."), { status: 404 });
     if (m.revoked) throw Object.assign(new Error("Machine révoquée : cible interdite."), { status: 403 });
     if (!m.approved) throw Object.assign(new Error("Machine non approuvée : cible interdite."), { status: 403 });
-    return target;
+    return m.novpn?.nodeId ?? m.id;
   }
 
   async enqueueTask(req: FleetTaskRequest): Promise<FleetTaskView> {
