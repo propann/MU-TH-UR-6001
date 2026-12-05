@@ -97,6 +97,30 @@ export async function handleSonicSamplesRoute(
       response.end(bytes);
       return true;
     }
+    if (path === "/api/sonic/samples/resolve-alias" && request.method === "GET") {
+      const alias = url.searchParams.get("alias") ?? "";
+      if (!["bd","sd","hh","cp","piano"].includes(alias)) throw Object.assign(new Error("Alias interdit"), { status: 400 });
+      const c = await loadCatalog(base);
+      const file = join(base, "instrument-aliases.json");
+      const st = await stat(file).catch(() => null);
+      if (!st || !st.isFile() || st.size > 16384) throw Object.assign(new Error("Registre instruments indisponible"), { status: 404 });
+      const map = JSON.parse(await readFile(file, "utf8"));
+      const entry = map.format === "sonic-instruments-v1" && map.aliases?.[alias];
+      if (!entry || !/^az_[a-f0-9]{64}$/.test(entry.id) || typeof entry.path !== "string") throw Object.assign(new Error("Instrument local non configuré"), { status: 404 });
+      if (alias === "piano" && entry.root !== "c3") throw Object.assign(new Error("Fondamentale piano non qualifiée"), { status: 409 });
+      const e = c.entries.find(x => x.path === entry.path);
+      if (!e) throw Object.assign(new Error("Instrument absent du catalogue"), { status: 404 });
+      const bytes = await readWav(c.root, e);
+      const id = soundIdOf(bytes);
+      if (id !== entry.id) throw Object.assign(new Error("Contenu instrument modifié"), { status: 409 });
+      response.statusCode = 200;
+      response.setHeader("Content-Type", "audio/wav");
+      response.setHeader("X-Sonic-Soundid", id);
+      if (alias === "piano") response.setHeader("X-Sonic-Root", "c3");
+      response.setHeader("Cache-Control", "no-store");
+      response.end(bytes);
+      return true;
+    }
     if (path === "/api/sonic/samples/resolve" && request.method === "GET") {
       const id = url.searchParams.get("id") ?? "";
       if (!/^az_[a-f0-9]{64}$/.test(id)) throw Object.assign(new Error("Identifiant invalide"), { status: 400 });

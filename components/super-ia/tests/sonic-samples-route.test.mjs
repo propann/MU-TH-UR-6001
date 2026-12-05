@@ -75,3 +75,21 @@ test('route samples : search, read signé, resolve, défenses anti-traversée',a
   assert.equal(r.handled,false);
  }finally{await rm(home,{recursive:true,force:true});}
 });
+
+ test('alias locaux : empreinte vérifiée, piano qualifié et refus des alias inconnus',async()=>{
+ const {home,w}=await makeBank();
+ try {
+  const file=join(home,'sonic-lab','instrument-aliases.json');
+  const id='az_'+createHash('sha256').update(w).digest('hex');
+  const entry={id,path:'KICKS/kick.wav'};
+  const write=aliases=>writeFile(file,JSON.stringify({format:'sonic-instruments-v1',aliases}));
+  await write({bd:entry,piano:{...entry,root:'c3'},sd:{...entry,id:'az_'+'0'.repeat(64)}});
+  let r=await call(home,'/api/sonic/samples/resolve-alias?alias=bd');
+  assert.equal(r.status,200);assert.equal(r.headers['X-Sonic-Soundid'],id);assert.deepEqual(r.body,w);
+  r=await call(home,'/api/sonic/samples/resolve-alias?alias=piano');assert.equal(r.status,200);assert.equal(r.headers['X-Sonic-Root'],'c3');
+  assert.equal((await call(home,'/api/sonic/samples/resolve-alias?alias=sd')).status,409);
+  assert.equal((await call(home,'/api/sonic/samples/resolve-alias?alias=hh')).status,404);
+  assert.equal((await call(home,'/api/sonic/samples/resolve-alias?alias=other')).status,400);
+  await write({piano:{...entry,root:'c4'}});assert.equal((await call(home,'/api/sonic/samples/resolve-alias?alias=piano')).status,409);
+ }finally{await rm(home,{recursive:true,force:true});}
+ });

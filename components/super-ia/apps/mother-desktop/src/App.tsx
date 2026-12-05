@@ -217,6 +217,14 @@ function SonicSpace() {
           if (m.folder !== undefined) p.set('folder', String(m.folder));
           const r = await apiGet<{ ok?: boolean; total?: number; entries?: unknown[]; folders?: unknown[]; folderCount?: number }>(`/api/sonic/samples/search?${p}`);
           reply({ ok: true, total: r.total ?? 0, entries: r.entries ?? [], folders: r.folders ?? [], folderCount: r.folderCount ?? 0 });
+        } else if (m.action === 'resolve-alias') {
+          if (!['bd','sd','hh','cp','piano'].includes(m.alias)) throw new Error('Alias interdit');
+          const res = await fetch('/api/sonic/samples/resolve-alias?alias='+encodeURIComponent(m.alias));
+          if (!res.ok) throw new Error('Instrument local indisponible : '+m.alias);
+          const soundId = res.headers.get('x-sonic-soundid') ?? '';
+          const root = res.headers.get('x-sonic-root');
+          const bytes = await res.arrayBuffer();
+          reply({ ok: true, soundId, bytes, ...(root ? {root} : {}) }, [bytes]);
         } else if (m.action === 'read' || m.action === 'resolve') {
           let key = m.key as number | undefined, stamp = m.stamp as number | undefined;
           if (m.action === 'resolve') {
@@ -228,6 +236,7 @@ function SonicSpace() {
           const res = await fetch(`/api/sonic/samples/read?key=${key}&stamp=${stamp}`);
           if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`);
           const soundId = res.headers.get('x-sonic-soundid') ?? '';
+          if (m.action === 'resolve' && soundId !== m.soundId) throw new Error('Contenu sample modifié');
           const bytes = await res.arrayBuffer();
           reply({ ok: true, soundId, bytes }, [bytes]);
         } else {

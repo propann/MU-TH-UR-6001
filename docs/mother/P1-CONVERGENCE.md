@@ -21,3 +21,7 @@ Recette Arcade : choix du navigateur par CHROME_BIN, détection de l'origine via
 ## Sonic — réouverture après retour utilisateur
 
 Le moteur et les racks sont présents mais le Desktop ne consommait pas les messages mix-state/master-state. Les volumes des trois partitions et du master sont réintroduits dans le Desktop via le protocole existant, avec vérification d'origine et acquittement. La sauvegarde utilise maintenant le snapshot multipartition (tempo, trois codes, noms, FX) et la restauration project-load avec contrôle de révision. Les anciennes notes Strudel restent lisibles comme partition active. Recette audio et persistance réelles requises. Les alias de samples et le copilote musical restent à examiner séparément.
+
+### Sonic — alias instruments
+
+Route GET dédiée et pont Desktop pour bd/sd/hh/cp/piano. Réutilisation du registre sonic-instruments-v1 local ; vérification SHA256 du WAV et fondamentale c3 du piano. Aucun accès réseau externe ni nouvelle banque. Tests de route ajoutés ; exécution à qualifier.
