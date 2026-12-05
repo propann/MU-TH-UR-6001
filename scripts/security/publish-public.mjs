@@ -69,12 +69,17 @@ function globToRe(glob) {
   const esc = glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]").replace(//g, ".*");
   return new RegExp("^" + esc + "$");
 }
-const matchers = allowRaw.map((pat) => {
-  if (pat.endsWith("/")) { const p = pat; return (f) => f === p.slice(0, -1) || f.startsWith(p); }
-  if (pat.includes("*") || pat.includes("?")) { const re = globToRe(pat); return (f) => re.test(f); }
-  return (f) => f === pat;
-});
-const isAllowed = (f) => matchers.some((m) => m(f));
+const includes = [], excludes = [];
+for (const pat of allowRaw) {
+  const neg = pat.startsWith("!");
+  const p0 = neg ? pat.slice(1) : pat;
+  let m;
+  if (p0.endsWith("/")) { const q = p0; m = (f) => f === q.slice(0, -1) || f.startsWith(q); }
+  else if (p0.includes("*") || p0.includes("?")) { const re = globToRe(p0); m = (f) => re.test(f); }
+  else m = (f) => f === p0;
+  (neg ? excludes : includes).push(m);
+}
+const isAllowed = (f) => includes.some((m) => m(f)) && !excludes.some((m) => m(f));
 
 // --- export depuis le SHA (jamais l'arbre de travail) ---
 const tree = git(["ls-tree", "-r", "-z", "--full-name", sha]);

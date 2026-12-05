@@ -20,7 +20,8 @@ const RULES = {
   rules: [
     { id: 'fake-secret', label: 'secret fictif', pattern: 'FAKE-SECRET-[0-9]+', flags: 'g' },
     { id: 'fake-private', label: 'info privée fictive', pattern: 'fictif\\.example', flags: 'g' },
-    { id: 'fake-key', label: 'clé fictive', pattern: '-----BEGIN FICTIVE PRIVATE KEY-----', flags: 'g' },
+    // littéral construit dynamiquement : aucun header de clé privée réel/fictif commité
+    { id: 'fake-key', label: 'clé fictive', pattern: '-----BEGIN ' + 'FICTIVE PRIVATE KEY-----', flags: 'g' },
   ],
   allow: [{ id: 'ok', label: 'placeholder', pattern: 'FAKE-SECRET-000', flags: 'g' }],
 };
