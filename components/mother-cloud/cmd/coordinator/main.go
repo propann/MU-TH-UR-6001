@@ -24,6 +24,16 @@ import (
 )
 
 func main() {
+	// Sonde de vivacité TCP locale uniquement, compatible avec distroless.
+	// La recette mTLS authentifiée reste obligatoire pour qualifier le service.
+	if len(os.Args) == 2 && os.Args[1] == "--healthcheck" {
+		_, port, err := net.SplitHostPort(env("MOTHER_COORD_LISTEN", "127.0.0.1:8444"))
+		if err != nil { log.Fatal("adresse coordinateur invalide") }
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 2*time.Second)
+		if err != nil { log.Fatal("coordinateur non joignable") }
+		_ = conn.Close()
+		return
+	}
 	listen := env("MOTHER_COORD_LISTEN", "127.0.0.1:8444")
 	caPath := env("MOTHER_COORD_CA", "")
 	srvCert := env("MOTHER_COORD_CERT", "")

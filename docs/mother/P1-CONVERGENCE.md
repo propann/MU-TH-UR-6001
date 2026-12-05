@@ -37,3 +37,7 @@ Orientation opérateur du 5 décembre 2026 : un seul chat IA transversal, access
 ### Sonic — persistance et références
 
 Master enregistré dans le frontmatter des nouveaux projets, restauré après project-load sans lecture automatique. Les fichiers audio passent par le client HTTP authentifié existant. Les références intégrées du catalogue peuvent enrichir le copilote dans la limite de contexte ; pas de références privées automatiques. Une demande d'ajout doit conserver textuellement le code précédent (contrôle conservateur, susceptible de refuser des reformattages légitimes). Tests et recette à exécuter.
+
+## Cloud / NOVPN — convergence ciblée
+
+Les anciennes branches Cloud contiennent un second gateway et des contrats de connexion antérieurs au transport NOVPN. Aucune fusion globale. Le compose de base et le gateway actif restent inchangés (coordination P0). L’overlay candidat corrige une ancre YAML inter-fichier non résolue, une redéclaration réseau incompatible et la sonde wget/HTTP d’une image distroless mTLS. La nouvelle sonde est une vivacité TCP locale, pas une preuve d’authentification ni de disponibilité fonctionnelle. Qualification : docker compose config, build, tests Go race, échange mTLS réel et reprise après redémarrage avec volume de test. Vérifier permissions du volume nonroot et persistance effective avant toute promotion. Aucun retrait de VPN, aucune modification de production.

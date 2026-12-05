@@ -28,3 +28,12 @@ test("overlay NOVPN : état persistant + certificats montés en lecture seule", 
   assert.match(overlay, /mother-coordinator-state:\/state/);
   assert.match(overlay, /\.\/certs:\/certs:ro/);
 });
+
+ test("overlay NOVPN : pas d’ancre YAML inter-fichier ni de redéclaration réseau", () => {
+  assert.doesNotMatch(overlay, /<<:\s*\*resources/);
+  assert.doesNotMatch(overlay, /^networks:/m);
+ });
+ test("overlay NOVPN : sonde distroless sans wget ni HTTP clair", () => {
+  assert.match(overlay, /mother-cloud-coordinator", "--healthcheck"/);
+  assert.doesNotMatch(overlay, /wget|http:\/\/localhost:8444/);
+ });

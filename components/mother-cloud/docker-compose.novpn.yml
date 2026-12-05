@@ -6,12 +6,7 @@
 # client du cloud (voir gateway/Caddyfile.novpn.snippet).
 name: mother-cloud
 
-networks:
-  mother-private:
-    internal: true
-    external: true
-  coolify:
-    external: true
+# Les réseaux sont définis par le compose principal, sans redéclaration.
 
 volumes:
   mother-coordinator-state:   # file de tâches persistante (reprise après redémarrage)
@@ -34,9 +29,16 @@ services:
       - MOTHER_COORD_KEY=/certs/coordinator.key
       - MOTHER_COORD_RATE_RPS=20
       - MOTHER_COORD_RATE_BURST=40
-    <<: *resources
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8444/healthz", "--no-check-certificate"]
+      test: ["CMD", "/usr/local/bin/mother-cloud-coordinator", "--healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
