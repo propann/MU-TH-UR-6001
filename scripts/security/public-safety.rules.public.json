@@ -1,0 +1,25 @@
+{
+  "description": "Règles PUBLIQUES minimales (aucune valeur réelle) — utilisées en CI quand le secret PUBLIC_SAFETY_RULES_JSON n'est pas posé. Les règles complètes avec valeurs opérationnelles restent dans le fichier privé non versionné. La règle generic-token est couverte par les règles standard gitleaks (CI) pour éviter les faux positifs documentaires.",
+  "rules": [
+    {
+      "id": "private-key",
+      "label": "clé privée",
+      "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+      "flags": "g"
+    },
+    {
+      "id": "gh-token",
+      "label": "token GitHub",
+      "pattern": "\\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\\b",
+      "flags": "g"
+    }
+  ],
+  "allow": [
+    {
+      "id": "placeholders",
+      "label": "placeholders",
+      "pattern": "(abc|xxx|test|example|dummy|changeme|placeholder)",
+      "flags": "gi"
+    }
+  ]
+}

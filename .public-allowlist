@@ -23,3 +23,39 @@ docs/qualification/
 
 # INTERDIT par défaut (ne jamais retirer sans autorisation opérateur) :
 # docs/mother-cloud/  docs/captures/  docs/migration/  rapports opérationnels personnels
+
+# SECURITY-P0-01 : binaires non approuvés exclus de la publication (publish-public les refuserait sinon)
+!**/*.mp3
+!**/*.wav
+!**/*.ogg
+!**/*.flac
+!**/*.zip
+!**/*.gz
+!**/*.tgz
+!**/*.pdf
+!**/*.gguf
+!**/*.onnx
+!**/*.bin
+!**/*.db
+!**/*.sqlite
+!**/*.cr2
+!**/*.cr3
+!**/*.dng
+!**/*.mov
+!**/*.avi
+!**/*.mkv
+!**/*.exe
+!**/*.dll
+!**/*.so
+!**/*.dylib
+!**/*.woff
+!**/*.ttf
+!**/*.otf
+!**/*.eot
+!**/*.jar
+!**/*.class
+!**/*.pyc
+!**/*.wasm
+# fixtures de test (binaires inclus) non publiées
+!**/tests/fixtures/**
+!**/test/fixtures/**
