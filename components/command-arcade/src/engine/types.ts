@@ -139,10 +139,13 @@ export interface GameSettings {
   musicVolume: number;
   /** COMMAND-HERO : calibration de la latence audio (ms), persistée. */
   audioLatencyMs: number;
+  /** GAMMA-02 LOT 04 : nombre de commandes visibles dans la file NEXT (0..5). */
+  nextCount: number;
 }
 
 /** Vues de navigation de l'application. */
 export type GameView =
+  | 'ARCADE_CENTER'
   | 'MAIN_MENU'
   | 'ARCADE'
   | 'DRILL'
@@ -150,4 +153,7 @@ export type GameView =
   | 'SCENARIOS'
   | 'ENCYCLOPEDIA'
   | 'PROFILE'
-  | 'SETTINGS';
+  | 'SETTINGS'
+  | 'NETWORK_RESCUE'
+  | 'GAMEBOY'
+  | 'GBA';

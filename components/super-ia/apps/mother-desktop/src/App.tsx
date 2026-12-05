@@ -258,8 +258,7 @@ function ArcadeSpace() {
   }, []);
   return (
     <div>
-      <h1>Command Arcade</h1>
-      <p className="muted">Jeu embarqué servi localement par Mother, aucune ressource externe.</p>
+      
       {available === null && <p className="muted">Vérification du module…</p>}
       {available === false && (
         <div className="panel" style={{ maxWidth: 560 }}>
@@ -272,7 +271,7 @@ function ArcadeSpace() {
           src="/arcade"
           title="Command Arcade"
           sandbox="allow-scripts allow-same-origin allow-forms"
-          style={{ width: '100%', height: 'calc(100vh - 190px)', minHeight: 420, border: '1px solid rgba(120,200,150,0.25)', borderRadius: 6, background: '#0b0f0c' }}
+          style={{ width: '100%', height: 'calc(100vh - 48px)', minHeight: 420, display: 'block', border: '0', borderRadius: 6, background: '#0b0f0c' }}
         />
       )}
     </div>

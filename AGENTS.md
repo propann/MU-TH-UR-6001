@@ -1,5 +1,9 @@
 # Consignes du dépôt unifié
 
+## Addendum P1 — convergence (proposition à qualifier)
+
+Les règles de sécurité P0 et les autorisations opérateur restent prioritaires. La cible est `main` stable et `develop` intégration ; l'ancienne canonique reste conservée jusqu'à validation de son archivage. Les sections historiques ci-dessous décrivent des décisions antérieures et ne doivent pas être utilisées pour créer de nouvelles branches ou déclencher un déploiement. Voir GIT-WORKFLOW.md et RELEASE-POLICY.md. Les missions concurrentes autorisées doivent réserver des périmètres disjoints. Aucun changement de production, de visibilité ou suppression distante dans ce lot.
+
 Ce dépôt privé rassemble les composants du projet, avec autorisation explicite
 d’Azoth le 21 novembre 2026. Leur source est dans `components/` ; modifier cette
 source, pas les liens `services/`. Lire les consignes du composant concerné.
