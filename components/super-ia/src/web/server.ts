@@ -50,6 +50,8 @@ import { IdentityStore } from "../link/connect/identity.js";
 import { ConnectRegistry } from "../link/connect/registry.js";
 import { ConnectService } from "../link/connect/service.js";
 import { handleConnectRoute } from "./routes/connect.js";
+import { handleFleetRoute } from "./routes/fleet.js";
+import { FleetService } from "../link/fleet/service.js";
 import { readTradingStatus, readTradingLogs, readTradingView } from "./trading.js";
 import { collectOllamaReply } from "./ollama-stream.js";
 import { ChatNodePool, configuredChatTargets, localNodeLabel } from "./chat-node-pool.js";
@@ -749,6 +751,13 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     const registry = await ConnectRegistry.open(home);
     return new ConnectService(identity, registry);
   })();
+  // RESOURCE CENTER 01 : service flotte (proxy coordinateur NOVPN, jeton admin côté serveur uniquement).
+  let fleetPromise: Promise<FleetService> | undefined;
+  const fleet = () => fleetPromise ??= (async () => {
+    const svc = new FleetService(await connect(), options.controlHome ?? resolveSuperIaHome(), (options as any).fleet ?? {});
+    await svc.init();
+    return svc;
+  })();
   let actualPort = requestedPort;
 
   const handler = (request: any, response: any) => {
@@ -816,6 +825,11 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       // V06B : Mother Connect — appairage et supervision des machines (loopback).
       if (url.pathname.startsWith("/api/connect")) {
         if (await handleConnectRoute(await connect(), request, url, sendJson, response)) return;
+      }
+
+      // RESOURCE CENTER 01 : flotte NOVPN (machines réelles, tâches, transferts).
+      if (url.pathname.startsWith("/api/fleet")) {
+        if (await handleFleetRoute(await fleet(), request, url, sendJson, response)) return;
       }
 
       // V14 : Asset Store — originaux immuables SHA256, métadonnées versionnées, dérivés, sauvegarde.

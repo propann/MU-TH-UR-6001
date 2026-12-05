@@ -584,3 +584,25 @@ func TestFileTransferSecure(t *testing.T) {
 	chunks2 := waitResult(t, c, "t-file-bad", 8*time.Second)
 	if !strings.Contains(chunks2[len(chunks2)-1].Error, "invalide") { t.Fatalf("chemin refusé attendu: %+v", chunks2[len(chunks2)-1]) }
 }
+
+func TestAdminListAndCancel(t *testing.T) {
+	c := NewCoordinator(30, 100, 100, "tok")
+	// deux tâches : une annulée avant dequeue, une conservée
+	if err := c.Enqueue(Task{ID: "t-a", Type: TaskPing, Nonce: "n-a", Payload: json.RawMessage(`{}`)}); err != nil { t.Fatal(err) }
+	if err := c.Enqueue(Task{ID: "t-b", Type: TaskPing, Nonce: "n-b", Payload: json.RawMessage(`{}`)}); err != nil { t.Fatal(err) }
+	if !c.CancelTask("t-a") { t.Fatal("CancelTask doit réussir sur une tâche en file") }
+	if c.CancelTask("t-a") { t.Fatal("double annulation refusée") }
+	if c.CancelTask("inconnue") { t.Fatal("tâche inconnue") }
+	st := c.ListTasks()
+	if len(st) != 2 { t.Fatalf("ListTasks: 2 attendues, %d reçues", len(st)) }
+	var a, b *TaskStatus
+	for i := range st { if st[i].Task.ID == "t-a" { a = &st[i] } else { b = &st[i] } }
+	if a == nil || b == nil || !a.Cancelled || !a.Queued || b.Cancelled { t.Fatalf("états invalides: %+v / %+v", a, b) }
+	// dequeue : la tâche annulée ne doit jamais être servie
+	p := genPKI(t)
+	c.Register("n1", p.alphaLeaf, []string{TaskPing})
+	rec := c.nodes["n1"]
+	got := c.dequeue(rec)
+	if got == nil || got.ID != "t-b" { t.Fatalf("dequeue doit servir t-b, reçu %+v", got) }
+	if got2 := c.dequeue(rec); got2 != nil { t.Fatalf("aucune tâche restante attendue (t-a annulée), reçu %+v", got2) }
+}

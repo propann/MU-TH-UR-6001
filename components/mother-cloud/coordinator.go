@@ -29,9 +29,10 @@ type nodeRecord struct {
 }
 
 type taskRecord struct {
-	Task   Task
-	Chunks []ResultChunk
-	Done   bool
+	Task      Task
+	Chunks    []ResultChunk
+	Done      bool
+	Cancelled bool // annulation demandée avant exécution (file) ; état réel, jamais fictif
 }
 
 // rateLimiter : token bucket simple par nœud.
@@ -144,6 +145,58 @@ func (c *Coordinator) HasTask(taskID string) bool {
 	return ok
 }
 
+// dequeue : retire et retourne la première tâche servable pour ce nœud
+// (capability requise, routage par target, tâches annulées écartées sans exécution).
+func (c *Coordinator) dequeue(rec *nodeRecord) *Task {
+	c.mu.Lock(); defer c.mu.Unlock()
+	for i := 0; i < len(c.queue); i++ {
+		t := c.queue[i]
+		if c.tasks[t.ID] != nil && c.tasks[t.ID].Cancelled {
+			c.queue = append(c.queue[:i], c.queue[i+1:]...)
+			i--
+			continue
+		}
+		if rec.Capabilities[t.Type] && (t.Target == "" || t.Target == rec.NodeID) {
+			c.queue = append(c.queue[:i], c.queue[i+1:]...)
+			return &t
+		}
+	}
+	return nil
+}
+
+// CancelTask : annule une tâche encore en file (exécution non commencée).
+// Une tâche déjà exécutée ou terminée n'est pas réécrite : l'annulation est un état réel.
+func (c *Coordinator) CancelTask(taskID string) bool {
+	c.mu.Lock(); defer c.mu.Unlock()
+	rec, ok := c.tasks[taskID]
+	if !ok || rec.Done || rec.Cancelled { return false }
+	rec.Cancelled = true
+	if c.stateDir != "" { c.saveStateLocked() }
+	return true
+}
+
+// TaskStatus : vue réelle d'une tâche pour l'administration (file / en cours / terminée / annulée).
+type TaskStatus struct {
+	Task      Task          `json:"task"`
+	Done      bool          `json:"done"`
+	Cancelled bool          `json:"cancelled"`
+	Queued    bool          `json:"queued"`
+	Chunks    []ResultChunk `json:"chunks,omitempty"`
+	Error     string        `json:"error,omitempty"`
+}
+
+func (c *Coordinator) ListTasks() []TaskStatus {
+	c.mu.Lock(); defer c.mu.Unlock()
+	out := make([]TaskStatus, 0, len(c.tasks))
+	for _, rec := range c.tasks {
+		st := TaskStatus{Task: rec.Task, Done: rec.Done, Cancelled: rec.Cancelled, Queued: false, Chunks: append([]ResultChunk(nil), rec.Chunks...)}
+		for _, q := range c.queue { if q.ID == rec.Task.ID { st.Queued = true } }
+		for _, ch := range rec.Chunks { if ch.Final && ch.Error != "" { st.Error = ch.Error } }
+		out = append(out, st)
+	}
+	return out
+}
+
 func (c *Coordinator) Result(taskID string) ([]ResultChunk, bool) {
 	c.mu.Lock(); defer c.mu.Unlock()
 	rec, ok := c.tasks[taskID]
@@ -174,14 +227,7 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 		if err := c.checkReplay(req.NodeID, req.Nonce, req.Timestamp); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, 409); return }
 		deadline := c.now().Add(time.Duration(req.TimeoutMs) * time.Millisecond)
 		for {
-			c.mu.Lock()
-			var task *Task
-			for i, t := range c.queue {
-				// routage : capability requise ET target vide ou égal au nœud demandeur
-				if rec.Capabilities[t.Type] && (t.Target == "" || t.Target == rec.NodeID) { task = &t; c.queue = append(c.queue[:i], c.queue[i+1:]...); break }
-			}
-			c.mu.Unlock()
-			if task != nil { writeJSON(w, 200, NextResponse{Task: task}); return }
+			if task := c.dequeue(rec); task != nil { writeJSON(w, 200, NextResponse{Task: task}); return }
 			if !c.now().Before(deadline) { writeJSON(w, 200, NextResponse{}); return }
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -223,6 +269,17 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 70<<20)).Decode(&t) != nil { http.Error(w, `{"error":"JSON invalide"}`, 400); return }
 		if err := c.Enqueue(t); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, 409); return }
 		writeJSON(w, 200, AckResponse{OK: true, Message: t.ID})
+	})
+	mux.HandleFunc("POST /v1/admin/cancel", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) { return }
+		var b struct{ ID string `json:"id"` }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&b) != nil || b.ID == "" { http.Error(w, `{"error":"id requis"}`, 400); return }
+		if !c.CancelTask(b.ID) { http.Error(w, `{"error":"tâche inconnue ou déjà terminée"}`, 404); return }
+		writeJSON(w, 200, AckResponse{OK: true, Message: b.ID})
+	})
+	mux.HandleFunc("GET /v1/admin/tasks", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) { return }
+		writeJSON(w, 200, map[string]any{"tasks": c.ListTasks()})
 	})
 	mux.HandleFunc("GET /v1/admin/task", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) { return }
