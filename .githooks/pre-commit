@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Pre-commit public-safety (dépôt PUBLIC Mother) :
-# 1. gitleaks sur les fichiers indexés (secrets)
-# 2. scan-public-safety.mjs --staged (infos opérationnelles interdites)
+# Pre-commit public-safety (dépôt PUBLIC Mother) — SECURITY-P0-01 :
+# 1. gitleaks sur le contenu INDEXÉ (secrets), config épinglée, valeurs REDACTÉES (jamais --redact=0)
+# 2. scan-public-safety.mjs --staged (infos opérationnelles, règles privées externes)
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 GITLEAKS="$(command -v gitleaks || echo "$HOME/.local/bin/gitleaks")"
 if [ -x "$GITLEAKS" ]; then
-  "$GITLEAKS" protect --staged --no-banner --redact=0 -v --exit-code 1 || { echo "[pre-commit] secret détecté par gitleaks — commit bloqué" >&2; exit 1; }
+  "$GITLEAKS" protect --staged --no-banner --redact --config "$ROOT/.gitleaks.toml" --exit-code 1 \
+    || { echo "[pre-commit] secret détecté par gitleaks — commit bloqué" >&2; exit 1; }
 else
-  echo "[pre-commit] gitleaks absent, étape secrets ignorée (installer gitleaks)" >&2
+  echo "[pre-commit] ERREUR: gitleaks absent — commit REFUSÉ (fail closed)" >&2; exit 1
 fi
-node "$ROOT/scripts/security/scan-public-safety.mjs" --staged || { echo "[pre-commit] info opérationnelle interdite — commit bloqué (cf. docs/mother/PUBLIC-REPO-SECURITY-01.md)" >&2; exit 1; }
+node "$ROOT/scripts/security/scan-public-safety.mjs" --root "$ROOT" --staged \
+  || { echo "[pre-commit] info opérationnelle interdite — commit bloqué (cf. docs/mother/PUBLIC-REPO-SECURITY-01.md)" >&2; exit 1; }
