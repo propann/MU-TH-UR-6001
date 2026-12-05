@@ -7,6 +7,8 @@ import { loadConnectionStore } from "../connections/store.js";
 import { ensureMachineStore } from "../machines/store.js";
 import { ensureArenaState } from "../arena/store.js";
 import { ensureControlHome } from "./home.js";
+import { Buffer } from "node:buffer";
+import { deriveBackupKey, encryptBlob, decryptBlob, newKdfSalt } from "./backup-crypto.js";
 
 export interface BackupFileRecord {
   name: string;
@@ -291,23 +293,76 @@ export async function listControlBackups(root?: string): Promise<string[]> {
   return entries.filter((entry) => entry.startsWith("backup-")).sort().reverse();
 }
 
-export async function verifyControlBackup(directory: string): Promise<{
+// V2 is an explicit encrypted copy, not an implicit change of the active backup format.
+async function exists(path: string): Promise<boolean> {
+  try { await lstat(path); return true; } catch (error) { if (missing(error)) return false; throw error; }
+}
+
+function requireRecoveryKey(key?: Buffer): Buffer {
+  if (!key || key.byteLength !== 32) throw new Error("Clé de récupération explicite de 32 octets requise");
+  return key;
+}
+
+async function openBackup(directory: string, masterKey?: Buffer) {
+  const hasHeader = await exists(join(directory, "HEADER.json"));
+  if (!hasHeader) {
+    if (await exists(join(directory, "MANIFEST.gcm"))) throw new Error("En-tête V2 absent");
+    const {manifest, raw} = await readManifest(directory);
+    return {manifest, raw, read: (name: string) => readRegularFile(join(directory, name))};
+  }
+  if (await exists(join(directory, "MANIFEST.json"))) throw new Error("Formats de sauvegarde mélangés");
+  const header = JSON.parse((await readRegularFile(join(directory, "HEADER.json"))).toString("utf8"));
+  if (header.schemaVersion !== 2 || !/^backup-[0-9]{14}$/.test(header.id) || !/^[a-f0-9]{32}$/.test(header.kdfSalt)) throw new Error("En-tête V2 invalide");
+  const key = deriveBackupKey(requireRecoveryKey(masterKey), header.id, Buffer.from(header.kdfSalt,"hex"));
+  const raw = decryptBlob(await readRegularFile(join(directory,"MANIFEST.gcm")) as unknown as Buffer,key).toString("utf8");
+  const manifest = JSON.parse(raw) as BackupManifest;
+  const errors = manifestShapeErrors(manifest);
+  if (errors.length || manifest.id !== header.id) throw new Error("Manifeste V2 invalide");
+  return {manifest, raw, read: async (name:string) => decryptBlob(await readRegularFile(join(directory,name+".gcm")) as unknown as Buffer,key)};
+}
+
+function checkBackupBytes(data: Buffer, expected: BackupFileRecord): boolean {
+  return data.byteLength === expected.bytes && (createHash("sha256").update(data).digest("hex") === expected.sha256 || digest(data) === expected.sha256);
+}
+
+export async function createEncryptedBackupCopy(directory: string, destination: string, masterKey: Buffer): Promise<void> {
+  requireRecoveryKey(masterKey);
+  const source = resolve(directory), target = resolve(destination);
+  await assertTargetAbsent(target);
+  if (await exists(join(source,"HEADER.json"))) throw new Error("Source V1 requise");
+  const original = await openBackup(source);
+  const salt = newKdfSalt();
+  const key = deriveBackupKey(masterKey, original.manifest.id, salt);
+  const staging = join(dirname(target), ".backup-v2-"+randomUUID());
+  await mkdir(staging,{mode:0o700});
+  try {
+    for (const entry of original.manifest.files) {
+      const data = await original.read(entry.name) as unknown as Buffer;
+      if (!checkBackupBytes(data,entry)) throw new Error("Sauvegarde invalide : "+entry.name);
+      await writeFile(join(staging,entry.name+".gcm"),encryptBlob(data,key),{mode:0o600,flag:"wx"});
+    }
+    await writeFile(join(staging,"MANIFEST.gcm"),encryptBlob(Buffer.from(original.raw,"utf8") as unknown as Buffer,key),{mode:0o600,flag:"wx"});
+    await writeFile(join(staging,"HEADER.json"),JSON.stringify({schemaVersion:2,id:original.manifest.id,kdfSalt:salt.toString("hex")}),{mode:0o600,flag:"wx"});
+    const verified=await verifyControlBackup(staging,masterKey);
+    if (!verified.valid) throw new Error("Copie chiffrée invalide");
+    await assertTargetAbsent(target);
+    await rename(staging,target);
+  } finally { await rm(staging,{recursive:true,force:true}); }
+}
+
+export async function verifyControlBackup(directory: string, masterKey?: Buffer): Promise<{
   valid: boolean;
   manifest: BackupManifest;
   errors: string[];
 }> {
   const resolved = resolve(directory);
-  const { manifest } = await readManifest(resolved);
+  const opened = await openBackup(resolved, masterKey);
+  const { manifest } = opened;
   const errors: string[] = [];
   for (const expected of manifest.files) {
     try {
-      const actual = await fileRecord(join(resolved, expected.name));
-      if (actual.bytes !== expected.bytes) errors.push(`${expected.name}: taille différente`);
-      if (actual.sha256 !== expected.sha256) {
-        // Compatibilité avec les anciens manifestes qui hachaient la représentation JSON du Buffer.
-        const legacyHash = digest(await readRegularFile(join(resolved, expected.name)));
-        if (legacyHash !== expected.sha256) errors.push(`${expected.name}: empreinte différente`);
-      }
+      const data = await opened.read(expected.name) as unknown as Buffer;
+      if (!checkBackupBytes(data,expected)) errors.push(`${expected.name}: empreinte ou taille différente`);
     } catch {
       errors.push(`${expected.name}: fichier absent`);
     }
@@ -319,14 +374,17 @@ export async function restoreControlBackup(
   directory: string,
   targetHome: string,
   now: () => Date = () => new Date(),
+  masterKey?: Buffer,
 ): Promise<RestoreResult> {
   const source = resolve(directory);
   const target = resolve(targetHome);
   await assertTargetAbsent(target);
 
-  const verification = await verifyControlBackup(source);
+  const verification = await verifyControlBackup(source, masterKey);
   if (!verification.valid) throw new Error(`Sauvegarde invalide :\n${verification.errors.join("\n")}`);
-  const { raw: manifestRaw } = await readManifest(source);
+  const opened = await openBackup(source, masterKey);
+  const manifestRaw = opened.raw;
+  if (JSON.stringify(opened.manifest) !== JSON.stringify(verification.manifest)) throw new Error("Manifeste modifié");
 
   const parent = dirname(target);
   const staging = join(parent, `.${basename(target)}.restore-${randomUUID()}`);
@@ -345,7 +403,7 @@ export async function restoreControlBackup(
 
     for (const expected of verification.manifest.files) {
       const destination = restoreDestination(staging, expected.name);
-      const data = await readRegularFile(join(source, expected.name));
+      const data = await opened.read(expected.name);
       const hash = createHash("sha256").update(data).digest("hex");
       if (data.byteLength !== expected.bytes || (hash !== expected.sha256 && digest(data) !== expected.sha256)) {
         throw new Error(`Sauvegarde modifiée : ${expected.name}`);

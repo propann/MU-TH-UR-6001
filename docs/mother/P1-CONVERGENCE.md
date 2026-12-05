@@ -57,3 +57,7 @@ Durcissement du format historique V1 sans changement de format : répertoires pr
 ### Protection des clés — P1
 
 Refus de remplacer une clé invalide ou absente lorsqu'un coffre existe. Initialisation par fichier temporaire privé et lien atomique sans écrasement. Coffre JSON invalide : erreur explicite plutôt que réinitialisation. Tests ajoutés. Le support des liens physiques du filesystem et les accès concurrents doivent être qualifiés sur Windows et Linux. Aucun changement de clé réelle. La protection des mises à jour concurrentes du registre vault.enc reste un sujet distinct.
+
+### Sauvegardes — copie chiffrée expérimentale
+
+API interne createEncryptedBackupCopy : copie V1 vérifiée vers un conteneur chiffré distinct, clé de récupération explicite, aucun fichier clair dans la destination, contrôle avant publication. Le lecteur/restaurateur détecte V1 et ce nouveau format enveloppe V2. Le manifeste interne reste V1 ; ce format n'est pas compatible avec le prototype V2 historique (branche conservée). Création V1 par défaut inchangée, pas de migration automatique ni de raccordement UI/CLI avant qualification. Test synthétique de restauration, mauvaise clé, altération et collision ajouté. Vérifier compilation, limites mémoire, permissions et course de destination. Ne jamais journaliser la clé.
