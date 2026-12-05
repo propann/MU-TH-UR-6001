@@ -42,4 +42,3 @@ test('extractBearerToken : format strict, aucun jeton dans les erreurs', () => {
   assert.equal(extractBearerToken(req('')), null);
   assert.equal(extractBearerToken({ headers: {} }), null);
 });
-
