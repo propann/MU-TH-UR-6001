@@ -1,6 +1,6 @@
 // Vérifie le sélecteur depuis l'origine réelle Mother Desktop (http://localhost:5180/arcade)
 // dans une fenêtre simulant l'iframe Desktop (hauteur = 100vh - 48px).
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 // Cible : origine réelle du serveur Mother (adapter MOTHER_ORIGIN, ex. http://localhost:3210/arcade/).
 const BASE = process.env.MOTHER_ORIGIN || 'http://localhost:5180/arcade/';
-const chrome = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', [
+const chrome = spawn(process.env.CHROME_BIN || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : 'chromium'), [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
   '--remote-debugging-port=0', `--user-data-dir=${await mkdtemp(join(tmpdir(), 'dsk-'))}`,
   '--window-size=1366,816', BASE,
@@ -18,12 +18,12 @@ const endpoint = await new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error('timeout ' + log.slice(-300))), 20000);
   chrome.stderr.on('data', (b) => { log += b; const m = log.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); res(m[1].replace('ws://', 'http://').split('/devtools')[0]); } });
 });
-const tabs = JSON.parse(execSync(`curl -s ${endpoint}/json/list`).toString());
-const page = tabs.find((t) => t.type === 'page' && t.url.startsWith('http://localhost'));
+const tabs = await fetch(`${endpoint}/json/list`).then(r => { if (!r.ok) throw Error(`CDP HTTP ${r.status}`); return r.json(); });
+const page = tabs.find((t) => t.type === 'page' && t.url.startsWith(new URL(BASE).origin + '/'));
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let id = 0; const pend = new Map(); const external = [];
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); } if (m.method === 'Network.requestWillBeSent' && !m.params.request.url.startsWith(BASE.slice(0, BASE.indexOf('/arcade')))) external.push(m.params.request.url); };
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); } if (m.method === 'Network.requestWillBeSent' && !m.params.request.url.startsWith(new URL(BASE).origin + '/')) external.push(m.params.request.url); };
 const call = (method, params = {}) => new Promise((res, rej) => { const n = ++id; pend.set(n, { resolve: res, reject: rej }); ws.send(JSON.stringify({ id: n, method, params })); });
 const ev = async (x) => { const r = await call('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0,200)); return r.result.value; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

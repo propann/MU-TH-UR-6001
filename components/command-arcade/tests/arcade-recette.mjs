@@ -27,7 +27,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const chrome = spawn(process.env.CHROME_BIN || '/snap/bin/chromium', [
+const chrome = spawn(process.env.CHROME_BIN || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/snap/bin/chromium'), [
   '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
   '--remote-debugging-port=0', `--user-data-dir=${await mkdtemp(join(tmpdir(), 'arcade-recette-'))}`,
   `--window-size=${process.env.WINDOW_SIZE || '1366,768'}`, base,
@@ -40,9 +40,8 @@ const endpoint = await new Promise((res, rej) => {
   chrome.stderr.on('data', (b) => { log += b; const m = log.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); res(m[1].replace('ws://', 'http://').split('/devtools')[0]); } });
 });
 
-import { execSync } from 'node:child_process';
 
-const tabs = JSON.parse(execSync(`curl -s ${endpoint}/json/list`).toString());
+const tabs = await fetch(`${endpoint}/json/list`).then(r => { if (!r.ok) throw Error(`CDP HTTP ${r.status}`); return r.json(); });
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let id = 0; const pend = new Map(); const external = [];

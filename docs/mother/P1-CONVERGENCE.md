@@ -7,3 +7,13 @@ Récupération Arcade : 20 chemins du composant identiques entre les deux branch
 Conservation : Watch et ancienne canonique entièrement intégrés ; correctif de renommage Memory et test correspondant présents. Sauvegardes privées, Cloud, Quant et Sonic nécessitent une revue séparée ; aucune fusion globale de branches anciennes.
 
 Qualification requise : build/typecheck/tests Arcade, build Desktop, recette navigateur intégrée, contrôle P0, simulation de fusion main/develop et inventaire des tags. Aucun résultat de test local revendiqué avant exécution. Aucun déploiement ni suppression autorisés par ce document.
+
+## Revue résiduelle P1-02
+
+Tool Guard : 14/14 lignes ajoutées au serveur présentes ; les quatre autres fichiers identiques incluent politique et tests. Seul l'ancien test Obsidian du workflow n'est plus applicable. Aucun import.
+
+Sonic : 99/110 chemins identiques. Les ajouts du catalogue et du test audio sont présents. Les différences de build, CSP, durée CI et profil musical relèvent de l'intégration autonome plus récente. Ne pas réintroduire le bridge supprimé. Revue de sécurité CSP réservée au chantier P0.
+
+Sauvegardes privées : six chemins n'ont pas changé depuis l'ancêtre commun (deux nouveaux, quatre modifiés) ; Memory.tsx a évolué. Le candidat refuse explicitement les sauvegardes v1, ce qui impose un plan de récupération et une qualification des clés avant intégration. Conserver la branche, ne pas promouvoir ce changement dans P1.
+
+Recette Arcade : choix du navigateur par CHROME_BIN, détection de l'origine via URL et requêtes CDP via fetch natif. Qualification réelle encore requise.
