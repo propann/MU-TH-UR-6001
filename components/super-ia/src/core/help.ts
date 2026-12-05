@@ -3,7 +3,7 @@ export function printHelp(): void {
 
 Usage:
   superia matrix [--once]                       Console Matrix multi-projets
-  superia web [serve] [--port 3210] [--obsidian-port 8765]  IA et entrée Obsidian
+  superia web [serve] [--port 3210]             IA locale (entrée Obsidian retirée)
   superia readiness [--json]                    Verdict global hors ligne
   superia doctor [--json]                       Détecte les IA et outils locaux
   superia providers [--json]                    Affiche les fournisseurs

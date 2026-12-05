@@ -62,7 +62,7 @@ jobs:
             exit 1
           fi
       - name: Mother, routage, mémoire et métriques
-        run: node --test tests/mother-*.test.mjs tests/chat-*.test.mjs tests/local-compute-router.test.mjs tests/local-ollama.test.mjs tests/ollama-stream.test.mjs tests/knowledge-*.test.mjs tests/obsidian-bridge.test.mjs
+        run: node --test tests/mother-*.test.mjs tests/chat-*.test.mjs tests/local-compute-router.test.mjs tests/local-ollama.test.mjs tests/ollama-stream.test.mjs tests/knowledge-*.test.mjs
       - name: Suite complète du socle
         if: always()
         run: node --test tests/*.test.mjs

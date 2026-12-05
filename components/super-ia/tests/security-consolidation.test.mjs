@@ -30,34 +30,6 @@ test('Phase A : le jeton refuse tout lien symbolique et le répertoire est resse
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
-test('Phase A : origine LAN approuvée (SUPERIA_LAN_ORIGIN) — Bearer borné à cette origine', async () => {
-  const transport = memoryHttp();
-  const home = await mkdtemp(join(tmpdir(), 'fix05-origin-'));
-  const saved = process.env.SUPERIA_LAN_ORIGIN;
-  process.env.SUPERIA_LAN_ORIGIN = 'app://obsidian.md';
-  try {
-    const token = await loadOrCreateLanToken(home);
-    const auth = { authorization: 'Bearer ' + token };
-    const entry = createObsidianEntry((req, res) => { res.statusCode = 200; res.end('{}'); }, home);
-    const ok = { statusCode: 200, setHeader() {}, end() {}, once() {} };
-    await entry({ url: '/ia/api/memory', method: 'GET', headers: { ...auth, origin: 'app://obsidian.md' } }, ok);
-    assert.equal(ok.statusCode, 200);
-    const ko = { statusCode: 200, setHeader() {}, end() {}, once() {} };
-    await entry({ url: '/ia/api/memory', method: 'GET', headers: { ...auth, origin: 'https://evil.example' } }, ko);
-    assert.equal(ko.statusCode, 403);
-  } finally {
-    if (saved === undefined) delete process.env.SUPERIA_LAN_ORIGIN; else process.env.SUPERIA_LAN_ORIGIN = saved;
-    transport.restore();
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
-test('Phase A : le client Obsidian refuse les redirections (Bearer jamais retransmis)', async () => {
-  const source = await readFile(new URL('../integrations/obsidian/superia-bridge/main.js', import.meta.url), 'utf8');
-  assert.match(source, /Redirection refusée par le client/);
-  assert.match(source, /\[301,302,303,307,308\]\.includes\(response\.statusCode\)/);
-});
-
 test('Phase B : CODEX_HOME retiré de l’environnement des processus gérés', async () => {
   const source = await readFile(new URL('../dist/runtime/process-runner.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /CODEX_HOME/);

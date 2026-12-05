@@ -34,13 +34,13 @@ test('registre : enregistrement, unicité, validation, inventaire sans secrets',
   assert.match(inv2.find((m) => m.id === 'fragile').health.detail, /panne simulée/);
 });
 
-test('endpoint GET /api/modules : loopback OK, LAN exige le Bearer, contrat stable', async () => {
+test('endpoint GET /api/modules : loopback OK, contrat stable (entrée LAN retirée en P2)', async () => {
   const transport = memoryHttp(), originalFetch = globalThis.fetch;
   const home = await mkdtemp(join(tmpdir(), 'modules-'));
   let server;
   try {
     globalThis.fetch = async () => Response.json({ models: [{ name: 'qwen3:8b' }] });
-    server = await startWebServer({ port: 0, obsidianPort: 18767, controlHome: home, embedding: null });
+    server = await startWebServer({ port: 0, controlHome: home, embedding: null });
     // Loopback : inventaire servi.
     const local = await transport.request(`http://127.0.0.1:${server.port}/api/modules`);
     assert.equal(local.status, 200);
@@ -50,15 +50,10 @@ test('endpoint GET /api/modules : loopback OK, LAN exige le Bearer, contrat stab
     assert.ok(body.modules.some((m) => m.id === 'chat' && m.capabilities.some((c) => c.id === 'chat-complete')));
     assert.ok(body.modules.some((m) => m.id === 'quant-core' && m.permissions.includes('quant-read')));
     assert.doesNotMatch(JSON.stringify(body), /\/home\/|token|secret|password/i);
-    // LAN sans Bearer -> 401 ; avec Bearer -> 200 et même contrat.
-    const lan = 'http://pop-os.local:18767';
-    assert.equal((await transport.request(`${lan}/ia/api/modules`)).status, 401);
-    const token = (await readFile(join(home, 'lan-token'), 'utf8')).trim();
-    const withAuth = await transport.request(`${lan}/ia/api/modules`, { headers: { authorization: 'Bearer ' + token } });
-    assert.equal(withAuth.status, 200);
-    assert.deepEqual((await withAuth.json()).modules.map((m) => m.id), body.modules.map((m) => m.id));
+    // P2 : aucune entrée LAN — le port obsidian n'est plus ouvert.
+    assert.equal(server.obsidianPort, undefined);
     // Méthode non autorisée.
-    assert.equal((await transport.request(`${lan}/ia/api/modules`, { method: 'POST', headers: { authorization: 'Bearer ' + token }, body: '{}' })).status, 404);
+    assert.equal((await transport.request(`http://127.0.0.1:${server.port}/api/modules`, { method: 'POST', body: '{}' })).status, 404);
   } finally {
     if (server) await server.close();
     transport.restore(); globalThis.fetch = originalFetch;

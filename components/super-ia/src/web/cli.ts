@@ -55,7 +55,7 @@ export async function handleWebCommand(command: string, args: string[], asJson: 
   }
 
   if (action !== "serve") {
-    throw new Error("Usage : superia web [serve] [--port 3210] [--host 127.0.0.1] [--obsidian-port 8765]");
+    throw new Error("Usage : superia web [serve] [--port 3210] [--host 127.0.0.1]");
   }
 
   // Écoute strictement locale : toute adresse hors boucle locale est refusée par startWebServer.
@@ -67,14 +67,12 @@ export async function handleWebCommand(command: string, args: string[], asJson: 
   const running = await startWebServer({
     port: portOption(args),
     host,
-    obsidianPort: flagValue(args, "--obsidian-port") === undefined ? undefined : Number(flagValue(args, "--obsidian-port")),
   });
   const url = `http://${running.host.includes(":") ? `[${running.host}]` : running.host}:${running.port}`;
-  if (asJson) console.log(JSON.stringify({ url, host: running.host, port: running.port, obsidianPort: running.obsidianPort, localOnly: true }, null, 2));
+  if (asJson) console.log(JSON.stringify({ url, host: running.host, port: running.port, localOnly: true }, null, 2));
   else {
     console.log("SUPER IA — WEB LOCAL\n");
     console.log(`Adresse  ${url}`);
-    if (running.obsidianPort) console.log(`Obsidian : port LAN ${running.obsidianPort}, préfixe /ia/`);
     console.log(`Écoute sur ${running.host}:${running.port}. Ctrl+C pour arrêter.`);
   }
 

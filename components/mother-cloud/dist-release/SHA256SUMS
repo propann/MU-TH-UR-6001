@@ -1,0 +1,6 @@
+1879f49a794953d3715b59baa67b48c5b91ebffc3cd54dfdd8d785d348e0bede  mother-cloud-coordinator-linux-amd64
+707ab7d3d4a45086e6d98426424a591e3191b2d94af46d5f88c7941180637903  mother-cloud-worker-linux-amd64
+83118ec8c720e85ad46109a69ef021888bd0261c4a954f7e2ec39c3d1374f70b  mother-cloud-worker-linux-arm64
+addf8b73459bcddc5d2cec465b1751b53a7e1025e5f6613c3df79744b48629ea  mother-cloud-worker-windows-amd64.exe
+commit=eb833fbb60b2e7a008837887b34f84967271abff
+tag=novpn-v0.1.0

@@ -24,7 +24,6 @@ import { renderChatPage } from "./chat-page.js";
 import { KnowledgeStore, sourcePaths, type Embedding } from "./knowledge-store.js";
 import { resolveSuperIaHome } from "../control/home.js";
 import { PiperSpeech, type SpeechEngine } from "./speech.js";
-import { createObsidianEntry } from "./obsidian-entry.js";
 import { loadOrCreateLanToken } from "./lan-auth.js";
 import { DocumentStore } from "./document-store.js";
 import { handleDocsRoute } from "./routes/docs.js";
@@ -96,7 +95,6 @@ export function normalizeChatTemperature(value: unknown): number {
 export interface WebServerOptions {
   host?: string;
   port?: number;
-  obsidianPort?: number;
   controlHome?: string;
   readiness?: (root: string) => Promise<ReadinessReport>;
   vaultPath?: string;
@@ -110,7 +108,6 @@ export interface WebServerOptions {
 export interface RunningWebServer {
   host: string;
   port: number;
-  obsidianPort?: number;
   close(): Promise<void>;
 }
 
@@ -688,9 +685,6 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     throw new Error("Le port web doit être compris entre 0 et 65535.");
   }
 
-  if (options.obsidianPort !== undefined && (!Number.isInteger(options.obsidianPort) || options.obsidianPort < 1 || options.obsidianPort > 65_535 || options.obsidianPort === requestedPort)) {
-    throw new Error("Le port Obsidian doit être distinct du port privé, entre 1 et 65535.");
-  }
   const readiness = options.readiness ?? buildReadinessReport;
   const conversationLocks = new Set<string>();
   const documentBudget = new BoundedSearch(5000);
@@ -766,7 +760,7 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       const url = requestUrl(request, host, actualPort);
       // Anti DNS-rebinding : en-tête Host restreint (absent = appel interne/test uniquement).
       const hostHeader = String(request.headers.host || "").toLowerCase();
-      if (hostHeader && !isAllowedHostHeader(hostHeader, actualPort, options.obsidianPort)) {
+      if (hostHeader && !isAllowedHostHeader(hostHeader, actualPort)) {
         sendJson(response, 421, { error: "Host non autorisé." });
         return;
       }
@@ -1773,7 +1767,6 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
     });
   };
   const server = createServer(handler);
-  let obsidian: any;
 
   await new Promise<void>((resolve, reject) => {
     const onError = (error: unknown) => reject(error);
@@ -1785,22 +1778,6 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
       resolve();
     });
   });
-
-  if (options.obsidianPort !== undefined) {
-    try {
-      // Jeton LAN créé au premier démarrage (0600, hors Git) ; relu à chaque requête.
-      await loadOrCreateLanToken(options.controlHome ?? resolveSuperIaHome());
-      obsidian = createServer(createObsidianEntry(handler, options.controlHome ?? resolveSuperIaHome()));
-      await new Promise<void>((resolve, reject) => {
-        const onError = (error: unknown) => reject(error);
-        obsidian.once("error", onError);
-        obsidian.listen(options.obsidianPort, "0.0.0.0", () => {obsidian.off("error", onError);resolve();});
-      });
-    } catch(error) {
-      await new Promise<void>(resolve => server.close(() => resolve()));
-      throw error;
-    }
-  }
 
   // V09 : actualisation planifiée de la veille (mesure toutes les 15 min, déclenchement selon refreshMinutes).
   let lastWatchRefresh = 0;
@@ -1822,11 +1799,9 @@ export async function startWebServer(options: WebServerOptions = {}): Promise<Ru
   return {
     host,
     port: actualPort,
-    obsidianPort: options.obsidianPort,
       close: async () => {
       clearInterval(watchTimer);
       consoles.closeAll();
-      if (obsidian) await new Promise<void>((resolve, reject) => obsidian.close((error: unknown) => error ? reject(error) : resolve()));
       await new Promise<void>((resolve, reject) => server.close((error: unknown) => error ? reject(error) : resolve()));
       if (knowledgePromise) (await knowledgePromise).close();
       if (watchPromise) (await watchPromise).store.close();

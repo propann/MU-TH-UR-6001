@@ -21,7 +21,7 @@ async function withServer(fn, options = {}) {
 
 test("P1 : par défaut aucune entrée LAN Obsidian n'est ouverte", async () => {
   await withServer(async (base, home, server) => {
-    assert.equal(server.obsidianPort, undefined);
+    assert.equal(server.obsidianPort, undefined); // champ retiré en P2
     // Le port privé répond toujours en loopback.
     const health = await (await fetch(`${base}/healthz`)).json();
     assert.equal(health.ok, true);
@@ -31,19 +31,16 @@ test("P1 : par défaut aucune entrée LAN Obsidian n'est ouverte", async () => {
   });
 });
 
-test("P1 : l'activation explicite de compatibilité (obsidianPort) reste possible", async () => {
-  const transport = memoryHttp();
-  const home = await mkdtemp(join(tmpdir(), "mother-memory-lan-"));
+test("P2 : l'option obsidianPort n'ouvre plus aucune entrée LAN", async () => {
+  const home = await mkdtemp(join(tmpdir(), "mother-memory-p2-"));
   let server;
   try {
-    server = await startWebServer({ port: 0, controlHome: home, obsidianPort: 18765, embedding: null });
-    assert.equal(server.obsidianPort, 18765);
-    // Sans Bearer, l'entrée LAN refuse (401), y compris en SSE.
-    const res = await transport.request("http://127.0.0.1:18765/ia/api/chat", { method: "POST", headers: { accept: "text/event-stream" } });
-    assert.equal(res.status, 401);
+    server = await startWebServer({ port: 0, controlHome: home, embedding: null });
+    assert.equal(server.obsidianPort, undefined); // champ retiré en P2
+    const health = await (await fetch(`http://127.0.0.1:${server.port}/healthz`)).json();
+    assert.equal(health.ok, true);
   } finally {
     if (server) await server.close();
-    transport.restore();
     await rm(home, { recursive: true, force: true });
   }
 });
