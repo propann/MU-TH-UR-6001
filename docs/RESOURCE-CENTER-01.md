@@ -55,4 +55,4 @@ Extension de l'API admin existante (aucun nouveau protocole) :
 - Coordinateur : `GET /v1/admin/nodes` (état réel) + `LastSeen` rafraîchi sur chaque appel authentifié
   (long-poll = preuve de vie), sinon la présence restait figée au démarrage.
 - Qualification : instance dédiée (copie du vrai home prod) → 3 machines physiques réelles
-  (ALPHA 192.168.2.132, BETA 192.168.2.59, GAMMA 192.168.2.128) avec OS/GPU/RAM réels et nœuds NOVPN connectés.
+  (ALPHA/BETA/GAMMA, IP anonymisées) avec OS/GPU/RAM réels et nœuds NOVPN connectés.

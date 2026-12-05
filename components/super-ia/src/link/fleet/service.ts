@@ -166,7 +166,8 @@ export class FleetService {
     private readonly controlHome: string,
     opts: FleetOptions = {},
   ) {
-    this.coordinatorUrl = opts.coordinatorUrl ?? process.env.MOTHER_FLEET_COORD_URL ?? "https://192.168.2.132:18444";
+    // Aucun adressage privé en dur dans le source : coordinateur fourni par env (voir gate privé) ou loopback.
+    this.coordinatorUrl = opts.coordinatorUrl ?? process.env.MOTHER_FLEET_COORD_URL ?? "https://127.0.0.1:18444";
     const caPath = opts.caPath ?? process.env.MOTHER_FLEET_CA ?? join(process.env.HOME ?? "", ".config/mother-cloud/ca.crt");
     const certPath = opts.certPath ?? process.env.MOTHER_FLEET_CERT ?? join(process.env.HOME ?? "", ".config/mother-cloud/alpha.crt");
     const keyPath = opts.keyPath ?? process.env.MOTHER_FLEET_KEY ?? join(process.env.HOME ?? "", ".config/mother-cloud/alpha.key");
