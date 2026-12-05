@@ -61,3 +61,7 @@ Refus de remplacer une clé invalide ou absente lorsqu'un coffre existe. Initial
 ### Sauvegardes — copie chiffrée expérimentale
 
 API interne createEncryptedBackupCopy : copie V1 vérifiée vers un conteneur chiffré distinct, clé de récupération explicite, aucun fichier clair dans la destination, contrôle avant publication. Le lecteur/restaurateur détecte V1 et ce nouveau format enveloppe V2. Le manifeste interne reste V1 ; ce format n'est pas compatible avec le prototype V2 historique (branche conservée). Création V1 par défaut inchangée, pas de migration automatique ni de raccordement UI/CLI avant qualification. Test synthétique de restauration, mauvaise clé, altération et collision ajouté. Vérifier compilation, limites mémoire, permissions et course de destination. Ne jamais journaliser la clé.
+
+## Memory Cloud — concurrence documentaire
+
+Cible opérateur : maître cloud, copies locales facultatives, clients humains et IA via API. Pas de bascule de volume dans P1. Sérialisation des mutations par racine dans un processus Node, refus des écritures via instance read-only, détection du conflit lorsqu'une note a disparu, versions uniques et nettoyage des temporaires. Tests synthétiques ajoutés. Ce verrou ne couvre pas plusieurs processus ni les écritures externes. Le protocole de synchronisation hors ligne reste à concevoir et qualifier ; aucun transfert privé effectué.

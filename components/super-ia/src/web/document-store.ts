@@ -10,7 +10,7 @@
  * - corbeille récupérable (.trash/) ;
  * - aucun contenu n'est envoyé vers un fournisseur IA distant (recherche locale).
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, normalize, relative, resolve, sep } from "node:path";
 
@@ -73,7 +73,22 @@ export function extractTags(content: string, frontmatter: Record<string, string>
 }
 
 export class DocumentStore {
-  private constructor(readonly root: string) {}
+  private static writes = new Map<string, Promise<void>>();
+  private constructor(readonly root: string, private readonly readOnly = false) {}
+
+  private async mutate<T>(action: () => Promise<T>): Promise<T> {
+    if (this.readOnly) throw Object.assign(new Error("Coffre en lecture seule."), { status: 403 });
+    const previous = DocumentStore.writes.get(this.root) ?? Promise.resolve();
+    let release!: () => void;
+    const tail = new Promise<void>(resolve => { release = resolve; });
+    DocumentStore.writes.set(this.root, tail);
+    await previous;
+    try { return await action(); }
+    finally {
+      release();
+      if (DocumentStore.writes.get(this.root) === tail) DocumentStore.writes.delete(this.root);
+    }
+  }
 
   static async open(root: string): Promise<DocumentStore> {
     const real = await realpath(root).catch(async () => {
@@ -89,11 +104,12 @@ export class DocumentStore {
     const real = await realpath(root);
     const info = await lstat(real);
     if (!info.isDirectory() || info.isSymbolicLink()) throw Object.assign(new Error("Coffre invalide."), { status: 400 });
-    return new DocumentStore(real);
+    return new DocumentStore(real, true);
   }
 
   /** Résout un chemin relatif en restant strictement dans la racine ; refuse symlinks et traversées. */
   async safeResolve(rel: string): Promise<string> {
+    if (typeof rel !== "string" || /^[\\/]|^[A-Za-z]:|\0/.test(rel) || rel.split(/[/\\]/).includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
     const cleaned = normalize(String(rel || "")).replace(/^([/\\])+/, "");
     if (!cleaned || cleaned.includes("..")) throw Object.assign(new Error("Chemin refusé."), { status: 403 });
     const parts = cleaned.split(/[/\\]/);
@@ -108,7 +124,7 @@ export class DocumentStore {
         const info = await lstat(current);
         if (info.isSymbolicLink()) throw Object.assign(new Error("Lien symbolique refusé."), { status: 403 });
       } catch (e) {
-        if ((e as any)?.status === 403) throw e;
+        if ((e as any)?.code !== "ENOENT") throw e;
         // n'existe pas encore : acceptable pour une création
       }
     }
@@ -175,6 +191,10 @@ export class DocumentStore {
 
   /** Écriture atomique + versionnement ; signale un conflit si baseSha256 ne correspond plus. */
   async save(rel: string, content: string, baseSha256?: string): Promise<SaveResult> {
+    return this.mutate(() => this.saveUnlocked(rel, content, baseSha256));
+  }
+
+  private async saveUnlocked(rel: string, content: string, baseSha256?: string): Promise<SaveResult> {
     if (content.length > 500_000) throw Object.assign(new Error("Contenu trop long."), { status: 413 });
     const target = await this.safeResolve(rel);
     // ACCEPTANCE-01 : les dessins .canvas sont acceptés (créés/édités par le Canvas du Desktop) en plus des notes .md.
@@ -182,40 +202,53 @@ export class DocumentStore {
       throw Object.assign(new Error("Seules les notes Markdown (.md) et dessins (.canvas) sont acceptés."), { status: 400 });
     await mkdir(dirname(target), { recursive: true });
     let currentSha256: string | undefined;
+    let existing: string | undefined;
     try {
-      const existing = await readFile(target, "utf8");
+      existing = await readFile(target, "utf8");
       currentSha256 = sha256Of(existing);
-    } catch { /* nouveau fichier */ }
-    if (baseSha256 && currentSha256 && baseSha256 !== currentSha256) {
-      return { ok: false, path: rel, sha256: currentSha256, conflict: true, currentSha256 };
+    } catch (e) { if ((e as any)?.code !== "ENOENT") throw e; }
+    if (baseSha256 !== undefined && baseSha256 !== currentSha256) {
+      return { ok: false, path: rel, sha256: currentSha256 ?? "", conflict: true, currentSha256 };
     }
     // Version récupérable de l'ancien contenu.
     if (currentSha256) {
       const version = new Date().toISOString().replace(/[:.]/g, "-");
-      const versionPath = join(this.root, ".versions", rel, `${version}.md`);
+      const versionPath = await this.safeResolveInternal(join(".versions", rel, `${version}-${randomUUID().replace(/-/g, "")}.md`));
       await mkdir(dirname(versionPath), { recursive: true });
-      await writeFile(versionPath, await readFile(target, "utf8"), { encoding: "utf8", mode: 0o600 });
+      await writeFile(versionPath, existing!, { encoding: "utf8", mode: 0o600, flag: "wx" });
     }
-    const tmp = join(this.root, ".meta", `tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    await writeFile(tmp, content, { encoding: "utf8", mode: 0o600 });
-    await rename(tmp, target);
+    const tmp = await this.safeResolveInternal(join(".meta", `tmp-${randomUUID()}`));
+    try {
+      await writeFile(tmp, content, { encoding: "utf8", mode: 0o600, flag: "wx" });
+      await rename(tmp, target);
+    } finally { await rm(tmp, { force: true }); }
     await this.touchRecent(rel);
     return { ok: true, path: rel, sha256: sha256Of(content), conflict: false };
   }
 
   async create(rel: string, content = ""): Promise<SaveResult> {
-    const target = await this.safeResolve(rel);
-    try { await lstat(target); throw Object.assign(new Error("Existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status !== 409) { /* ok */ } else throw e; }
-    return this.save(rel, content);
+    return this.mutate(async () => {
+      const target = await this.safeResolve(rel);
+      try { await lstat(target); throw Object.assign(new Error("Existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.code !== "ENOENT") throw e; }
+      return this.saveUnlocked(rel, content);
+    });
   }
 
   async mkdir(rel: string): Promise<{ ok: boolean; path: string }> {
+    return this.mutate(() => this.mkdirUnlocked(rel));
+  }
+
+  private async mkdirUnlocked(rel: string): Promise<{ ok: boolean; path: string }> {
     const target = await this.safeResolve(rel);
     await mkdir(target, { recursive: true });
     return { ok: true, path: rel };
   }
 
   async rename(from: string, to: string): Promise<{ ok: boolean; from: string; to: string; linksRewritten: number }> {
+    return this.mutate(() => this.renameUnlocked(from, to));
+  }
+
+  private async renameUnlocked(from: string, to: string): Promise<{ ok: boolean; from: string; to: string; linksRewritten: number }> {
     const src = await this.safeResolve(from);
     const dst = await this.safeResolve(to);
     try { await lstat(dst); throw Object.assign(new Error("Destination existe déjà."), { status: 409 }); } catch (e) { if ((e as any)?.status === 409) throw e; }
@@ -263,6 +296,10 @@ export class DocumentStore {
   }
 
   async delete(rel: string): Promise<{ ok: boolean; trash: string }> {
+    return this.mutate(() => this.deleteUnlocked(rel));
+  }
+
+  private async deleteUnlocked(rel: string): Promise<{ ok: boolean; trash: string }> {
     const src = await this.safeResolve(rel);
     const trashRel = join(".trash", `${Date.now()}-${basename(rel)}`);
     const dst = await this.safeResolveInternal(trashRel);
@@ -284,6 +321,10 @@ export class DocumentStore {
   }
 
   async restore(trashRel: string): Promise<{ ok: boolean; path: string }> {
+    return this.mutate(() => this.restoreUnlocked(trashRel));
+  }
+
+  private async restoreUnlocked(trashRel: string): Promise<{ ok: boolean; path: string }> {
     if (!trashRel.startsWith(".trash/")) throw Object.assign(new Error("Chemin de corbeille invalide."), { status: 403 });
     const src = await this.safeResolveInternal(trashRel);
     // Chemin d'origine : sidecar prioritaire, repli legacy (basename à la racine).
@@ -326,7 +367,7 @@ export class DocumentStore {
   /** Restaure une ancienne version comme nouvelle sauvegarde versionnée (jamais d'écrasement silencieux). */
   async restoreVersion(rel: string, version: string): Promise<SaveResult> {
     await this.safeResolve(rel);
-    if (!/^[0-9T-]+Z?$/.test(version) && !/^\d{4}-\d{2}-\d{2}T/.test(version)) throw Object.assign(new Error("Version invalide."), { status: 400 });
+    if (!/^\d{4}-\d{2}-\d{2}T[0-9-]+Z(?:-[a-f0-9]{32})?$/.test(version)) throw Object.assign(new Error("Version invalide."), { status: 400 });
     const versionPath = join(this.root, ".versions", rel, `${version}.md`);
     const realVersion = await realpath(versionPath).catch(() => null);
     const versionsRoot = await realpath(join(this.root, ".versions"));
