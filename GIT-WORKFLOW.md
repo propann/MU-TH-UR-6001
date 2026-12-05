@@ -20,3 +20,7 @@
 Aucun force-push, aucune suppression distante sans validation. Sauvegarde Git vérifiée avant consolidation. Les profils matériels sont des configurations, non des branches permanentes. Les données privées restent hors Git. Les règles P0 priment sur toute publication.
 
 Voir AGENTS.md et RELEASE-POLICY.md.
+
+## Discipline multimachine — décision opérateur du 5 décembre 2026
+
+GitHub est la référence commune du développement. Chaque machine inventorie ses clones, worktrees, changements suivis et non suivis, commits locaux et branches non poussées. Avant mission : fetch et identification du SHA de base ; après chaque lot cohérent : commit et push sur une branche de mission autorisée, après contrôle P0. Aucun travail utile ne doit rester uniquement local. Ne jamais utiliser git add -A sans revue, force-push, reset destructif ou suppression de branche sans autorisation. Les conflits et travaux non publiables sont signalés ; ils restent dans une sauvegarde privée jusqu'à résolution. Ne jamais pousser clés, données personnelles, coffres, bases runtime, modèles, captures privées ou historiques financiers. En cas de dépôt public, appliquer les règles P0 avant tout push. Les branches protégées restent soumises à revue et qualification. Chaque rapport indique machine, SHA, branche, état du push, tests et reste local éventuel (sans contenu sensible).

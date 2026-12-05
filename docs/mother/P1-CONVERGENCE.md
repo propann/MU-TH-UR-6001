@@ -65,3 +65,11 @@ API interne createEncryptedBackupCopy : copie V1 vérifiée vers un conteneur ch
 ## Memory Cloud — concurrence documentaire
 
 Cible opérateur : maître cloud, copies locales facultatives, clients humains et IA via API. Pas de bascule de volume dans P1. Sérialisation des mutations par racine dans un processus Node, refus des écritures via instance read-only, détection du conflit lorsqu'une note a disparu, versions uniques et nettoyage des temporaires. Tests synthétiques ajoutés. Ce verrou ne couvre pas plusieurs processus ni les écritures externes. Le protocole de synchronisation hors ligne reste à concevoir et qualifier ; aucun transfert privé effectué.
+
+## Suite opérateur — qualification machine par machine et discipline Git
+
+Après convergence, inventaire et qualification de chaque nœud (voir MACHINE-QUALIFICATION.md). Tout travail de développement publiable doit être commité et poussé depuis chaque machine sur GitHub, avec contrôle P0 préalable. Les données réelles restent dans le cloud privé, non dans Git. Aucun accès aux clones locaux effectué depuis ce lot.
+
+## Memory Sync — planificateur candidat
+
+Inventaire SHA256 en lecture seule et comparaison à trois états (base commune vérifiée, local, maître). Détection des conflits, suppressions à valider, exclusion des états techniques et clés usuelles. Aucun transfert, aucun effacement, aucune API publique ajoutée. Les manifestes sont privés. Le scan n'est pas un snapshot transactionnel ; revalider les empreintes avant toute future application. Les tests restent à exécuter.
