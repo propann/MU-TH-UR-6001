@@ -764,7 +764,7 @@ export default function App() {
         {space === 'watch' && currentState === 'active' && <WatchSpace />}
         {space === 'watch' && currentState !== 'active' && <Planned label="Watch" state={currentState} />}
         {space === 'link' && currentState === 'active' && <LinkSpace />}
-        {space === 'system' && currentState === 'active' && <ConnectSpace />}
+        {space === 'system' && currentState === 'active' && <ConnectSpace onNavigate={(s) => setSpace(s as Space)} />}
         {space === 'system' && currentState !== 'active' && <Planned label="System" state={currentState} />}
         {space === 'fleet' && <ResourceCenterSpace />}
         {space === 'settings' && <SettingsSpace />}

@@ -40,19 +40,28 @@ function machineIcon(m: Machine): string {
   return '🖥️'; // fixe
 }
 
+/** État réel : hors ligne (heartbeat périmé) ; dégradé = approuvée mais worker NOVPN ou heartbeat dégradé ; sinon connectée. */
+function connState(m: Machine): 'offline' | 'degraded' | 'online' {
+  if (m.revoked) return 'offline';
+  if (!m.online) return 'offline';
+  if (m.approved && m.novpn && !m.novpn.connected) return 'degraded';
+  return 'online';
+}
+
 function StateChips({ m }: { m: Machine }) {
+  const cs = connState(m);
   return (
     <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-      <span className={`badge ${m.online ? 'ok' : 'err'}`}>{m.online ? 'CONNECTÉE' : 'HORS LIGNE'}</span>
+      <span className={`badge ${cs === 'online' ? 'ok' : cs === 'degraded' ? 'planned' : 'err'}`}>{cs === 'online' ? 'CONNECTÉE' : cs === 'degraded' ? 'DÉGRADÉE' : 'HORS LIGNE'}</span>
       <span className={`badge ${m.authenticated ? 'ok' : 'err'}`}>AUTHENTIFIÉE</span>
       <span className={`badge ${m.approved ? 'ok' : 'planned'}`}>{m.approved ? 'APPROUVÉE' : 'EN ATTENTE'}</span>
       {m.revoked && <span className="badge err">RÉVOQUÉE</span>}
-      <span className={`badge ${m.computeReady ? 'ok' : 'planned'}`}>{m.computeReady ? 'DISPONIBLE POUR LE CALCUL' : 'CALCUL INDISPONIBLE'}</span>
+      <span className={`badge ${m.computeReady ? 'ok' : 'planned'}`}>{m.computeReady ? 'CALCUL OK' : 'CALCUL INDISPONIBLE'}</span>
     </div>
   );
 }
 
-export default function ConnectSpace() {
+export default function ConnectSpace({ onNavigate }: { onNavigate?: (s: string) => void }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [selected, setSelected] = useState<Machine | null>(null);
@@ -100,16 +109,22 @@ export default function ConnectSpace() {
   };
 
   const machines = overview?.machines ?? [];
-  const online = machines.filter((m) => m.online).length;
-  const offline = machines.length - online;
+  // Actives = non révoquées ; historique replié = révoquées (identités annulées, selftests).
+  const active = machines.filter((m) => !m.revoked);
+  const history = machines.filter((m) => m.revoked);
+  const online = active.filter((m) => m.online).length;
+  const offline = active.length - online;
 
   return (
     <div>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ margin: 0 }}>Machines</h1>
-        <div className="row" style={{ gap: 10 }}>
+        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <h1 style={{ margin: 0 }}>Machines</h1>
           <span className="badge ok">{online} en ligne</span>
           <span className="badge err">{offline} hors ligne</span>
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          {onNavigate && <button onClick={() => onNavigate('fleet')}>Resource Center →</button>}
           <details style={{ position: 'relative' }}>
             <summary className="primary" style={{ cursor: 'pointer', padding: '4px 10px', borderRadius: 6 }}>+ Ajouter une machine</summary>
             <div className="panel" style={{ position: 'absolute', right: 0, zIndex: 10, minWidth: 320, marginTop: 6 }}>
@@ -130,14 +145,9 @@ export default function ConnectSpace() {
       </div>
       {error && <p className="error">{error}</p>}
       {status && <p className="muted">{status}</p>}
-      <p className="muted" style={{ fontSize: 11 }}>Coordinateur NOVPN : {overview?.coordinator.url} — {overview?.coordinator.reachable ? 'atteignable' : 'indisponible'} · actualisation auto 5 s</p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12, marginTop: 10 }}>
-        {machines.map((m) => {
-          const res = m.resources ?? {};
-          const caps = m.capabilities ?? {};
-          const ramTotal = Number(res.ramTotalBytes ?? (caps.ramMiB ? Number(caps.ramMiB) * 1048576 : NaN));
-          const ramFree = Number(res.ramFreeBytes ?? NaN);
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12, marginTop: 10 }}>
+        {active.map((m) => {
           return (
             <button key={m.id + (m.fingerprint ?? '')} className="panel" style={{ textAlign: 'left', cursor: 'pointer', border: selected?.fingerprint === m.fingerprint ? '1px solid var(--green)' : undefined }} onClick={() => setSelected(m)}>
               <div className="row" style={{ alignItems: 'center', gap: 10 }}>
@@ -147,17 +157,27 @@ export default function ConnectSpace() {
                   {m.self && <span className="badge planned" style={{ marginLeft: 6 }}>LOCAL</span>}
                   <p className="muted" style={{ margin: '2px 0', fontSize: 12 }}>{m.ip ?? '—'} · {m.os ?? '—'}</p>
                 </div>
-                <span className={`badge ${m.online ? 'ok' : 'err'}`}>{m.online ? '●' : '○'}</span>
+                <span className={`badge ${connState(m) === 'online' ? 'ok' : connState(m) === 'degraded' ? 'planned' : 'err'}`}>{connState(m) === 'online' ? '●' : connState(m) === 'degraded' ? '◐' : '○'}</span>
               </div>
-              <StateChips m={m} />
               <p className="muted" style={{ fontSize: 11, margin: '6px 0 0' }}>
-                {String(res.cpuModel ?? caps.cpu ?? 'CPU —')} · {ramTotal ? `${fmtBytes(ramFree)} libres / ${fmtBytes(ramTotal)}` : 'RAM —'}
-                {caps.gpu ? ` · ${caps.gpu}` : ''}
+                {m.os ?? '—'}{m.ip ? ` · ${m.ip}` : ''} · {connState(m) === 'online' ? 'connectée' : connState(m) === 'degraded' ? 'dégradée' : 'hors ligne'}
+                {m.computeReady ? ' · calcul OK' : ''}
               </p>
             </button>
           );
         })}
       </div>
+
+      {history.length > 0 && (
+        <details style={{ marginTop: 12 }}>
+          <summary className="muted" style={{ fontSize: 12 }}>Historique — identités révoquées et tests ({history.length})</summary>
+          {history.map((m) => (
+            <p key={m.id + (m.fingerprint ?? '')} className="muted" style={{ fontSize: 11, margin: '4px 0' }}>
+              {m.labels.join(', ') || m.id} · {m.id} · empreinte {(m.fingerprint ?? '').slice(0, 16)}… · révoquée
+            </p>
+          ))}
+        </details>
+      )}
 
       {selected && (
         <div className="panel" style={{ marginTop: 14 }}>
