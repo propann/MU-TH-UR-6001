@@ -1,5 +1,7 @@
 # IA, mémoire et Obsidian
 
+La [référence Mother 1.15.0](mother/README.md) décrit le code actuel ; ce guide conserve le contexte de la migration historique.
+
 ## Interface et exploitation
 
 Obsidian est l'interface principale. SuperIA Bridge fournit chat, mémoire,
@@ -19,10 +21,8 @@ Windows ne sont pas découverts automatiquement. Il faut d'abord inventorier leu
 moteur et définir le raccordement ; aucun poids ne doit être synchronisé par Drive.
 
 La recherche dans les notes, la mémoire et l'historique restent locaux. Le
-fournisseur Mistral, lorsqu'il est choisi explicitement depuis la configuration
-privée, utilise sa clé de fournisseur ; cette clé n'a aucun rapport avec l'ancien
-code d'entrée. Le contexte documentaire et la mémoire locale sont exclus des
-requêtes Mistral, y compris si un client tente de les activer.
+serveur chat actuel refuse les fournisseurs distants, y compris Mistral. Les
+anciens réglages de fournisseur ne constituent pas une autorisation actuelle.
 
 Référence de stabilité : [incident IA du 12 novembre](INCIDENT-IA-2026-11-12.md).
 
@@ -51,7 +51,7 @@ inclut une copie cohérente de SQLite.
 Piper est installé avec la voix française SIWIS ; le son est produit sur le
 serveur et lu sur le client. La lecture automatique est optionnelle et le bouton
 Silence interrompt la lecture. Aucune réinstallation n'est nécessaire pour la
-migration. Voir le [guide technique du composant](../../../serveur-local/worktrees/super-ia-obsidian-memory/docs/MEMOIRE_OBSIDIAN.md).
+migration. Voir le [guide technique du composant](../components/super-ia/docs/MEMOIRE_OBSIDIAN.md).
 
 ## Contrôles
 

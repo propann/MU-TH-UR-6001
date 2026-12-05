@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { execFile } from "node:child_process";
@@ -9,6 +9,7 @@ import { scanRepository } from "../dist/core/repository-scanner.js";
 import { createTask } from "../dist/core/task-store.js";
 import { executeVibeTask } from "../dist/agents/vibe-executor.js";
 
+import { prepareAgentSandbox } from "../dist/agents/sandbox-preflight.js";
 const execFileAsync = promisify(execFile);
 
 async function git(cwd, ...args) {
@@ -45,7 +46,7 @@ exit 97
   await chmod(path, 0o755);
 }
 
-test("Vibe requires an explicit budget and masks ignored secrets inside Bubblewrap", async () => {
+test("Vibe real execution is refused; preview budget and independent secret masking remain enforced", async () => {
   const parent = await mkdtemp(join(tmpdir(), "superia-vibe-"));
   const root = join(parent, "repo");
   const home = join(parent, "home");
@@ -78,46 +79,18 @@ printf '%s\n' '{"type":"assistant","content":"fake-vibe-completed"}'
     const scan = await scanRepository(root);
     const task = await createTask(scan, "Analyser le dépôt avec Vibe sans shell");
 
-    await assert.rejects(
-      () => executeVibeTask(root, task.id, { mode: "plan", timeoutMs: 10_000 }),
-      /plafond explicite --max-price/,
-    );
-
-    const result = await executeVibeTask(root, task.id, { mode: "plan", timeoutMs: 10_000, maxPriceUsd: 0.25 });
-    assert.ok("process" in result);
-    assert.equal(result.process.status, "completed");
-    assert.equal(result.securityPreflight.status, "passed");
-    assert.equal(result.sandboxPreflight.status, "active");
-    assert.equal(result.sandboxPreflight.workspaceAccess, "read-only");
-    assert.equal(result.process.sandbox?.engine, "bubblewrap");
-    assert.equal(result.process.sandbox?.network, "host");
-    assert.equal(result.process.sandbox?.maskedPaths.some((item) => item.path === join(root, ".env")), true);
-    assert.equal(result.securityPreflight.findings, 0);
-    assert.ok(result.securityPreflight.reportPath);
-    assert.equal(result.parsedEvents, 1);
-    assert.equal(result.invalidEventLines, 0);
-    assert.equal(result.args[result.args.indexOf("--prompt") + 1], "");
-    assert.ok(result.args.includes("--trust"));
-    assert.equal(result.args[result.args.indexOf("--agent") + 1], "plan");
-    assert.equal(result.args[result.args.indexOf("--disabled-tools") + 1], "bash*");
-    assert.equal(result.args[result.args.indexOf("--max-price") + 1], "0.25");
-    assert.ok(!result.args.includes("--auto-approve"));
-    assert.ok(!result.args.includes("--yolo"));
-    assert.match(await readFile(result.lastMessagePath, "utf8"), /fake-vibe-completed/);
-
-    const bwrap = await readFile(bwrapArguments, "utf8");
-    assert.match(bwrap, /--new-session/);
-    assert.match(bwrap, /--clearenv/);
-    assert.ok(bwrap.includes(root));
-    assert.ok(bwrap.includes("/home/superia"));
-    assert.ok(bwrap.includes("/dev/null"));
-    assert.ok(bwrap.includes(join(root, ".env")));
-    assert.doesNotMatch(bwrap, /--unshare-net/);
-
-    await assert.rejects(
-      () => executeVibeTask(root, task.id, { mode: "build", dryRun: true }),
-      /worktree/,
-    );
+    for (const options of [{mode:"plan"},{mode:"plan",maxPriceUsd:0.25}]) await assert.rejects(() => executeVibeTask(root, task.id, options), /Politique IA locale : exécution distante interdite/);
+    const preview = await executeVibeTask(root, task.id, {mode:"plan",dryRun:true,maxPriceUsd:0.25});
+    assert.equal(preview.securityPreflight.status,"not-run-dry-run");
+    assert.equal(preview.sandboxPreflight.status,"not-run-dry-run");
+    assert.equal(preview.args[preview.args.indexOf("--max-price")+1],"0.25");
+    assert.ok(!preview.args.includes("--yolo"));
+    await assert.rejects(() => executeVibeTask(root, task.id, {mode:"plan",dryRun:true,maxPriceUsd:6}), /budget Vibe/);
+    const sandbox = await prepareAgentSandbox({projectId:"test-project",taskId:task.id,provider:"mistral-vibe",mode:"plan",workspaceRoot:root});
+    assert.equal(sandbox.preflight.status,"active");
+    assert.ok(sandbox.sandbox.maskedPaths.some(item => item.path === join(root,".env")));
+    await assert.rejects(access(bwrapArguments),{code:"ENOENT"});
+    await assert.rejects(() => executeVibeTask(root, task.id, {mode:"build",dryRun:true}), /worktree/);
   } finally {
     process.env.PATH = oldPath;
     if (oldHome === undefined) delete process.env.SUPERIA_HOME;

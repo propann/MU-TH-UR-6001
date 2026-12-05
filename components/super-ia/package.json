@@ -7,7 +7,7 @@
     "superia": "dist/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/build-info.mjs",
     "dev": "node server.ts",
     "start": "node server.ts",
     "test": "npm run build && node --test tests/*.test.mjs",
@@ -27,7 +27,8 @@
     "matrix": "npm run build --silent && node dist/index.js matrix",
     "web": "npm run build --silent && node dist/index.js web",
     "notify": "npm run build --silent && node dist/index.js notify status",
-    "safety": "npm run build --silent && node dist/index.js safety status"
+    "safety": "npm run build --silent && node dist/index.js safety status",
+    "build:local": "node scripts/build-local-all.mjs"
   },
   "engines": {
     "node": ">=22.5"
@@ -36,5 +37,9 @@
   "devDependencies": {
     "@types/node": "^26.2.0",
     "typescript": "^5.8.3"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6",
+    "libraw-wasm": "^1.6.0"
   }
 }

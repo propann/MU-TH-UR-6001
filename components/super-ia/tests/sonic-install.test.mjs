@@ -15,7 +15,10 @@ test('installation explicite, plan, conflit et sauvegarde',async()=>{
  const {plan}=await installSonic(args);
  assert.equal(plan['sonic-engine.html'].before,null);
  await assert.rejects(installSonic({...args,apply:true,expected:{}}));
- const expected=Object.fromEntries(Object.entries(plan).map(([k,v])=>[k,v.before]));
+ const expected=plan;
+ await writeFile(join(sourceRoot,'main.js'),'changed after approval');
+ await assert.rejects(installSonic({...args,apply:true,expected}),/Empreintes/);
+ await writeFile(join(sourceRoot,'main.js'),'new main.js');
  const result=await installSonic({...args,apply:true,expected});
  assert.equal(await readFile(join(result.backup,'main.js'),'utf8'),'old main.js');
  assert.equal(await readFile(join(target,'data.json'),'utf8'),'secret local');

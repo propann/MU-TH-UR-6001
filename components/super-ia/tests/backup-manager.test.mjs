@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createControlBackup,
+  createEncryptedBackupCopy,
   listControlBackups,
   restoreControlBackup,
   verifyControlBackup,
@@ -206,4 +207,39 @@ test("offline recovery drill compares durable data and removes its temporary cop
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+ test("legacy backup refuses symbolic links even when content matches", { skip: process.platform === "win32" }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "superia-backup-link-"));
+  try {
+    const control = await openControlPlane(root); control.close();
+    const backup = await createControlBackup(root);
+    const path = join(backup.directory, "events.jsonl");
+    const outside = join(root, "outside.jsonl");
+    await writeFile(outside, await readFile(path));
+    await rm(path); await symlink(outside, path);
+    assert.equal((await verifyControlBackup(backup.directory)).valid, false);
+    await assert.rejects(restoreControlBackup(backup.directory, join(root, "restored")), /Sauvegarde invalide/);
+  } finally { await rm(root, {recursive:true,force:true}); }
+ });
+
+test("encrypted copy preserves V1 and restores only with explicit recovery key", async () => {
+ const root=await mkdtemp(join(tmpdir(),"mother-encrypted-copy-"));
+ try {
+  const home=join(root,"source"), control=await openControlPlane(home);control.close();
+  const backup=await createControlBackup(home);
+  const key=(await import("node:crypto")).randomBytes(32);
+  const target=join(root,"encrypted");
+  await createEncryptedBackupCopy(backup.directory,target,key);
+  assert.equal((await verifyControlBackup(backup.directory)).valid,true);
+  assert.equal((await verifyControlBackup(target,key)).valid,true);
+  await assert.rejects(verifyControlBackup(target),/clé de récupération/i);
+  await assert.rejects(verifyControlBackup(target,Buffer.alloc(32)));
+  await assert.rejects(stat(join(target,"control.sqlite")),/ENOENT/);
+  const result=await restoreControlBackup(target,join(root,"restored"),()=>new Date(),key);
+  assert.equal(result.receipt.backupId,backup.manifest.id);
+  await assert.rejects(createEncryptedBackupCopy(backup.directory,target,key),/cible existe déjà/);
+  const blob=join(target,"events.jsonl.gcm");const bytes=await readFile(blob);bytes[0]^=1;await writeFile(blob,bytes);
+  assert.equal((await verifyControlBackup(target,key)).valid,false);
+ } finally {await rm(root,{recursive:true,force:true});}
 });

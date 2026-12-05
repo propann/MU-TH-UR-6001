@@ -1,0 +1,3 @@
+# Modulations LFO — profil candidat
+
+Sous-grammaire fermée : sine ou cosine, range(min,max), puis slow ou fast (0,125–32). Bornes propres à gain, pan, lpf, hpf, room, delay ; aucune fonction libre, callback ou accès à des propriétés arbitraires. Les valeurs sont positives et la plage ordonnée. Les recettes navigateur vérifient la production de signal et STOP, pas encore l'amplitude ni la phase de la modulation. Les sliders numériques ne doivent pas écraser un paramètre modulé. Les autres formes (rand, modulation imbriquée, every, FM avancée) restent à qualifier. Les prompts Mother et le coffre ne sont pas modifiés dans ce lot.

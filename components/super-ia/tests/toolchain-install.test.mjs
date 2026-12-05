@@ -22,7 +22,7 @@ test("toolchain manifest has coherent profiles and never installs a local model"
 test("user tool bootstrap dry-run is non destructive and covers the full profile", async () => {
   const home = await mkdtemp(join(tmpdir(), "superia-tool-dry-"));
   try {
-    const { stdout } = await execFileAsync("bash", ["install/tools/bootstrap-user-tools.sh", "--profile", "full", "--dry-run", "--no-modify-path"], {
+    const { stdout } = await execFileAsync("bash", ["install/tools/bootstrap-user-tools.sh", "--profile", "full", "--dry-run", "--no-modify-path", "--force"], {
       env: { ...process.env, HOME: home }, maxBuffer: 1024 * 1024,
     });
     for (const expected of ["@openai/codex", "mistral-vibe", "@google/gemini-cli", "@qwen-code/qwen-code", "opencode-ai", "aider-chat", "mini-swe-agent", "@anthropic-ai/claude-code"]) {

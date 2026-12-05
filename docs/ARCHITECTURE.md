@@ -3,6 +3,10 @@
 État des sources et déclarations relu le 21 novembre 2026. Le guide
 [Obsidian](OBSIDIAN.md) décrit le déploiement et les tests côté utilisateur.
 
+## Évolution décidée le 26 novembre 2026
+
+Voir [ADR écosystème local](ADR-2026-11-26-ECOSYSTEME-LOCAL.md) pour la cible à trois plugins indépendants, Pop!_OS principal, Windows inférence additionnelle et MCP optionnel. Les sections suivantes décrivent l'existant du 21 novembre, non la cible.
+
 ## Répartition des responsabilités
 
 | Fonction | Responsable actuel | Limite |

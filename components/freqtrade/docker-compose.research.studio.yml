@@ -1,0 +1,17 @@
+# Explicit opt-in; use with docker-compose.research.yml and dashboard profile.
+# The same isolated research volume is writable; no trading volume or credentials.
+services:
+  dashboard:
+    environment:
+      QUANT_BACKTEST_STUDIO: "1"
+      TZ: UTC
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+    # Reserve host capacity for Obsidian, Mother and other services.
+    cpus: 2
+    mem_limit: 4g
+    pids_limit: 256
+    volumes:
+      - research:/freqtrade/user_data:rw

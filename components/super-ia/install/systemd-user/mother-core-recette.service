@@ -1,0 +1,22 @@
+# NETWORK-09B — persistance recette (PRÉPARÉ, NE PAS ACTIVER sans validation opérateur).
+# Mother Core de recette : 127.0.0.1:3220, controlHome isolé hors Git.
+[Unit]
+Description=Mother Core (recette NETWORK-09B) — 127.0.0.1:3220
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/azoth/n06a-convergence/components/super-ia
+Environment=MOTHER_CONTROL_HOME=/home/azoth/.local/share/mother-recette
+ExecStart=/home/azoth/.local/bin/node dist/index.js web serve --port 3220 --host 127.0.0.1
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+# Journaux bornés côté journald (vacuum) ; health check :
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5; do curl -sf http://127.0.0.1:3220/healthz && exit 0; sleep 1; done; exit 1'
+
+[Install]
+WantedBy=default.target

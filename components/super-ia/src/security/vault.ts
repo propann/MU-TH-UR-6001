@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, writeFile, lstat, link, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { ensureControlHome } from "../control/home.js";
 
@@ -100,22 +100,34 @@ export function maskSecret(secret: string): string {
 export async function ensureVaultMasterKey(root?: string): Promise<Buffer> {
   const home = await ensureControlHome(root);
   const dir = credentialsDir(home.root);
-  await mkdir(dir, { recursive: true });
-  await chmod(dir, 0o700).catch(() => {});
-
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  const dirStat = await lstat(dir);
+  if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) throw new Error("Répertoire de clés invalide");
+  await chmod(dir, 0o700);
   const keyPath = keyFilePath(home.root);
-  try {
+  const readExisting = async (): Promise<Buffer> => {
+    const st = await lstat(keyPath);
+    if (!st.isFile() || st.isSymbolicLink()) throw new Error("Clé maître : fichier non régulier");
     const raw = await readFile(keyPath);
-    if ((raw as any).length === 32 || (raw as any).byteLength === 32) return raw as unknown as Buffer;
-  } catch (error: any) {
-    if (error?.code !== "ENOENT") throw error;
-  }
-
-  // Generate 32 cryptographically secure bytes
-  const newKey = randomBytes(32) as unknown as Buffer;
-  await writeFile(keyPath, newKey as any);
-  await chmod(keyPath, 0o600).catch(() => {});
-  return newKey;
+    if (raw.byteLength !== 32) throw new Error("Clé maître invalide : récupération requise, remplacement interdit");
+    await chmod(keyPath, 0o600);
+    return raw as unknown as Buffer;
+  };
+  try { return await readExisting(); }
+  catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+  // Une clé absente avec un coffre existant est une perte de clé, pas une initialisation.
+  try {
+    await lstat(vaultFilePath(home.root));
+    throw new Error("Clé maître absente : coffre existant, récupération requise");
+  } catch (error: any) { if (error?.code !== "ENOENT") throw error; }
+  // Publication atomique sans écrasement : les créations concurrentes lisent la même clé.
+  const temp = join(dir, ".vault-key-" + Array.from(randomBytes(16)).map(b=>b.toString(16).padStart(2,"0")).join(""));
+  try {
+    await writeFile(temp, randomBytes(32) as any, { mode: 0o600, flag: "wx" });
+    try { await link(temp, keyPath); }
+    catch (error: any) { if (error?.code !== "EEXIST") throw error; }
+    return await readExisting();
+  } finally { await unlink(temp).catch((error: any) => { if (error?.code !== "ENOENT") throw error; }); }
 }
 
 export async function loadVaultStore(root?: string): Promise<{ path: string; store: VaultStore }> {
@@ -124,13 +136,12 @@ export async function loadVaultStore(root?: string): Promise<{ path: string; sto
   try {
     const raw = await readFile(path, "utf8");
     const parsed = JSON.parse(raw) as VaultStore;
-    if (parsed && parsed.schemaVersion === 1 && typeof parsed.entries === "object") {
+    if (parsed && parsed.schemaVersion === 1 && parsed.entries && typeof parsed.entries === "object" && !Array.isArray(parsed.entries)) {
       return { path, store: parsed };
     }
+    throw new Error("Coffre de clés invalide : récupération requise");
   } catch (error: any) {
-    if (error?.code !== "ENOENT") {
-      console.warn("Erreur lecture vault.enc, réinitialisation:", error);
-    }
+    if (error?.code !== "ENOENT") throw error;
   }
 
   const emptyStore: VaultStore = {

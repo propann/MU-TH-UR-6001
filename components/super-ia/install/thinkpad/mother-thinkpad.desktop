@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Mother Desktop (ThinkPad)
+Comment=Cockpit local Mother OS V2 — http://127.0.0.1:3230/desktop
+Exec=/usr/bin/env sh -c 'xdg-open http://127.0.0.1:3230/desktop'
+Type=Application
+Categories=Utility;Development;
+Terminal=false

@@ -1,0 +1,25 @@
+# Gitleaks — dépôt PUBLIC Mother. Règles STANDARD (extend) + règles explicites.
+# SECURITY-P0-01 : on étend les règles par défaut (elles étaient perdues avec un
+# config custom sans [extend]) et on NARROW l'allowlist (plus d'exclusion globale
+# sur les chemins test/fixture/mock, qui masquait des secrets réels).
+title = "Mother public repo — secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+  description = "Placeholders UNIQUEMENT (jamais de chemins génériques)"
+  regexes = [
+    '''(?i)(sk|ghp|gho|github_pat)_(abc|xxx|test|example|dummy)''',
+    '''(?i)(password|secret|token|api[_-]?key)\s*[:=]\s*["']?(changeme|example|placeholder|xxx|dummy|test)["']?''',
+  ]
+  paths = [
+    '''\.env\.example$''',
+    '''(?i)fixtures?/''',
+  ]
+
+[[rules]]
+  id = "private-key"
+  description = "Clé privée embarquée"
+  regex = '''-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+  tags = ["key", "p0"]

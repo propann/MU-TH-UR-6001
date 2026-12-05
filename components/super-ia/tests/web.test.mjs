@@ -104,7 +104,7 @@ test("web dashboard stays local, direct and read-only", async () => {
   try {
     const now = new Date().toISOString();
     await saveMachine({ id: "pi5", label: "Pi 5", platform: "linux", transport: "ssh", host: "192.0.2.10", port: 22, user: "azoth", enabled: true, authMode: "key", shell: "bash", sessionName: "super-agent-pi", notes: "test", createdAt: now, updatedAt: now }, env.home);
-    await saveConnection({ id: "test-ai", label: "IA de test", kind: "cli-session", enabled: false, authMode: "session", command: "test-ai", args: [], requiredEnv: [], notes: "test", createdAt: now, updatedAt: now }, env.home);
+    await saveConnection({ id: "test-ai", label: "IA de test", kind: "local-endpoint", providerId:"ollama", baseUrl:"http://127.0.0.1:11434", enabled: false, authMode: "none", args: [], requiredEnv: [], notes: "test", createdAt: now, updatedAt: now }, env.home);
     assert.equal((await fetch(`${base}/healthz`)).status,200);
     await assert.rejects(stat(join(env.home,'web','access.token')),error=>error.code==='ENOENT');
     for(const [path,method] of [['/login','GET'],['/session','POST'],['/logout','POST']]) {
@@ -114,7 +114,8 @@ test("web dashboard stays local, direct and read-only", async () => {
     assert.equal(page.status, 200);
     const pageHtml = await page.text();
     assert.match(pageHtml, /AZOTH/);
-    assert.match(pageHtml, /Mistral API/);
+    assert.match(pageHtml, /INFÉRENCE LOCALE/);
+    assert.doesNotMatch(pageHtml, /Mistral API|mistralConfig/);
     assert.match(pageHtml, /Utiliser Obsidian avec citations/);
     assert.match(pageHtml, /Profil stable : 0,6 avec raisonnement, 0,7 sans/);
     assert.doesNotMatch(pageHtml, /id="temperature"/);
@@ -123,7 +124,11 @@ test("web dashboard stays local, direct and read-only", async () => {
     assert.equal(matrixPage.status, 200);
     const matrixHtml = await matrixPage.text();
     assert.match(matrixHtml, /SUPER IA \/\/ CONTROL MATRIX/);
-    assert.match(matrixHtml, /CONFIGURER MISTRAL/);
+    assert.doesNotMatch(matrixHtml, /CONFIGURER MISTRAL|id="credentials-modal"/);
+    for (const [path,method] of [["/api/credentials","GET"],["/api/credentials/save","POST"],["/api/credentials/delete","POST"],["/api/credentials/set-mode","POST"]]) {
+      assert.equal((await fetch(base+path,{method})).status,410);
+    }
+    assert.equal((await fetch(base+"/api/agent/order",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({order:"test"})})).status,501);
     assert.match(matrixHtml, /console-preview/);
 
     const vaultStatus = await fetch(`${base}/api/vault/status`, { headers: {} });
@@ -205,7 +210,7 @@ test("remote listening is refused unless explicitly enabled",async()=>{
   await assert.rejects(()=>startWebServer({host:'0.0.0.0',port:0}),/refuse toute écoute hors boucle locale/);
 });
 
-test("Mistral never receives requested Obsidian vault context", async () => {
+test("Mistral is refused before any upstream request or Obsidian disclosure", async () => {
   const env = await fixture();
   const inbox = join(env.vault, "Inbox");
   await saveEncryptedApiKey("mistral", "test-key-never-sent", { root: env.home });
@@ -217,15 +222,11 @@ test("Mistral never receives requested Obsidian vault context", async () => {
     readiness: async (root) => readiness(root),
   });
   const originalFetch = globalThis.fetch;
-  let upstreamBody;
+  let upstreamCalls = 0;
   try {
-    globalThis.fetch = async (input, init) => {
-      assert.equal(String(input), "https://api.mistral.ai/v1/chat/completions");
-      upstreamBody = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({
-        choices: [{ message: { content: "Réponse distante." } }],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-      }), { status: 200, headers: { "content-type": "application/json" } });
+    globalThis.fetch = async () => {
+      upstreamCalls++;
+      throw new Error("Unexpected upstream request");
     };
     const response = await fetch(`http://${server.host}:${server.port}/api/chat`, {
       method: "POST",
@@ -237,10 +238,9 @@ test("Mistral never receives requested Obsidian vault context", async () => {
         messages: [{ role: "user", content: "Ollama Obsidian" }],
       }),
     });
-    assert.equal(response.status, 200);
-    assert.ok(upstreamBody);
-    assert.doesNotMatch(JSON.stringify(upstreamBody.messages), /Référence locale|Obsidian travaillent ensemble/);
-    assert.equal(upstreamBody.messages.some((message) => message.role === "system"), false);
+    assert.equal(response.status, 403);
+    assert.equal(upstreamCalls, 0);
+    assert.match(await response.text(), /fournisseur distant interdit/);
   } finally {
     globalThis.fetch = originalFetch;
     await server.close();

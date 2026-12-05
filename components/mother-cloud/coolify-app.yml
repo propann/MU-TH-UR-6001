@@ -1,0 +1,37 @@
+# Configuration de l'application Coolify « mother-cloud » (FIX-CLOUD-01)
+# Projet Coolify dédié (ne pas toucher aux apps existantes : seve-gateway, n8n x2...).
+# PLAN PRÉSENTÉ — le redéploiement IONOS est effectué par l'opérateur. AUCUN secret ici.
+
+resource:
+  name: mother-cloud
+  type: docker-compose
+  source: github.com/propann/MU-TH-UR-6001
+  branch: feat/mother-cloud-coolify
+  base_directory: /components/mother-cloud        # Erreur 1 f73274c résolue ici
+  docker_compose_location: /docker-compose.yml    # relatif au Base Directory
+
+domains:
+  - mu-th-ur-6001.duckdns.org                     # DNS A -> 87.106.53.52 (vérifié), TLS Let's Encrypt via Traefik/Coolify
+
+# ── Variables Coolify (cases EXACTES) ──────────────────────────────────────────
+# Colonne "Key"          | Value                    | Available at Buildtime | Available at Runtime | Is Literal | Is Multiline
+# MOTHER_ALLOWED_HOSTS   | mother-core              | oui                    | oui                  | non        | non
+# MOTHER_RAG_LEXICAL_ONLY| 1                        | oui                    | oui                  | non        | non
+# WG_SERVERURL           | wg.invalid (défaut)      | oui                    | oui (profil vpn)     | non        | non
+# WG_SERVERPORT          | 51820                    | oui                    | oui (profil vpn)     | non        | non
+# WG_PEERS               | thinkpad,node-001,node-002| oui                  | oui (profil vpn)     | non        | non
+# MOTHER_GATEWAY_BASIC_HASH | <hash bcrypt>          | NON (jamais en build)  | oui                  | non        | non   ← SECRET
+# RESTIC_PASSWORD        | <mot de passe restic>    | NON (jamais en build)  | oui (profil backup)  | non        | non   ← SECRET
+#
+# Règle : le compose s'interpole et se construit avec un build-time.env SANS secrets
+# (toutes les variables ont des défauts sûrs). Les secrets sont validés au runtime
+# par les entrypoints (échec propre si absents). Ne JAMAIS passer de secret en
+# build arg. Ne JAMAIS cocher "Available at Buildtime" sur un secret.
+# Note : si un secret transite par un fichier .env, échapper les $ en $$ (compose
+# interpole les fichiers .env) — préférer les variables d'env directes Coolify.
+
+notes:
+  - Ne pas modifier les applications existantes ni le pare-feu VPS (UDP 51820 non publié).
+  - Profils optionnels : vpn (mother-relay), backup (restic-backup) — hors chemin critique.
+  - Rollback : redeploy du commit précédent (f73274c en dernier recours) — volumes conservés.
+  - Premier accès recette : tunnel SSH -L 8443:127.0.0.1:8443, ou domaine + basic auth.

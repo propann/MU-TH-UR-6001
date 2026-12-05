@@ -24,3 +24,11 @@
 **/.DS_Store
 coffres/
 SuperIA-Vault/
+
+# binaires de build Go locaux
+components/mother-link/mother-link
+components/mother-link/mother-link.exe
+
+# SECURITY-P0-01 : règles privées du scan public-safety — JAMAIS versionnées
+scripts/security/*.private.json
+scripts/security/public-safety.rules.local.json

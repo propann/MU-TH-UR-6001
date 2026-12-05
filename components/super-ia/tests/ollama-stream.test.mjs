@@ -39,3 +39,24 @@ test('agrégation du raisonnement pour Ollama, événements publics limités à 
   assert.equal(events[0].type,'thinking');assert.equal(events.filter(event=>event.type==='delta').map(event=>event.text).join(''),'Bonjour été');
   assert.doesNotMatch(JSON.stringify(events),/raisonnement de test/);
 });
+
+test('les balises think fragmentées ne sont jamais relayées au client',async()=>{
+ const {collectOllamaReply}=await import('../dist/web/ollama-stream.js');
+ const events=[];
+ const chunks=['<th','ink>secret',' interne</th','ink>Bon','jour'];
+ const raw=chunks.map(content=>JSON.stringify({message:{content}})).join('\n')+'\n{"done":true}\n';
+ const r=await collectOllamaReply(new Response(stream(raw),{headers:{'content-type':'application/x-ndjson'}}),e=>events.push(e));
+ assert.equal(r.payload.message.content,'Bonjour');
+ assert.equal(r.payload.message.thinking,'secret interne');
+ assert.doesNotMatch(JSON.stringify(events),/secret|<think>/);
+});
+test('une réflexion non fermée reste privée et le texte ordinaire est préservé',async()=>{
+ const {InlineReasoningFilter}=await import('../dist/web/ollama-stream.js');
+ const f=new InlineReasoningFilter();assert.equal(f.push('Bonjour <think>interne'), 'Bonjour ');assert.equal(f.push('',true),'');assert.equal(f.thinking,'interne');
+ const g=new InlineReasoningFilter();assert.equal(g.push('1 < 2',true),'1 < 2');
+});
+test('la réponse JSON non streamée est également filtrée',async()=>{
+ const {collectOllamaReply}=await import('../dist/web/ollama-stream.js');
+ const r=await collectOllamaReply(new Response(JSON.stringify({message:{content:'<think>interne</think>Salut'}}),{headers:{'content-type':'application/json'}}));
+ assert.equal(r.payload.message.content,'Salut');assert.equal(r.payload.message.thinking,'interne');
+});

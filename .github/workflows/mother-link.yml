@@ -1,0 +1,99 @@
+name: Mother Link
+on:
+  push:
+    paths:
+      - 'components/mother-link/**'
+      - 'components/super-ia/**'
+      - '.github/workflows/mother-link.yml'
+  pull_request:
+    paths:
+      - 'components/mother-link/**'
+      - 'components/super-ia/**'
+      - '.github/workflows/mother-link.yml'
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: go version
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-linux .
+      - run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/mother-link-windows.exe .
+      - run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /tmp/mother-link-arm64 .
+  windows-desktop:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: go test ./...
+      - run: go build -o mother-link.exe .
+      - run: dotnet build desktop/MotherLink.Desktop.csproj --configuration Release
+
+  coordinator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: components/super-ia
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/mother-link.test.mjs
+  package-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash -n deploy/build-deb.sh && bash deploy/build-deb.sh
+      - run: dpkg-deb --info dist/*.deb && dpkg-deb --contents dist/*.deb
+      - run: (cd dist && sha256sum *.deb > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mother-link-linux-amd64-rc5
+          path: components/mother-link/dist/
+          if-no-files-found: error
+          retention-days: 14
+  package-windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: components/mother-link
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: ./deploy/build-windows.ps1
+      - run: |
+          foreach ($script in @('install-windows.ps1','uninstall-windows.ps1','enable-windows.ps1','upgrade-windows.ps1')) {
+            & (Join-Path (Get-Location) "dist/windows-x64/$script")
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mother-link-windows-x64-rc5
+          path: components/mother-link/dist/
+          if-no-files-found: error
+          retention-days: 14

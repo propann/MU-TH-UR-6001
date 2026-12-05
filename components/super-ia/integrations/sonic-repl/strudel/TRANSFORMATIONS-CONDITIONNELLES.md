@@ -1,0 +1,3 @@
+# Transformations conditionnelles
+
+off, every, lastOf, sometimes et rarely : callbacks fléchés sur x, y ou p, uniquement chaînes de méthodes autorisées. Deux niveaux, six méthodes par callback, période entière 2–32, offset 1/64–1 cycle. Aucun appel libre ni accès indexé. Tests navigateur signal et STOP, pas de qualification statistique des variations. Contrôle statique initial sur les 500 recettes (pas de lecture) : {"local-instrument-review":125,"syntax-review":53,"audio-review":322}. Les alias locaux restent à qualifier avec les véritables WAV. Les limites de mini notation et de coût cumulatif restent à renforcer avant publication massive.

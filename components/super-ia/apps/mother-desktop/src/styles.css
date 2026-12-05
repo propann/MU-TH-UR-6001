@@ -1,0 +1,322 @@
+/* Design system Mother — inspiré Nostromo / terminaux industriels.
+   Fond sombre, vert phosphore désaturé, typo technique, composants compacts. */
+:root {
+  color-scheme: dark;
+  --bg: #030604;
+  --panel: #07100a;
+  --panel2: #0a1710;
+  --line: #143521;
+  --line2: #1d4a2e;
+  --text: #c9f5d6;
+  --muted: #5c7d67;
+  --green: #3dff7f;
+  --green-dim: #2aa85a;
+  --amber: #ffb53d;
+  --red: #ff3b2f;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 var(--mono);
+}
+#root { min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
+.side {
+  border-right: 1px solid var(--line);
+  background: #030604ee;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: auto;
+}
+.brand { color: var(--green); font-size: 24px; letter-spacing: .08em; text-shadow: 0 0 10px #3dff7f55; }
+.brand span { color: var(--red); }
+.nav { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.nav-family { font-size: 10px; letter-spacing: .18em; color: var(--muted); margin: 10px 0 3px 4px; text-transform: uppercase; }
+.nav button {
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  padding: 7px 10px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-radius: 3px;
+}
+.nav button:hover { color: var(--text); border-color: var(--line); }
+.nav button.active { color: var(--green); border-color: var(--line2); background: var(--panel); }
+.nav button .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
+.nav button .dot.on { background: var(--green); box-shadow: 0 0 6px #3dff7f88; }
+.nav button .dot.planned { background: var(--amber); }
+.content { padding: 22px 28px; min-width: 0; }
+h1 { color: var(--green); font-size: 22px; margin: 0 0 4px; letter-spacing: .06em; text-transform: uppercase; }
+h2 { color: var(--green); font-size: 15px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .08em; }
+.muted { color: var(--muted); }
+.panel { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 14px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { border-bottom: 1px solid var(--line); text-align: left; padding: 6px 8px; vertical-align: top; }
+th { color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: .08em; }
+.badge { display: inline-block; padding: 1px 7px; border: 1px solid var(--line2); border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.badge.active, .badge.ok { color: var(--green); border-color: var(--green-dim); }
+.badge.planned { color: var(--amber); border-color: var(--amber); }
+.badge.degraded, .badge.err { color: var(--red); border-color: var(--red); }
+input, select, textarea, button { font: inherit; }
+input, select, textarea {
+  width: 100%; padding: 9px; border: 1px solid var(--line2); border-radius: 3px;
+  background: #050b07; color: var(--text);
+}
+button {
+  border: 1px solid var(--line2); border-radius: 3px; background: var(--panel);
+  color: var(--green); padding: 8px 13px; cursor: pointer; text-transform: uppercase;
+  font-size: 11px; letter-spacing: .05em;
+}
+button:hover { background: var(--line); }
+button.primary { background: var(--green); border-color: var(--green); color: #001a08; font-weight: 700; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.messages { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; max-height: 55vh; overflow: auto; }
+.msg { max-width: 860px; padding: 12px 14px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { align-self: flex-end; background: var(--panel2); border: 1px solid var(--line2); }
+.msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--green); }
+.msg .meta { display: block; color: var(--amber); font-size: 10px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .08em; }
+.error { color: var(--red); font-size: 12px; margin-top: 8px; }
+.row { display: flex; gap: 10px; align-items: end; }
+.row > textarea { flex: 1; min-height: 56px; }
+.kbd { border: 1px solid var(--line2); border-radius: 3px; padding: 0 5px; font-size: 11px; color: var(--muted); }
+.planned-note { border: 1px dashed var(--amber); color: var(--amber); padding: 12px; border-radius: 4px; font-size: 12px; }
+.treebtn { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--text); padding: 3px 6px; border-radius: 3px; font: inherit; font-size: 12px; cursor: pointer; }
+.treebtn:hover { background: var(--panel2); }
+.treebtn.active { color: var(--green); border: 1px solid var(--line2); }
+.linklike { background: transparent; border: none; color: var(--green); font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
+/* V07C : navigation compacte horizontale sous 800px — le contenu reste visible
+   sans parcourir toute la barre latérale. */
+@media (max-width: 800px) {
+  #root { grid-template-columns: 1fr; }
+  .side {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-size: 14px; }
+  .nav { flex-direction: row; flex-wrap: wrap; margin-top: 0; gap: 4px; }
+  .nav button { padding: 4px 8px; font-size: 12px; }
+  .content { padding: 14px 16px; }
+}
+/* V07C : les panneaux longs (tableaux, JSON) défilent indépendamment. */
+.panel { overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* Knowledge Studio — Mother Reader */
+.reader-fullscreen { position: fixed; inset: 0; z-index: 50; background: var(--bg, #0b0f0c); padding: 16px; overflow: auto; }
+blockquote { border-left: 3px solid var(--accent, #4caf7d); margin: 8px 0; padding: 4px 12px; opacity: 0.9; }
+pre { background: rgba(255,255,255,0.05); padding: 10px; overflow-x: auto; border-radius: 4px; }
+mark { background: rgba(255, 220, 80, 0.35); color: inherit; }
+
+/* ── V19 DOCUMENT FIRST ─────────────────────────────────────────────── */
+/* Document = élément principal : hauteur utile pleine, panneaux escamotables,
+   défilement indépendant. */
+.content { padding: 10px 14px; min-width: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+#root { height: 100vh; }
+#root.side-collapsed { grid-template-columns: 46px 1fr; }
+#root.side-collapsed .side { padding: 10px 6px; overflow: hidden; }
+#root.side-collapsed .brand { font-size: 13px; text-align: center; }
+#root.side-collapsed .nav-family { display: none; }
+#root.side-collapsed .nav button { font-size: 0; padding: 7px 0; text-align: center; }
+#root.side-collapsed .nav button .dot { margin-right: 0; }
+.side-toggle { width: 100%; margin-bottom: 6px; }
+
+/* Mode concentration : tout ce qui n'est pas le document disparaît. */
+body.concentration #root { grid-template-columns: 1fr; }
+body.concentration .side { display: none; }
+body.concentration .content { padding: 6px 10px; }
+
+/* Memory — barre compacte unique (fil d'Ariane + coffre + actions) */
+.mem { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.mem-topbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mem-topbar .crumb { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.mem-topbar input, .mem-topbar select { width: auto; padding: 5px 8px; font-size: 12px; }
+.mem-topbar button { padding: 5px 9px; font-size: 10px; }
+.mem-topbar .spacer { flex: 1; }
+
+/* Onglets de documents + navigation */
+.mem-tabs { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.mem-tab { border: 1px solid var(--line); border-bottom: none; border-radius: 4px 4px 0 0; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 11px; text-transform: none; letter-spacing: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-tab.active { color: var(--green); background: var(--panel); border-color: var(--line2); }
+.mem-tab .x { margin-left: 6px; opacity: .6; }
+.mem-navbtns { margin-left: auto; display: flex; gap: 4px; }
+.mem-navbtns button { padding: 3px 8px; font-size: 11px; }
+
+/* Corps : explorateur redimensionnable + zone document pleine hauteur */
+.mem-body { display: flex; gap: 0; flex: 1; min-height: 0; }
+.explorer { border-right: 1px solid var(--line); overflow: auto; padding: 8px; min-height: 0; flex: none; }
+.explorer h3 { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; margin: 8px 0 4px; }
+.resizer { flex: none; width: 5px; cursor: col-resize; background: transparent; }
+.resizer:hover { background: var(--line2); }
+.docarea { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 10px 14px; }
+body.concentration .explorer, body.concentration .resizer { display: none; }
+
+/* Barre de mode compacte */
+.mem-modebar { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mem-modebar button { padding: 4px 9px; font-size: 10px; }
+.mem-modebar button.active { background: var(--green); color: #001a08; border-color: var(--green); font-weight: 700; }
+.mem-modebar select, .mem-modebar input[type="range"] { width: auto; padding: 2px 6px; font-size: 11px; }
+.mem-modebar .muted { font-size: 11px; }
+
+/* Propriétés (tags/liens/backlinks) escamotables */
+.props { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 6px 10px; margin-bottom: 8px; font-size: 12px; }
+
+/* Lecture : largeur réglable centrée */
+.read-wrap { margin: 0 auto; }
+.read-wrap.w720 { max-width: 720px; }
+.read-wrap.w960 { max-width: 960px; }
+.read-wrap.w1200 { max-width: 1200px; }
+.read-wrap.wfull { max-width: 100%; }
+
+/* Édition : split éditeur/aperçu redimensionnable */
+.edit-split { display: flex; flex: 1; min-height: 0; }
+.edit-pane { overflow: auto; min-width: 0; }
+.doc-editor { height: calc(100vh - 260px); min-height: 300px; resize: none; }
+body.concentration .doc-editor { height: calc(100vh - 150px); }
+
+/* Rendu V19 : callouts, cases, italiques, tableaux défilants */
+.callout { border: 1px solid var(--line2); border-left: 4px solid var(--amber); background: var(--panel2); border-radius: 4px; padding: 8px 12px; margin: 10px 0; }
+.callout .callout-title { font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: .08em; color: var(--amber); }
+.callout.note, .callout.info { border-left-color: var(--green); } .callout.note .callout-title, .callout.info .callout-title { color: var(--green); }
+.callout.warning { border-left-color: var(--amber); }
+.callout.danger { border-left-color: var(--red); } .callout.danger .callout-title { color: var(--red); }
+ul.tasks { list-style: none; padding-left: 4px; }
+ul.tasks li { display: flex; gap: 8px; align-items: baseline; }
+ul.tasks input { width: auto; padding: 0; }
+.reader-doc table { display: block; overflow-x: auto; max-width: 100%; }
+.reader-doc img { max-width: 100%; height: auto; }
+.reader-doc pre { max-width: 100%; }
+
+/* NOSTROMO-05A LOT 5 — séquence de démarrage vectorielle */
+.boot-overlay{position:fixed;inset:0;background:#080D0A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;z-index:9999;color:#C5E9C9;font-family:monospace}
+.boot-logo{filter:drop-shadow(0 0 12px rgba(128,245,164,.35))}
+.boot-title{font-size:20px;letter-spacing:8px}
+.boot-title span{color:#80F5A4}
+.boot-steps{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.boot-steps li{display:flex;align-items:center;gap:8px;opacity:.85}
+.boot-steps li.pending{opacity:.45}
+.boot-dot{width:8px;height:8px;border-radius:50%;background:#17241B;display:inline-block}
+.boot-steps li.done .boot-dot{background:#80F5A4;box-shadow:0 0 6px rgba(128,245,164,.8)}
+@media (prefers-reduced-motion:reduce){.boot-logo{filter:none}.boot-steps li.done .boot-dot{box-shadow:none}}
+
+/* NOSTROMO-05B LOT 4 — états du démarrage */
+.boot-steps li.step-pending{opacity:.45}
+.boot-steps li.step-ready{opacity:1}
+.boot-steps li.step-unavailable,.boot-steps li.step-degraded{opacity:.8}
+.boot-steps li.step-offline,.boot-steps li.step-error{opacity:.8}
+.boot-state{font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:1px 5px;border:1px solid currentColor;border-radius:2px}
+.st-ready{color:#80F5A4}
+.st-unavailable{color:#83C5D8}
+.st-degraded{color:#E4AB54}
+.st-offline{color:#83C5D8}
+.st-error{color:#EA6860}
+.boot-steps li.step-ready .boot-dot{background:#80F5A4;box-shadow:0 0 6px rgba(128,245,164,.8)}
+.boot-steps li.step-degraded .boot-dot{background:#E4AB54}
+.boot-steps li.step-offline .boot-dot,.boot-steps li.step-unavailable .boot-dot{background:#83C5D8}
+.boot-steps li.step-error .boot-dot{background:#EA6860}
+@media (prefers-reduced-motion:reduce){.boot-steps li.step-ready .boot-dot{box-shadow:none}}
+
+/* Asset Store : barre d'outils compacte sur une ligne (les contrôles globaux sont width:100%). */
+.asset-toolbar { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+.asset-toolbar input, .asset-toolbar select { width: auto; padding: 6px 8px; font-size: 12px; }
+.asset-toolbar .asset-search { flex: 1; min-width: 200px; }
+.asset-toolbar button, .asset-toolbar .button-like { padding: 6px 10px; font-size: 12px; }
+
+/* Photo Lab : surface photo maximale, barre compacte, visionneuse plein écran. */
+.photo-topbar { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.photo-topbar button, .photo-topbar .button-like { padding: 4px 10px; font-size: 12px; }
+.photo-topbar input { width: auto; }
+.photo-filters { width: 170px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 8px; overflow-y: auto; }
+.photo-filters input { width: 100%; margin-bottom: 6px; padding: 5px 8px; font-size: 12px; }
+.photo-filters button { padding: 4px 10px; font-size: 12px; margin-top: 2px; }
+.photo-grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; padding: 10px; align-content: start; background: #0a0c0a; }
+.photo-cell { cursor: pointer; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--panel); }
+.photo-cell:hover { border-color: var(--accent); }
+.photo-thumb { width: 100%; height: 130px; object-fit: cover; display: block; background: #141614; }
+.photo-thumb-raw { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; text-align: center; }
+.photo-cell-label { display: flex; justify-content: space-between; gap: 6px; padding: 4px 6px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-side { width: 250px; flex-shrink: 0; border-left: 1px solid var(--border); padding: 8px; overflow-y: auto; }
+.photo-side button { padding: 4px 9px; font-size: 12px; }
+.photo-exif { font-size: 11px; margin: 0; }
+.photo-exif dt { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.photo-exif dd { margin: 0 0 4px; overflow-wrap: anywhere; }
+.photo-viewer { position: fixed; inset: 0; z-index: 50; background: rgba(3,6,4,.96); display: flex; flex-direction: column; }
+.photo-viewer-bar { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.photo-viewer-bar button { padding: 4px 10px; font-size: 12px; }
+.photo-viewer-stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 12px; }
+
+/* Darkroom V16 — atelier de développement */
+.dr-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.dr-topbar { display: flex; gap: 6px; align-items: center; padding: 5px 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.dr-topbar button, .dr-topbar .button-like { padding: 4px 10px; font-size: 12px; }
+.dr-topbar .disabled { opacity: .5; pointer-events: none; }
+.dr-select { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 5px 8px; font-size: 12px; max-width: 260px; }
+.dr-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.dr-spacer { flex: 1; }
+.dr-check { display: flex; gap: 5px; align-items: center; font-size: 12px; cursor: pointer; }
+.dr-zoom { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.dr-zoom button { padding: 2px 9px; font-size: 12px; }
+.dr-main { flex: 1; display: flex; min-height: 0; }
+.dr-stage { flex: 1; min-width: 0; overflow: hidden; background: #050705; display: flex; align-items: center; justify-content: center; position: relative; }
+.dr-canvas { transform-origin: center center; cursor: grab; line-height: 0; }
+.dr-canvas:active { cursor: grabbing; }
+.dr-canvas img { max-width: 100%; max-height: 82vh; user-select: none; }
+.dr-compare { display: flex; gap: 8px; width: 100%; height: 100%; padding: 8px; overflow: auto; }
+.dr-compare figure { flex: 1; margin: 0; text-align: center; }
+.dr-compare img { max-width: 100%; max-height: 76vh; }
+.dr-compare figcaption { font-size: 11px; padding: 4px; }
+.dr-side { width: 264px; flex-shrink: 0; border-left: 1px solid var(--border); padding: 8px 10px; overflow-y: auto; background: var(--panel); }
+.dr-side h2 { margin: 4px 0 8px; font-size: 13px; }
+.dr-rollinfo { font-size: 11px; margin-bottom: 6px; line-height: 1.5; }
+.dr-hist { display: flex; align-items: flex-end; gap: 1px; height: 44px; padding: 4px; border: 1px solid var(--border); border-radius: 3px; margin-bottom: 10px; background: #0a0c0a; }
+.dr-hist div { flex: 1; min-height: 1px; background: var(--green); opacity: .65; }
+.dr-check { margin-bottom: 6px; }
+.dr-slider { display: grid; grid-template-columns: 78px 1fr 44px; gap: 6px; align-items: center; margin-bottom: 7px; font-size: 11px; }
+.dr-slider input[type=range] { width: 100%; padding: 0; }
+.dr-num { width: 44px; padding: 2px 4px; font-size: 11px; background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; }
+.dr-filmstrip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--panel); }
+.dr-frame { border: 1px solid var(--line); background: none; padding: 2px; cursor: pointer; border-radius: 3px; text-align: center; }
+.dr-frame.active { border: 2px solid var(--green); }
+.dr-frame img { width: 96px; height: 64px; object-fit: cover; display: block; }
+.dr-frame span { font-size: 10px; color: var(--muted); }
+
+/* UX POLISH 02 — placeholder miniature propre + topbar photo non tronquée */
+.thumb-ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 60px; color: var(--muted); font-size: 11px; text-align: center; background: repeating-linear-gradient(45deg, #101410, #101410 8px, #0c100c 8px, #0c100c 16px); }
+.photo-topbar { flex-wrap: wrap; row-gap: 4px; }
+.photo-topbar .button-like, .photo-topbar button { white-space: nowrap; }
+
+/* UX POLISH 02 — liste projets Creative Lab + sidebar compacte en hauteur */
+.cl-projlist { overflow-y: auto; max-height: calc(100vh - 220px); }
+.cl-proj { margin-bottom: 2px; }
+.cl-proj .linklike { display: block; width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 840px) {
+  .nav { gap: 1px; margin-top: 6px; }
+  .nav-family { margin: 6px 0 2px 4px; }
+  .nav button { padding: 3px 8px; font-size: 12px; }
+  .brand { font-size: 19px; }
+}
+
+/* AI LAB LOT 3 — surface de conversation maximale */
+.chat-root { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.chat-root .messages { flex: 1; max-height: none; min-height: 0; }
+.chat-root .row textarea { flex: 1; min-height: 44px; }

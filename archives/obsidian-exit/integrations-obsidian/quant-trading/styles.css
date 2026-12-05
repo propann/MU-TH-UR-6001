@@ -1,0 +1,34 @@
+.quant-trading-view { display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 8px; overflow: auto; }
+.quant-trading-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px; background: #0a120b; border: 1px solid #48654a; border-top: 2px solid #97e59a; }
+.quant-trading-toolbar strong { color: #b8f5b0; font: 600 14px ui-monospace, monospace; letter-spacing: .06em; }
+.quant-trading-toolbar button { margin-left: auto; }
+.quant-trading-hint { font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+.quant-trading-toolbar .quant-trading-hint { color: #a7b7a1; }
+.quant-trading-view p { margin: 0; }
+.quant-trading-view iframe { width: 100%; flex: 1 1 auto; min-height: 300px; border: 1px solid var(--background-modifier-border); background: #050805; }
+
+.quant-trading-toolbar .quant-trading-tab { margin-left: 0; border: 1px solid #48654a; color: #b8f5b0; background: #101c13; }
+.quant-trading-toolbar .quant-trading-tab[aria-pressed="true"] { background: #31523b; border-color: #97e59a; }
+.quant-trading-view iframe { min-height: 0; flex: 1 1 300px; }
+
+/* Native workspace home remains visible even when embedded pages are blocked. */
+.quant-trading-view { min-height: 0; overflow: auto; }
+.quant-native-home { padding: 12px; min-width: 0; }
+.quant-native-home h2 { margin: 0 0 12px; }
+.quant-native-metrics { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0; }
+.quant-native-metric { padding:14px;border:1px solid var(--background-modifier-border);border-radius:8px;background:var(--background-secondary);overflow-wrap:anywhere; }
+.quant-native-metric strong { display:block;margin-top:8px;font-size:1.15em;color:var(--text-normal); }
+.quant-native-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px; }
+.quant-native-actions button { min-height:36px;white-space:normal;height:auto; }
+
+.quant-native-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.quant-native-controls label{display:flex;align-items:center;gap:5px}.quant-native-controls textarea{width:100%;min-height:60px;font-family:monospace}.quant-native-output canvas{width:100%;height:auto;background:#0b1115;margin:8px 0}.quant-native-table{overflow:auto;margin:12px 0}.quant-native-table table{border-collapse:collapse;width:100%;font-size:12px}.quant-native-table td,.quant-native-table th{padding:7px;border-bottom:1px solid var(--background-modifier-border);text-align:left;overflow-wrap:anywhere}.quant-native-controls a{padding:6px 10px;border:1px solid var(--background-modifier-border);border-radius:4px}
+
+.quant-market-terminal{background:#090e0b;border:1px solid #36533d;padding:10px;margin:12px 0;color:#a6e89a;font-family:monospace}.quant-market-header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0 10px}.quant-market-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.quant-market-tools label{display:flex;flex-direction:row-reverse;align-items:center;gap:5px;font-size:11px}.quant-market-tools button{border:1px solid #36533d;background:#132019;color:#a6e89a}.quant-market-terminal canvas{display:block;width:100%;height:auto;min-width:0}.quant-trading-toolbar{position:sticky;top:0;z-index:2;background:#101b12}.quant-native-table tbody tr:hover{background:var(--background-modifier-hover)}
+
+.quant-composer{width:100%;border:1px solid #36533d;background:#090e0b;padding:12px}.quant-composer-graph{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.quant-composer-node{display:flex;flex-direction:column;gap:8px;min-width:0;background:#132019;border:1px solid #36533d;padding:10px;color:#a6e89a;font-family:monospace}.quant-composer-node select,.quant-composer-node input{width:100%;min-width:0}.quant-composer-params{display:grid;gap:6px}.quant-composer-params label{display:grid;grid-template-columns:1fr 85px;gap:4px}.quant-composer-node small{overflow-wrap:anywhere}.quant-composer textarea{margin-top:8px}
+
+.quant-engine-logs{white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto;background:#090e0b;color:#a6e89a;padding:12px;font-family:monospace}.quant-native-controls label{max-width:100%}.quant-native-table{overflow:auto}
+
+.quant-indicator-params{width:100%;padding:10px;border:1px solid #36533d;background:#101b12}.quant-indicator-params input{width:90px}.quant-indicator-params p{font-size:12px;color:#a6e89a}.quant-composer .quant-market-tools input,.quant-composer .quant-market-tools select{min-width:120px;max-width:100%}.quant-native-output small{display:block;color:var(--text-muted);margin:5px 0}
+
+.quant-strategy-editor{width:100%;display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid #36533d;background:#090e0b}.quant-strategy-editor textarea{width:100%;min-height:320px;resize:vertical;font:13px/1.5 monospace;color:#a6e89a;background:#0b130e;white-space:pre;overflow:auto;tab-size:4}.quant-strategy-editor p{width:100%;margin:2px 0;color:var(--text-muted)}.quant-strategy-registry{display:flex;gap:8px;flex-wrap:wrap}

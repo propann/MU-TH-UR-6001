@@ -24,18 +24,21 @@ test("main CLI initializes, enables and diagnoses connections without exposing s
     assert.equal(init.store.schemaVersion, 1);
     assert.match(init.path, /connections\.json$/);
 
-    const enabled = await superia(home, "connection", "enable", "openai-api", "--json");
+    await assert.rejects(() => superia(home, "connection", "enable", "openai-api", "--json"), /Connexion inconnue/);
+    const enabled = await superia(home, "connection", "enable", "ollama-local", "--json");
     assert.equal(JSON.parse(enabled.stdout).enabled, true);
 
     const doctor = await superia(home, "connection", "doctor", "--json");
     const checks = JSON.parse(doctor.stdout);
-    const openai = checks.find((item) => item.id === "openai-api");
-    assert.equal(openai.state, process.env.OPENAI_API_KEY ? "ready" : "needs-auth");
+    const local = checks.find((item) => item.id === "ollama-local");
+    assert.ok(local);
+    assert.equal(local.networkChecked, false);
+    assert.equal(checks.some(item => item.id === "openai-api"), false);
     assert.equal(doctor.stdout.includes(process.env.OPENAI_API_KEY ?? "__not_present__"), false);
 
     const dashboard = renderConnectionDashboard(checks);
     assert.match(dashboard, /CONNECTION MATRIX/);
-    assert.match(dashboard, /openai-api/);
+    assert.match(dashboard, /ollama-local/);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

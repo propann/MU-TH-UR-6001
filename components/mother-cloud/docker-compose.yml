@@ -1,0 +1,183 @@
+# Mother Cloud — STACK COOLIFY CORRIGÉE (FIX-CLOUD-01, branche feat/mother-cloud-coolify)
+#
+# Changements vs f73274c (déploiement en échec) :
+#   1. PLUS de network_mode: service:mother-gateway → cause du
+#      "can't get final child's PID from pipe: EOF" (runc) quand le gateway est
+#      recréé : le namespace réseau partagé disparaît sous le conteneur dépendant.
+#      Le core rejoint le réseau privé interne et écoute 0.0.0.0 DANS son conteneur
+#      (opt-in MOTHER_ALLOW_NON_LOOPBACK=1), sans AUCUN port publié côté hôte.
+#   2. PLUS de ${VAR:?...} sur les secrets → Coolify interpole le compose avec un
+#      build-time.env SANS secrets ; toutes les variables ont des défauts sûrs.
+#      Les secrets sont validés au RUNTIME par les entrypoints (échec propre).
+#   3. Caddyfile intégré à l'image gateway (plus de montage ./gateway depuis le
+#      répertoire temporaire Coolify).
+#   4. WireGuard et restic en PROFILS optionnels (hors chemin critique).
+#
+# Config Coolify : Base Directory = /components/mother-cloud,
+#                 Docker Compose Location = /docker-compose.yml
+#
+# ÉTAT : à qualifier localement (LOT 7) avant tout redéploiement IONOS.
+
+name: mother-cloud
+
+networks:
+  mother-private:
+    internal: true        # core/storage/relay/backup : jamais exposés
+  coolify:                # réseau proxy Coolify (Traefik) — SEUL le gateway y est
+    external: true
+
+volumes:
+  mother-vault:           # Mother Storage : coffre documentaire (lecture seule en recette)
+  mother-state:           # état core (identités, index, sessions) — PAS le coffre
+  mother-backups:         # sauvegardes restic chiffrées (profil backup)
+  wg-config:              # clés WireGuard 0600 (profil vpn)
+
+x-resources: &resources
+  deploy:
+    resources:
+      limits:
+        cpus: "1.0"
+        memory: 512M
+      reservations:
+        memory: 128M
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # ── Brique 1 : Mother Gateway — SEULE face exposée (derrière le proxy Coolify) ──
+  # Image reproductible : Caddyfile embarqué, hash bcrypt injecté au runtime.
+  mother-gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    networks: [mother-private, coolify]
+    labels:
+      # CLOUD-HOTFIX-01 : le gateway appartient à 3 réseaux ; sans ce label, Traefik
+      # peut résoudre l'IP du conteneur sur mother-private (inaccessible depuis Traefik
+      # -> timeout après négociation TLS). On impose le réseau coolify. Inerte hors Coolify.
+      - "traefik.docker.network=coolify"
+    ports:
+      # bind loopback uniquement : accès local via tunnel SSH ; le public passe par Traefik
+      - "127.0.0.1:8443:8443"
+    environment:
+      # SECRET runtime (jamais en clair, jamais build-time) — défaut vide = refus de démarrer
+      - MOTHER_GATEWAY_BASIC_HASH=${MOTHER_GATEWAY_BASIC_HASH:-}
+    <<: *resources
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8443/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ── Init idempotente des permissions du volume d'état ────────────────────────
+  mother-init:
+    image: alpine:3.20
+    restart: "no"
+    networks: [mother-private]
+    volumes:
+      - mother-state:/state
+    command: ["chown", "-R", "1000:1000", "/state"]
+
+  # ── Brique 2 : Mother Core — JAMAIS exposé directement ──────────────────────
+  # Pas de ports publiés, pas de réseau public, pas de network_mode partagé.
+  # Atteignable uniquement via mother-gateway sur mother-private.
+  mother-core:
+    build:
+      context: ../..
+      dockerfile: components/mother-cloud/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mother-init:
+        condition: service_completed_successfully
+    networks: [mother-private]
+    volumes:
+      - mother-vault:/vault:ro          # coffre en LECTURE SEULE (recette Cloud)
+      - mother-state:/state             # état interne (index, identités, sessions)
+    environment:
+      - NODE_ENV=production
+      - SUPERIA_HOME=/state
+      - AZOTH_VAULT_PATH=/vault
+      - MOTHER_ALLOW_NON_LOOPBACK=1     # écoute 0.0.0.0 conteneur (jamais publié hôte)
+      # allowlist Host : nom interne du core (le gateway force cet Host) + domaine public
+      - MOTHER_ALLOWED_HOSTS=${MOTHER_ALLOWED_HOSTS:-mother-core}
+      - MOTHER_RAG_LEXICAL_ONLY=${MOTHER_RAG_LEXICAL_ONLY:-1}
+    <<: *resources
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3230/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ── Brique 3 : Mother Storage — supervision/idempotence du volume coffre ─────
+  mother-storage:
+    image: alpine:3.20
+    restart: unless-stopped
+    networks: [mother-private]
+    volumes:
+      - mother-vault:/vault:ro
+    command: ["/bin/sh", "-c", "while true; do du -sb /vault 2>/dev/null; sleep 300; done"]
+    <<: *resources
+    healthcheck:
+      test: ["CMD", "test", "-d", "/vault"]
+      interval: 60s
+      timeout: 5s
+      retries: 2
+
+  # ── OPTIONNEL (profil "vpn") : WireGuard — hors chemin critique ──────────────
+  # Aucun port UDP publié (pare-feu IONOS inchangé sans validation opérateur).
+  mother-relay:
+    image: linuxserver/wireguard:1.0.20250521
+    restart: unless-stopped
+    networks: [mother-private]
+    cap_add: [NET_ADMIN, SYS_MODULE]
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - wg-config:/config
+    environment:
+      - PUID=1000
+      - PGID=1000
+      # défauts sûrs (build-time sans secret) ; à surcharger en runtime pour activer le VPN
+      - SERVERURL=${WG_SERVERURL:-wg.invalid}
+      - SERVERPORT=${WG_SERVERPORT:-51820}
+      - PEERS=${WG_PEERS:-thinkpad,node-001,node-002}
+    # Port UDP 51820 à décommenter UNIQUEMENT après validation pare-feu opérateur :
+    # ports:
+    #   - "51820:51820/udp"
+    <<: *resources
+    healthcheck:
+      test: ["CMD", "wg", "show", "wg0"]
+      interval: 60s
+      timeout: 5s
+      retries: 2
+    profiles: ["vpn"]
+
+  # ── OPTIONNEL (profil "backup") : sauvegardes restic chiffrées ───────────────
+  # Échoue proprement si RESTIC_PASSWORD est absent (entrypoint de contrôle).
+  restic-backup:
+    image: restic/restic:0.17.0
+    restart: "no"
+    networks: [mother-private]
+    volumes:
+      - mother-vault:/data:ro
+      - mother-backups:/backups
+    environment:
+      - RESTIC_REPOSITORY=/backups/mother.restic
+      - RESTIC_PASSWORD=${RESTIC_PASSWORD:-}   # secret runtime ; jamais en clair
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$RESTIC_PASSWORD" ]; then
+          echo "ERREUR: RESTIC_PASSWORD absent — sauvegarde refusée (aucun mot de passe par défaut)." >&2
+          exit 1
+        fi
+        restic -r /backups/mother.restic init --quiet 2>/dev/null || true
+        restic -r /backups/mother.restic backup /data --tag mother-cloud
+        restic -r /backups/mother.restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+        restic -r /backups/mother.restic check --read-data-subset=1/10
+    <<: *resources
+    profiles: ["backup"]

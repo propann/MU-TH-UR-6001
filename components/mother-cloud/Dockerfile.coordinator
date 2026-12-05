@@ -1,0 +1,14 @@
+# Coordinateur NOVPN — image Go minimale (distroless, nonroot), aucun port publié côté hôte.
+# Le mTLS est obligatoire : le conteneur n'écoute que sur le réseau interne mother-private.
+FROM golang:1.23-bookworm AS build
+WORKDIR /src
+COPY go.mod ./
+COPY protocol.go coordinator.go worker.go ./
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/mother-cloud-coordinator ./cmd/coordinator \
+ && CGO_ENABLED=0 GOOS=linux go build -o /out/mother-cloud-worker ./cmd/worker
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/ /usr/local/bin/
+USER nonroot
+EXPOSE 8444
+CMD ["mother-cloud-coordinator"]

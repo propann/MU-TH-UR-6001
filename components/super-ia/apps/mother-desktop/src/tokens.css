@@ -1,0 +1,86 @@
+/* NOSTROMO-01 — Design tokens, source unique (LOT 4).
+   Palette phosphore inspirée des terminaux industriels/Nostromo, identité originale.
+   Aucune ressource externe. Contraste vérifié (voir DESIGN-TOKENS.md). */
+:root {
+  /* Couleurs */
+  --phosphore: #80F5A4;
+  --lumiere: #C5E9C9;
+  --ambre: #E4AB54;
+  --alarme: #EA6860;
+  --cyan: #83C5D8;
+  --carbone: #080D0A;
+  --circuit: #17241B;
+  --ivoire: #DCE4DA;
+
+  /* Sémantique (sur --carbone : ratios WCAG calculés en LOT 4) */
+  --bg: var(--carbone);
+  --panel: var(--circuit);
+  --line: #1d3527;
+  --text: var(--lumiere);
+  --muted: #7fa389;
+  --green: var(--phosphore);
+  --green-dim: #4d9c6d;
+  --err: var(--alarme);
+  --warn: var(--ambre);
+  --info: var(--cyan);
+  --accent: var(--phosphore);
+
+  /* Typographie : pile monospace système uniquement (aucune police web) */
+  --font: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --fs-xs: 10px;
+  --fs-s: 12px;
+  --fs-m: 13px;
+  --fs-l: 16px;
+  --fs-xl: 24px;
+
+  /* Épaisseurs */
+  --bw-thin: 1px;
+  --bw: 1px;
+  --bw-thick: 2px;
+
+  /* Espacements (échelle 4) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+
+  /* États */
+  --radius: 4px;
+  --focus-ring: 0 0 0 2px var(--carbone), 0 0 0 4px var(--cyan);
+
+  /* Motion */
+  --dur-fast: 80ms;
+  --dur: 160ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+
+/* Thème neutre pour les ateliers photo (LOT 4) */
+.theme-neutral {
+  --bg: #0a0a0a;
+  --panel: #141414;
+  --line: #2a2a2a;
+  --text: #e8e8e8;
+  --muted: #9a9a9a;
+  --green: #bdbdbd;
+  --green-dim: #6f6f6f;
+  --accent: #d0d0d0;
+}
+
+/* Mode sans animations (LOT 9) — aussi forcé par prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+.no-motion *, .no-motion *::before, .no-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Focus toujours visible (accessibilité clavier, LOT 9) */
+:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius); }
+
+/* La couleur n'est jamais le seul vecteur : états aussi textuels/iconiques */
+.badge { font-family: var(--font); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* NOSTROMO-03 — animation de présence (désactivée en reduced-motion / .no-motion) */
+@keyframes nostromo-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

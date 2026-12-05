@@ -83,18 +83,18 @@ export class KnowledgeStore {
       semantic: this.embed ? this.semanticState : "désactivée", model: this.model, updatedAt: this.meta("updated"), truncated: this.truncated,
       memories: (this.db.prepare("SELECT COUNT(*) AS n FROM memories").get() as any).n };
   }
-  async refresh(vault: string, force = false): Promise<void> {
+  async refresh(vault: string, force = false, lexicalOnly = false): Promise<void> {
     // Vérifier le montage même lorsque l’index est récent : aucun extrait périmé hors ligne.
     if (!vault) throw new Error("Coffre Obsidian non configuré.");
     const canonical = await realpath(vault);
     if (!(await lstat(canonical)).isDirectory()) throw new Error("Coffre Obsidian indisponible.");
-    if (this.refreshing) { await this.refreshing; return this.refresh(vault, force); }
+    if (this.refreshing) { await this.refreshing; return this.refresh(vault, force, lexicalOnly); }
     if (!force && canonical === this.root && Date.now() - this.lastRefresh < 60_000) return;
-    this.refreshing = this.rebuild(canonical);
+    this.refreshing = this.rebuild(canonical, lexicalOnly);
     try { await this.refreshing; this.root = canonical; this.lastRefresh = Date.now(); }
     finally { this.refreshing = undefined; }
   }
-  private async rebuild(root: string): Promise<void> {
+  private async rebuild(root: string, lexicalOnly = false): Promise<void> {
     const entries: Chunk[] = [];
     let notes = 0, visited = 0;
     this.truncated = false;
@@ -138,7 +138,7 @@ export class KnowledgeStore {
       this.setMeta("updated", new Date().toISOString());
       this.db.exec("COMMIT");
     } catch (error) { this.db.exec("ROLLBACK"); throw error; }
-    if (!this.embed || Date.now() < this.semanticRetryAt) return;
+    if (lexicalOnly || !this.embed || Date.now() < this.semanticRetryAt) return;
     // Progression bornée pour ne pas monopoliser le GPU avant le chat.
     try {
       const pending = this.db.prepare("SELECT * FROM chunks WHERE vector IS NULL LIMIT 32").all() as Chunk[];
@@ -155,7 +155,7 @@ export class KnowledgeStore {
     if (!Array.isArray(vectors) || vectors.length !== texts.length || vectors.some(v => !Array.isArray(v) || !v.length || v.length > 8192 || v.some(x => !Number.isFinite(x)) || !v.some(x => x !== 0)) || vectors.some(v => v.length !== vectors[0].length)) throw new Error("Vecteurs locaux invalides.");
     return vectors;
   }
-  async search(vault: string, query: string): Promise<Array<{ path: string; excerpt: string; section?: string; startLine?: number; endLine?: number; sha256?: string }>> {
+  async search(vault: string, query: string, lexicalOnly = false): Promise<Array<{ path: string; excerpt: string; section?: string; startLine?: number; endLine?: number; sha256?: string }>> {
     if (!query.trim()) return [];
     const rawScopes=process.env.SUPERIA_RAG_SCOPES;
     if(rawScopes){
@@ -171,7 +171,7 @@ export class KnowledgeStore {
       const hits=await pending;
       // Fusion sémantique bornée sur les extraits autorisés uniquement.
       let vectorScores=new Map<number,number>();
-      if(this.embed&&hits.length&&Date.now()>=this.semanticRetryAt){
+      if(!lexicalOnly&&this.embed&&hits.length&&Date.now()>=this.semanticRetryAt){
         try{
           const [q,...vectors]=await this.vectors([query.slice(0,2000),...hits.map(h=>h.excerpt.slice(0,2000))]);
           vectorScores=new Map(vectors.map((v,i)=>[i,v.reduce((sum,x,j)=>sum+x*q[j],0)/(Math.hypot(...v)*Math.hypot(...q))]));
@@ -179,9 +179,9 @@ export class KnowledgeStore {
       }
       return hits.map((h,i)=>({h,score:1/(i+1)+(vectorScores.get(i)??0)*0.5})).sort((a,b)=>b.score-a.score).slice(0,6).map(({h})=>h);
     }
-    await this.refresh(vault);
+    await this.refresh(vault, false, lexicalOnly);
     let vector: number[] | undefined;
-    if (this.embed && Date.now() >= this.semanticRetryAt) {
+    if (!lexicalOnly && this.embed && Date.now() >= this.semanticRetryAt) {
       try { [vector] = await this.vectors([query.slice(0, 2000)]); }
       catch { this.semanticState = "indisponible · recherche par mots active"; this.semanticRetryAt = Date.now() + 60_000; }
     }

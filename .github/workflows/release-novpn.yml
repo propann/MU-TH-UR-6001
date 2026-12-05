@@ -1,0 +1,62 @@
+# Release officielle NOVPN — canal de distribution unique (GitHub Releases).
+# Déclenchement : push d'un tag novpn-v* (ex. novpn-v0.1.0) après intégration autorisée sur develop.
+# Aucun secret, aucune clé privée, aucune config personnelle dans les artefacts.
+# Les certificats d'identité restent sur chaque machine (jamais dans le paquet).
+name: release-novpn
+
+on:
+  push:
+    tags:
+      - "novpn-v*"
+
+permissions:
+  contents: write  # création de la Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Tests NOVPN
+        working-directory: components/mother-cloud
+        run: go test -race ./...
+
+      - name: Build worker/coordinator (multiplateforme)
+        working-directory: components/mother-cloud
+        run: |
+          mkdir -p dist
+          GOOS=linux   GOARCH=amd64 go build -o dist/mother-cloud-worker-linux-amd64       ./cmd/worker
+          GOOS=linux   GOARCH=arm64 go build -o dist/mother-cloud-worker-linux-arm64       ./cmd/worker
+          GOOS=windows GOARCH=amd64 go build -o dist/mother-cloud-worker-windows-amd64.exe ./cmd/worker
+          GOOS=linux   GOARCH=amd64 go build -o dist/mother-cloud-coordinator-linux-amd64   ./cmd/coordinator
+
+      - name: Manifeste SHA256 + commit source
+        working-directory: components/mother-cloud
+        run: |
+          cd dist
+          printf "commit=%s\ntag=%s\n" "$(git rev-parse HEAD)" "$GITHUB_REF_NAME" > BUILD-INFO.txt
+          sha256sum mother-cloud-* BUILD-INFO.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: Vérification anti-secret (aucune clé privée dans les artefacts)
+        working-directory: components/mother-cloud
+        run: |
+          if grep -ralE 'BEGIN [A-Z ]*PRIVATE KEY' dist/; then
+            echo "ERREUR: clé privée détectée dans les artefacts" >&2; exit 1
+          fi
+
+      - name: Publier la GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            components/mother-cloud/dist/*
+            components/mother-cloud/README-NOVPN.md
+          body: |
+            Paquet NOVPN officiel (worker sortant sans VPN).
+            Vérification : `sha256sum -c SHA256SUMS`.
+            Voir README-NOVPN.md pour l'installation et l'appairage (empreinte de certificat).

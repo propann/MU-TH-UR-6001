@@ -184,16 +184,14 @@ export function assembleReadinessReport(inputs: ReadinessInputs): ReadinessRepor
   checks.push(inputs.config.policy.redactSecretsBeforeRemoteSend
     ? check("policy.redaction", "Expurgation des secrets", "pass", "L'expurgation avant envoi distant est activée.")
     : check("policy.redaction", "Expurgation des secrets", "fail", "L'expurgation avant envoi distant est désactivée."));
-  checks.push(inputs.config.policy.allowApi && inputs.config.policy.monthlyApiBudgetEur <= 0
-    ? check("policy.api-budget", "Budget API", "fail", "Les APIs sont autorisées sans budget mensuel positif.")
-    : inputs.config.policy.allowApi
-      ? check("policy.api-budget", "Budget API", "pass", `Budget API mensuel : ${inputs.config.policy.monthlyApiBudgetEur} €.`)
-      : check("policy.api-budget", "Budget API", "pass", "Les APIs génériques sont désactivées par défaut."));
+  checks.push(inputs.config.policy.allowApi || inputs.config.policy.monthlyApiBudgetEur !== 0
+    ? check("policy.api-budget", "Politique IA locale", "fail", "Configuration historique incompatible : les API IA externes et leur budget sont interdits.")
+    : check("policy.api-budget", "Politique IA locale", "pass", "Inférence externe interdite ; budget API IA nul."));
 
   const installedProviders = inputs.providers.filter((provider) => provider.installed === true);
   checks.push(installedProviders.length
-    ? check("providers.installed", "Agents installés", "pass", `${installedProviders.length} agent(s) CLI détecté(s).`, installedProviders.map((provider) => provider.name))
-    : check("providers.installed", "Agents installés", "warn", "Aucun agent CLI n'est détecté dans le PATH actuel."));
+    ? check("providers.installed", "Agents installés", "pass", `${installedProviders.length} exécutable(s) historique(s) détecté(s) ; présence sans autorisation de lancement.`, installedProviders.map((provider) => provider.name))
+    : check("providers.installed", "Agents historiques", "pass", "Aucun agent CLI historique requis."));
 
   const counts: Record<ReadinessLevel, number> = {
     pass: checks.filter((item) => item.level === "pass").length,
@@ -201,7 +199,6 @@ export function assembleReadinessReport(inputs: ReadinessInputs): ReadinessRepor
     fail: checks.filter((item) => item.level === "fail").length,
   };
   const overall: ReadinessLevel = counts.fail > 0 ? "fail" : counts.warn > 0 ? "warn" : "pass";
-  const securityFailures = checks.filter((item) => item.level === "fail" && ["security.gitleaks", "safety.emergency-stop", "network.policy", "policy.human-merge", "policy.redaction", "policy.api-budget"].includes(item.id));
 
   return {
     schemaVersion: 1,
@@ -209,7 +206,7 @@ export function assembleReadinessReport(inputs: ReadinessInputs): ReadinessRepor
     repositoryRoot: inputs.repository.root,
     overall,
     readyForLocalControl: inputs.repository.isGitRepository && inputs.graph.valid && invalidConnections.length === 0,
-    readyForRealAgents: inputs.repository.isGitRepository && inputs.graph.valid && securityFailures.length === 0 && sandbox.verified && installedProviders.length > 0,
+    readyForRealAgents: false, // No qualified local autonomous mission executor yet.
     checks,
     counts,
     networkChecked: false,
@@ -246,7 +243,7 @@ export async function buildReadinessReport(root: string): Promise<ReadinessRepor
 export function renderReadinessReport(report: ReadinessReport): string {
   const lines = [
     `SUPER IA — READINESS ${report.overall.toUpperCase()}`,
-    `Contrôle local : ${report.readyForLocalControl ? "PRÊT" : "NON PRÊT"}  Agents réels : ${report.readyForRealAgents ? "PRÊT" : "NON PRÊT"}`,
+    `Contrôle local : ${report.readyForLocalControl ? "PRÊT" : "NON PRÊT"}  Missions CLI : ${report.readyForRealAgents ? "PRÊT" : "BLOQUÉ"}`,
     `PASS ${report.counts.pass}  WARN ${report.counts.warn}  FAIL ${report.counts.fail}`,
     "",
   ];

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Mother CORE haute lisibilité">
+  <!-- Variante haute lisibilité : fond clair, contours épais, contraste maximal -->
+  <rect x="16" y="16" width="480" height="480" rx="28" fill="#DCE4DA"/>
+  <rect x="34" y="34" width="444" height="444" rx="20" fill="none" stroke="#080D0A" stroke-width="12"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#080D0A" stroke-width="18"/>
+  <circle cx="256" cy="256" r="104" fill="#080D0A"/>
+  <path d="M256 178 L322 256 L256 334 L190 256 Z" fill="none" stroke="#DCE4DA" stroke-width="12" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="26" fill="#DCE4DA"/>
+  <g stroke="#080D0A" stroke-width="12" stroke-linecap="round">
+    <line x1="256" y1="66" x2="256" y2="106"/>
+    <line x1="256" y1="406" x2="256" y2="446"/>
+    <line x1="66" y1="256" x2="106" y2="256"/>
+    <line x1="406" y1="256" x2="446" y2="256"/>
+  </g>
+  <text x="256" y="486" text-anchor="middle" font-family="monospace" font-weight="bold" font-size="26" letter-spacing="10" fill="#080D0A">MOTHER</text>
+</svg>

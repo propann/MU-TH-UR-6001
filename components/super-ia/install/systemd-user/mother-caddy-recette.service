@@ -1,0 +1,20 @@
+# NETWORK-09B — Caddy de recette : 127.0.0.1:8443 (basicauth + Bearer interne vers la gateway). PRÉPARÉ, non activé.
+[Unit]
+Description=Caddy recette (NETWORK-09B) — 127.0.0.1:8443
+Requires=mother-gateway-recette.service
+After=mother-gateway-recette.service
+
+[Service]
+Type=simple
+# Caddy via conteneur éphémère ou binaire ; ici binaire supposé /usr/bin/caddy (à installer hors recette si absent).
+ExecStart=/usr/bin/docker run --rm --name mother-caddy-recette --network host -v /home/azoth/.local/share/mother-recette/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2.8.4-alpine
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+KillMode=mixed
+StandardOutput=journal
+StandardError=journal
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5; do code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8443/healthz); [ "$code" = "401" ] && exit 0; sleep 1; done; exit 1'
+
+[Install]
+WantedBy=default.target

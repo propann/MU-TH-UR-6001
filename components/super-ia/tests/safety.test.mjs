@@ -123,17 +123,17 @@ test("invalid emergency stop state fails closed and is preserved", async () => {
   });
 });
 
-test("emergency stop blocks real agents, pipelines and manual runs before project access", async () => {
+test("local policy blocks remote agents and emergency stop blocks pipelines and manual runs", async () => {
   await withHome(async () => {
     await engageEmergencyStop("budget");
 
     await assert.rejects(
       () => executeCodexTask("/definitely/missing", "TASK-STOP", {}),
-      /Arrêt d'urgence engagé \(budget\)/,
+      /Politique IA locale : exécution distante interdite/,
     );
     await assert.rejects(
       () => executeVibeTask("/definitely/missing", "TASK-STOP", { maxPriceUsd: 0.25 }),
-      /Arrêt d'urgence engagé \(budget\)/,
+      /Politique IA locale : exécution distante interdite/,
     );
     await assert.rejects(
       () => handlePipelineCommand("pipeline", [

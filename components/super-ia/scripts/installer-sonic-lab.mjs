@@ -25,7 +25,7 @@ export async function installSonic({vault,backupRoot=join(homedir(),'.superia','
  if(!files[3].next.includes(Buffer.from('sonic-v2')))throw Error('Moteur incompatible : construire la version sonic-v2');
  const plan=Object.fromEntries(files.map(f=>[f.name,{before:f.before,after:f.after}]));
  if(!apply)return {target,plan};
- if(!expected||names.some(n=>!Object.hasOwn(expected,n)||expected[n]!==plan[n].before))throw Error('Empreintes non confirmées : examiner le plan avant installation');
+ if(!expected||names.some(n=>!Object.hasOwn(expected,n)||expected[n]?.before!==plan[n].before||expected[n]?.after!==plan[n].after))throw Error('Empreintes source/cible non confirmées : examiner le plan avant installation');
  if(files.every(f=>f.before===f.after))return {target,plan,changed:false};
  await mkdir(backupRoot,{recursive:true,mode:0o700});
  const backupBase=await realpath(backupRoot);

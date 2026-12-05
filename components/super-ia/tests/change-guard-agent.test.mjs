@@ -9,7 +9,7 @@ import { scanRepository } from "../dist/core/repository-scanner.js";
 import { createTask, updateTask } from "../dist/core/task-store.js";
 import { createWorktree } from "../dist/core/worktree-manager.js";
 import { executeCodexTask } from "../dist/agents/executor.js";
-import { openControlPlane } from "../dist/control/control-plane.js";
+import { captureGitWorkspace, enforceGitChangeScope } from "../dist/quality/change-guard.js";
 
 const execFileAsync = promisify(execFile);
 async function git(cwd, ...args) { await execFileAsync("git", args, { cwd }); }
@@ -37,7 +37,7 @@ exit 97
   await chmod(path, 0o755);
 }
 
-test("Codex build is failed when it modifies a file outside allowed paths", async () => {
+test("Remote build is refused and change guard independently detects out-of-scope writes", async () => {
   const parent = await mkdtemp(join(tmpdir(), "superia-agent-change-guard-"));
   const root = join(parent, "repo");
   const home = join(parent, "home");
@@ -78,25 +78,19 @@ printf '%s\n' '# Build completed' > "$output"
     const scan = await scanRepository(root);
     const created = await createTask(scan, "Modifier uniquement src/app.ts");
     const scoped = await updateTask(root, created.id, { allowedPaths: ["src/**"] });
-    await createWorktree(scoped);
+    const worktree = await createWorktree(scoped);
 
-    const result = await executeCodexTask(root, scoped.id, { mode: "build", timeoutMs: 10_000 });
-    assert.ok("process" in result);
-    assert.equal(result.process.status, "failed");
-    assert.equal(result.changeGuard.passed, false);
-    assert.deepEqual(result.changeGuard.changedFiles, ["README.md", "src/app.ts"]);
-    assert.deepEqual(result.changeGuard.outOfScopeFiles, ["README.md"]);
-    assert.match(await readFile(result.changeGuard.diffPath, "utf8"), /Modified outside scope/);
-    const stored = JSON.parse(await readFile(join(result.context.directory, "AGENT_RESULT.json"), "utf8"));
-    assert.equal(stored.status, "failed");
-    assert.deepEqual(stored.changeGuard.outOfScopeFiles, ["README.md"]);
-
-    const control = await openControlPlane();
-    try {
-      assert.equal(control.getRun(result.process.runId).status, "failed");
-    } finally {
-      control.close();
-    }
+    await assert.rejects(() => executeCodexTask(root, scoped.id, { mode: "build", timeoutMs: 10_000 }), /Politique IA locale : exécution distante interdite/);
+    assert.equal(await readFile(join(worktree.path, "README.md"), "utf8"), "# Initial\n");
+    const before = await captureGitWorkspace(worktree.path);
+    await writeFile(join(worktree.path, "src", "app.ts"), "export const value = 2;\n");
+    await writeFile(join(worktree.path, "README.md"), "# Modified outside scope\n");
+    const report = await enforceGitChangeScope({before, afterRoot: worktree.path, allowedPaths: ["src/**"], artifactDirectory: join(parent, "artifacts")});
+    assert.equal(report.passed, false);
+    assert.deepEqual(report.changedFiles, ["README.md", "src/app.ts"]);
+    assert.deepEqual(report.outOfScopeFiles, ["README.md"]);
+    assert.match(await readFile(report.diffPath, "utf8"), /Modified outside scope/);
+    assert.equal(JSON.parse(await readFile(report.reportPath, "utf8")).passed, false);
   } finally {
     process.env.PATH = oldPath;
     if (oldHome === undefined) delete process.env.SUPERIA_HOME;

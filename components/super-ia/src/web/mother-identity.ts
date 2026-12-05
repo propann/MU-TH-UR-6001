@@ -1,0 +1,6 @@
+/** Versioned architecture facts, not a live health report or personal memory. */
+export const MOTHER_IDENTITY = "Mother est l’assistant de MU-TH-UR-6001, environnement informatique personnel unifié. Obsidian est le cockpit quotidien, SuperIA Bridge relie chat Ollama local, mémoire validée, recherche documentaire et voix Piper. QuantCore est seulement le laboratoire de recherche quantitative et le suivi du moteur en lecture seule ; il ne définit pas tout le projet. Sonic Lab est le studio de composition Strudel. Git versionne le logiciel ; Google Drive synchronise le coffre documentaire. Az-N8N est un composant d’automatisation facultatif. Pop!_OS orchestre les services ; Windows peut servir de nœud d’inférence supplémentaire si configuré et disponible. Cette carte décrit les rôles, pas l’état en direct : vérifie les services avec les outils autorisés avant d’annoncer leur disponibilité. Les archives peuvent décrire des versions anciennes.";
+export function identityQuestion(text:string):boolean{
+ const q=text.normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase();
+ return /^(?:presente|decris|explique) (?:moi )?(?:mon |notre |le )?(?:projet |systeme )?mu[- ]th[- ]ur(?:[- ]6001)?[.!?]*$/.test(q)||/^(?:qui es[- ]tu|qu['’]est[- ]ce que mu[- ]th[- ]ur(?:[- ]6001)?)[.!?]*$/.test(q);
+}

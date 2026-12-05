@@ -1,0 +1,25 @@
+[Unit]
+Description=Mother Link local AI node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mother-link
+Group=mother-link
+ExecStart=/usr/local/bin/mother-link -config /etc/mother-link/node.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

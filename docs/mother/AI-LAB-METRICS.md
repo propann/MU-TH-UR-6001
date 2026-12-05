@@ -1,0 +1,7 @@
+# AI Lab 1.16.0 — mesures de performance
+
+Préparation Git uniquement, aucune installation pendant la visioconférence. Le serveur agrège sa fenêtre bornée de 100 réponses réussies par modèle exact, nœud et profil. Médiane du temps total, premier texte et débit ; nombre de réponses tronquées et RAG indisponibles. Valeurs manquantes exclues, jamais remplacées par zéro. Ces agrégats ne sont ni des benchmarks comparables à prompt fixe, ni un taux de réussite global (les échecs ne sont pas dans cet échantillon). Historique volatil depuis démarrage. Premier texte peut être un brouillon réinitialisé ; pour un modèle tamponné, il peut correspondre à la fin de génération.
+
+AI Lab affiche la somme size_vram des modèles chargés remontés par Ollama et la distingue de la VRAM libre globale. Ce n'est pas une mesure de la mémoire GPU totale : autres processus et contexte graphique non comptés. La vue ne lance aucune inférence et ne fait aucun polling automatique. Le détail des phases de chaque réponse conserve les données brutes disponibles ; les anciennes API sans summary restent utilisables. Le rendu utilise des tableaux natifs, sans iframe.
+
+Recette à effectuer en fin de chantier : muthur check puis ai-release ; ouvrir AI Lab, vérifier état hors ligne Windows si non raccordé, valeurs inconnues, tableau vide avant première réponse puis agrégats séparés par modèle/nœud/profil. Tester la synchronisation du plugin 1.16.0. Les tests ajoutés n'ont pas encore été exécutés sur le serveur.
