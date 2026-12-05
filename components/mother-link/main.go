@@ -20,6 +20,7 @@ import (
  "runtime"
  "strings"
  "sync"
+ "sync/atomic"
  "time"
 )
 
@@ -197,12 +198,28 @@ var errAddressLost=errors.New("adresse d'écoute retirée")
 var addrPollInterval=2*time.Second
 var addrMaxBackoff=30*time.Second
 
-// interfaceAddrs est indirect pour permettre les tests de simulation d'interfaces.
-var interfaceAddrs=net.InterfaceAddrs
+// Indirections atomiques : les tests les remplacent pendant que des goroutines
+// de surveillance (watcher d'adresse) peuvent encore lire -> aucune data race.
+var interfaceAddrs atomic.Value // stocke func() ([]net.Addr, error)
+var addrPollNs, addrMaxNs atomic.Int64
+
+func init() {
+ addrPollNs.Store(int64(addrPollInterval))
+ addrMaxNs.Store(int64(addrMaxBackoff))
+}
+
+func currentInterfaceAddrs() func() ([]net.Addr, error) {
+ if fn, ok := interfaceAddrs.Load().(func() ([]net.Addr, error)); ok && fn != nil {
+  return fn
+ }
+ return net.InterfaceAddrs
+}
+func pollInterval() time.Duration { return time.Duration(addrPollNs.Load()) }
+func maxBackoff() time.Duration   { return time.Duration(addrMaxNs.Load()) }
 
 func localHasAddress(ip net.IP)bool{
  if ip==nil{return false}
- addrs,e:=interfaceAddrs();if e!=nil{return false}
+ addrs,e:=currentInterfaceAddrs()();if e!=nil{return false}
  for _,a:=range addrs{
   switch v:=a.(type){
   case *net.IPNet:if v.IP.Equal(ip){return true}
@@ -238,7 +255,7 @@ func serveReady(ctx context.Context,path string,ready,stopping func())error{
  cert,e:=tls.LoadX509KeyPair(c.Cert,c.Key);if e!=nil{return e}
  s.TLSConfig.Certificates=[]tls.Certificate{cert}
  host,_,_:=net.SplitHostPort(s.Addr);ip:=net.ParseIP(host)
- poll,max:=addrPollInterval,addrMaxBackoff
+ poll,max:=pollInterval(),maxBackoff()
  for{
   if ctx.Err()!=nil{return nil}
   // Arrêt demandé pendant l'attente réseau : sortie propre (exit 0), aucun crash-loop systemd.

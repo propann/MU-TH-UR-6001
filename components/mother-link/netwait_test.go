@@ -37,15 +37,15 @@ func ipAddr(ip string)*net.IPAddr{return &net.IPAddr{IP:net.ParseIP(ip)}}
 func useFakeAddrs(t *testing.T)*fakeAddrs{
  t.Helper()
  f:=&fakeAddrs{}
- old:=interfaceAddrs;interfaceAddrs=f.get
- t.Cleanup(func(){interfaceAddrs=old})
+ old:=currentInterfaceAddrs();interfaceAddrs.Store(f.get)
+ t.Cleanup(func(){interfaceAddrs.Store(old)})
  return f
 }
 func setNetWaitTimings(t *testing.T){
  t.Helper()
- oldPoll,oldMax:=addrPollInterval,addrMaxBackoff
- addrPollInterval=50*time.Millisecond;addrMaxBackoff=200*time.Millisecond
- t.Cleanup(func(){addrPollInterval,addrMaxBackoff=oldPoll,oldMax})
+ oldPoll,oldMax:=addrPollNs.Load(),addrMaxNs.Load()
+ addrPollNs.Store(int64(50*time.Millisecond));addrMaxNs.Store(int64(200*time.Millisecond))
+ t.Cleanup(func(){addrPollNs.Store(oldPoll);addrMaxNs.Store(oldMax)})
 }
 func freePort(t *testing.T)int{
  t.Helper()
