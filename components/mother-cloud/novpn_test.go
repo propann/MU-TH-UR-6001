@@ -325,7 +325,7 @@ func TestWorkerConfigValidation(t *testing.T) {
 	if _, err := NewWorker(base); err != nil { t.Fatalf("config valide rejetée: %v", err) }
 	bad := base; bad.CoordinatorURL = "http://127.0.0.1:9443"
 	if _, err := NewWorker(bad); err == nil { t.Fatal("http doit être refusé") }
-	bad = base; bad.OllamaURL = "http://192.168.2.10:11434"
+	bad = base; bad.OllamaURL = "http://203.0.113.10:11434"
 	if _, err := NewWorker(bad); err == nil { t.Fatal("Ollama non-loopback doit être refusé (jamais exposé)") }
 	bad = base; bad.Capabilities = []string{"shell.exec"}
 	if _, err := NewWorker(bad); err == nil { t.Fatal("capability shell.exec doit être refusée") }
