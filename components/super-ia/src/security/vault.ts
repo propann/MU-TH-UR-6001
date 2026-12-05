@@ -121,7 +121,7 @@ export async function ensureVaultMasterKey(root?: string): Promise<Buffer> {
     throw new Error("Clé maître absente : coffre existant, récupération requise");
   } catch (error: any) { if (error?.code !== "ENOENT") throw error; }
   // Publication atomique sans écrasement : les créations concurrentes lisent la même clé.
-  const temp = join(dir, ".vault-key-" + randomBytes(16).toString("hex"));
+  const temp = join(dir, ".vault-key-" + Array.from(randomBytes(16)).map(b=>b.toString(16).padStart(2,"0")).join(""));
   try {
     await writeFile(temp, randomBytes(32) as any, { mode: 0o600, flag: "wx" });
     try { await link(temp, keyPath); }

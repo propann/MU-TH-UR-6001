@@ -78,10 +78,10 @@ function missing(error: unknown): boolean {
     && (error as { code?: unknown }).code === "ENOENT";
 }
 
-async function readRegularFile(path: string) {
+async function readRegularFile(path: string): Promise<Buffer> {
   const st = await lstat(path);
   if (!st.isFile() || st.isSymbolicLink()) throw new Error('Fichier de sauvegarde non régulier');
-  return readFile(path);
+  return (await readFile(path)) as Buffer;
 }
 
 async function fileRecord(path: string): Promise<BackupFileRecord> {
@@ -141,7 +141,7 @@ function manifestShapeErrors(value: unknown): string[] {
 }
 
 async function readManifest(directory: string): Promise<{ manifest: BackupManifest; raw: string }> {
-  const raw = (await readRegularFile(join(directory, "MANIFEST.json"))).toString("utf8");
+  const raw = new TextDecoder().decode(await readRegularFile(join(directory, "MANIFEST.json")));
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw) as unknown;
@@ -311,10 +311,10 @@ async function openBackup(directory: string, masterKey?: Buffer) {
     return {manifest, raw, read: (name: string) => readRegularFile(join(directory, name))};
   }
   if (await exists(join(directory, "MANIFEST.json"))) throw new Error("Formats de sauvegarde mélangés");
-  const header = JSON.parse((await readRegularFile(join(directory, "HEADER.json"))).toString("utf8"));
+  const header = JSON.parse(new TextDecoder().decode(await readRegularFile(join(directory, "HEADER.json"))));
   if (header.schemaVersion !== 2 || !/^backup-[0-9]{14}$/.test(header.id) || !/^[a-f0-9]{32}$/.test(header.kdfSalt)) throw new Error("En-tête V2 invalide");
   const key = deriveBackupKey(requireRecoveryKey(masterKey), header.id, Buffer.from(header.kdfSalt,"hex"));
-  const raw = decryptBlob(await readRegularFile(join(directory,"MANIFEST.gcm")) as unknown as Buffer,key).toString("utf8");
+  const raw = new TextDecoder().decode(decryptBlob(await readRegularFile(join(directory,"MANIFEST.gcm")) as unknown as Buffer,key));
   const manifest = JSON.parse(raw) as BackupManifest;
   const errors = manifestShapeErrors(manifest);
   if (errors.length || manifest.id !== header.id) throw new Error("Manifeste V2 invalide");
@@ -342,7 +342,7 @@ export async function createEncryptedBackupCopy(directory: string, destination: 
       await writeFile(join(staging,entry.name+".gcm"),encryptBlob(data,key),{mode:0o600,flag:"wx"});
     }
     await writeFile(join(staging,"MANIFEST.gcm"),encryptBlob(Buffer.from(original.raw,"utf8") as unknown as Buffer,key),{mode:0o600,flag:"wx"});
-    await writeFile(join(staging,"HEADER.json"),JSON.stringify({schemaVersion:2,id:original.manifest.id,kdfSalt:salt.toString("hex")}),{mode:0o600,flag:"wx"});
+    await writeFile(join(staging,"HEADER.json"),JSON.stringify({schemaVersion:2,id:original.manifest.id,kdfSalt:Array.from(new Uint8Array(salt)).map(b=>b.toString(16).padStart(2,"0")).join("")}),{mode:0o600,flag:"wx"});
     const verified=await verifyControlBackup(staging,masterKey);
     if (!verified.valid) throw new Error("Copie chiffrée invalide");
     await assertTargetAbsent(target);
