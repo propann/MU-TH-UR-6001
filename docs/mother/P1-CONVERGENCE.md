@@ -17,3 +17,7 @@ Sonic : 99/110 chemins identiques. Les ajouts du catalogue et du test audio sont
 Sauvegardes privées : six chemins n'ont pas changé depuis l'ancêtre commun (deux nouveaux, quatre modifiés) ; Memory.tsx a évolué. Le candidat refuse explicitement les sauvegardes v1, ce qui impose un plan de récupération et une qualification des clés avant intégration. Conserver la branche, ne pas promouvoir ce changement dans P1.
 
 Recette Arcade : choix du navigateur par CHROME_BIN, détection de l'origine via URL et requêtes CDP via fetch natif. Qualification réelle encore requise.
+
+## Sonic — réouverture après retour utilisateur
+
+Le moteur et les racks sont présents mais le Desktop ne consommait pas les messages mix-state/master-state. Les volumes des trois partitions et du master sont réintroduits dans le Desktop via le protocole existant, avec vérification d'origine et acquittement. La sauvegarde utilise maintenant le snapshot multipartition (tempo, trois codes, noms, FX) et la restauration project-load avec contrôle de révision. Les anciennes notes Strudel restent lisibles comme partition active. Recette audio et persistance réelles requises. Les alias de samples et le copilote musical restent à examiner séparément.

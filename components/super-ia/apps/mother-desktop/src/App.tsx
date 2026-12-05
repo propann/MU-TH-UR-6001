@@ -140,13 +140,59 @@ function SonicSpace() {
   const [saved, setSaved] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
   const frameRef = useRef<HTMLIFrameElement | null>(null);
-  // QUALIFICATION-02 : en mode projet (3 partitions), la partition visible est la cible,
-  // pas le textarea monopartition caché (#live-code).
-  const activeEditor = () => {
-    const d = frameRef.current?.contentDocument;
-    return (d?.querySelector('[data-score]:not([hidden]) textarea') ?? d?.querySelector('#editor textarea')) as HTMLTextAreaElement | null;
+  type Channel = { id: string; name: string; gain: number | null };
+  type SonicReply = { ok: boolean; code?: string; project?: { active: string; scores: unknown[] }; revision?: string; message?: string };
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [master, setMaster] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const seq = useRef(0);
+  const pending = useRef(new Map<string, { resolve: (value: SonicReply) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>());
+  const validGain = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow || e.origin !== window.location.origin) return;
+      const m = e.data;
+      if (!m || m.channel !== 'sonic-v2') return;
+      if (m.type === 'master-state' && validGain(m.gain)) setMaster(m.gain);
+      if (m.type === 'mix-state' && m.enabled === true && Array.isArray(m.channels)) {
+        const list: Channel[] = m.channels;
+        if (list.length === 3 && ['01','02','03'].every(id => list.filter(c => c?.id === id && typeof c.name === 'string' && (c.gain === null || validGain(c.gain))).length === 1)) setChannels(list.map(c => ({ id: c.id, name: c.name.slice(0,48), gain: c.gain })));
+      }
+      if (m.type === 'mix-state' && m.enabled === false) setChannels([]);
+      if (m.type !== 'result' || typeof m.id !== 'string' || typeof m.ok !== 'boolean') return;
+      const request = pending.current.get(m.id);
+      if (!request) return;
+      clearTimeout(request.timer); pending.current.delete(m.id);
+      if (m.ok) request.resolve(m); else request.reject(new Error(String(m.message ?? 'Erreur Sonic').slice(0,300)));
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      for (const request of pending.current.values()) { clearTimeout(request.timer); request.reject(new Error('Sonic fermé')); }
+      pending.current.clear();
+    };
+  }, []);
+  const request = (type: string, fields: Record<string, unknown> = {}) => new Promise<SonicReply>((resolve, reject) => {
+    const target = frameRef.current?.contentWindow;
+    if (!target) { reject(new Error('Moteur Sonic indisponible')); return; }
+    const id = String(++seq.current);
+    const timer = setTimeout(() => { pending.current.delete(id); reject(new Error('Délai moteur dépassé')); }, 5000);
+    pending.current.set(id, { resolve, reject, timer });
+    try { target.postMessage({ ...fields, channel: 'sonic-v2', type, id }, window.location.origin); }
+    catch (error) { clearTimeout(timer); pending.current.delete(id); reject(error); }
+  });
+  const run = async (action: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true);
+    try { await action(); } catch (error) { setMsg(String((error as Error).message ?? error)); }
+    finally { busyRef.current = false; setBusy(false); }
   };
-  const readCode = () => activeEditor()?.value ?? '';
+  const setGain = (id: string, gain: number | null) => run(async () => {
+    await request(id === 'master' ? 'master-gain' : 'project-gain', { partitionId: id, gain });
+    if (id === 'master') setMaster(gain);
+    else setChannels(old => old.map(c => c.id === id ? { ...c, gain } : c));
+  });
   const listSaved = async () => {
     try {
       const r = await apiGet<{ items?: { path: string }[]; entries?: { path: string }[] }>(`/api/docs/tree?vault=memory&path=Musique`);
@@ -194,43 +240,59 @@ function SonicSpace() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
-  const saveProject = async () => {
-    const code = readCode();
-    if (!code.trim()) { setMsg('Rien à enregistrer.'); return; }
-    const name = `projet-${new Date().toISOString().replace(/[:.]/g, '-')}.md`;
-    const content = `---\nformat: sonic-project-v1\nsource: mother-desktop\n---\n\n# ${name}\n\n\`\`\`strudel\n${code}\n\`\`\`\n`;
+  const saveProject = () => run(async () => {
+    const snapshot = await request('snapshot', { purpose: 'save' });
+    if (!snapshot.project || typeof snapshot.code !== 'string' || !snapshot.revision) throw new Error('Snapshot multipartition indisponible');
+    if (!snapshot.project.scores.some(score => typeof (score as {code?: unknown})?.code === 'string' && ((score as {code: string}).code).trim())) throw new Error('Rien à enregistrer.');
+    const name = `projet-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0,8)}.md`;
+    const content = ['---','format: sonic-project-v1','source: mother-desktop','---','', '# '+name, '', '```strudel', snapshot.code, '```', '', '```sonic-project', JSON.stringify(snapshot.project), '```', ''].join('\n');
     const r = await apiPost<{ ok?: boolean }>('/api/docs/file', { vault: 'memory', path: `Musique/${name}`, content });
-    setMsg(r && (r as { ok?: boolean }).ok === false ? 'Échec' : `Enregistré : Musique/${name}`);
-    await listSaved();
-  };
-  const openProject = async (path: string) => {
+    if (r?.ok === false) throw new Error('Échec enregistrement');
+    setMsg(`Enregistré : Musique/${name}`); await listSaved();
+  });
+  const openProject = (path: string) => run(async () => {
     const r = await apiGet<{ content?: string }>(`/api/docs/file?vault=memory&path=${encodeURIComponent(path)}`);
-    const m = /```strudel\n([\s\S]*?)```/.exec(r.content ?? '');
-    const d = frameRef.current?.contentDocument;
-    const ta = activeEditor();
-    if (ta && m) {
-      // QUALIFICATION-02 : écrire via le setter d'instance (pont CodeMirror du moteur),
-      // pas via le setter natif qui laisse la partition inchangée en mode projet.
-      ta.value = m[1]; ta.dispatchEvent(new Event('input', { bubbles: true }));
-      d?.querySelector('#update')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      setMsg(`Ouvert : ${path}`);
+    const content = r.content ?? '';
+    if (content.length > 50000) throw new Error('Note trop volumineuse');
+    const blocks = [...content.matchAll(/^```strudel[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm)];
+    if (blocks.length !== 1) throw new Error('Un bloc Strudel est requis');
+    const code = blocks[0][1].trimEnd();
+    const projects = [...content.matchAll(/^```sonic-project[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm)];
+    if (projects.length > 1 || (!projects.length && /^```sonic-project\b/m.test(content))) throw new Error('Bloc projet invalide');
+    const current = await request('snapshot', { purpose: 'import' });
+    if (!current.project || !current.revision) throw new Error('Moteur projet indisponible');
+    if (projects.length) {
+      await request('project-load', { project: JSON.parse(projects[0][1]), code, expected: current.revision });
+    } else {
+      await request('replace', { code, expected: current.code, partitionId: current.project.active });
     }
-  };
+    setMsg(`Ouvert : ${path}${projects.length ? ' · PLAY manuel' : ' · ancienne note, partition active uniquement'}`);
+  });
   return (
     <div>
       <h1>Sonic Studio</h1>
       <p className="muted">Moteur Strudel servi localement par Mother — aucune ressource externe.</p>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
-        <button onClick={saveProject}>💾 Enregistrer le projet</button>
+        <button disabled={busy || channels.length !== 3} onClick={saveProject}>💾 Enregistrer le projet</button>
         <button onClick={() => void listSaved()}>↻ Projets</button>
         <span className="muted">{msg}</span>
         {saved.length > 0 && (
-          <select onChange={(e) => e.target.value && void openProject(e.target.value)} defaultValue="">
+          <select disabled={busy} onChange={(e) => e.target.value && void openProject(e.target.value)} defaultValue="">
             <option value="">Ouvrir…</option>
             {saved.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         )}
       </div>
+      {(channels.length === 3 || master !== null) && <section aria-label="Mixeur Sonic" className="panel" style={{display:'flex',gap:12,flexWrap:'wrap',marginBottom:8,padding:8}}>
+        {channels.map(c => <div key={c.id} style={{display:'grid',gap:4,minWidth:115,flex:1}}>
+          <strong title={c.name}>P{Number(c.id)} · {c.name}</strong>
+          <input key={String(c.gain)} aria-label={'Volume canal '+c.id} type="range" min="0" max="1" step=".01" defaultValue={c.gain ?? .15} disabled={busy} onPointerUp={e => void setGain(c.id,Number(e.currentTarget.value))} onKeyUp={e => { if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key)) void setGain(c.id,Number(e.currentTarget.value)); }} />
+          <button disabled={busy || c.gain === null} onClick={() => void setGain(c.id,null)}>{c.gain === null ? 'Gain natif' : Math.round(c.gain*100)+' % · Réinitialiser'}</button>
+        </div>)}
+        {master !== null && <div style={{display:'grid',gap:4,minWidth:115,flex:1}}><strong>MASTER</strong>
+          <input key={String(master)} aria-label="Volume master" type="range" min="0" max="1" step=".01" defaultValue={master} disabled={busy} onPointerUp={e => void setGain('master',Number(e.currentTarget.value))} onKeyUp={e => { if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key)) void setGain('master',Number(e.currentTarget.value)); }} /><span>{Math.round(master*100)} %</span>
+        </div>}
+      </section>}
       <iframe
         ref={frameRef}
         src="/sonic"
