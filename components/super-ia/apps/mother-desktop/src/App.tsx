@@ -141,7 +141,23 @@ function SonicSpace() {
   const [msg, setMsg] = useState('');
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   type Channel = { id: string; name: string; gain: number | null };
-  type SonicReply = { ok: boolean; code?: string; project?: { active: string; scores: unknown[] }; revision?: string; message?: string };
+  type SonicReply = { ok: boolean; code?: string; project?: { active: string; scores: unknown[] }; revision?: string; message?: string; valid?: boolean; conflict?: boolean; examples?: unknown[] };
+  type MusicChange = {partitionId: string; code: string};
+  const [musicModels,setMusicModels] = useState<string[]>([]);
+  const [musicModel,setMusicModel] = useState('');
+  const [musicPrompt,setMusicPrompt] = useState('');
+  const [musicMode,setMusicMode] = useState<'discussion'|'writing'>('discussion');
+  const [musicTarget,setMusicTarget] = useState('active');
+  const [musicLog,setMusicLog] = useState<{role:'user'|'assistant';content:string}[]>([]);
+  const [proposal,setProposal] = useState<{revision:string;changes:MusicChange[];before:Record<string,string>}|null>(null);
+  const refreshMusicModels = async () => {
+    try {
+      const result = await apiGet<ModelsResponse>('/api/chat/models');
+      const names = (result.models ?? []).map(m=>m.name).filter(n=>typeof n==='string' && n && !/cloud/i.test(n));
+      setMusicModels(names); setMusicModel(old=>names.includes(old)?old:names[0]??'');
+    } catch { setMusicModels([]); setMusicModel(''); }
+  };
+  useEffect(()=>{void refreshMusicModels();},[]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [master, setMaster] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -249,6 +265,60 @@ function SonicSpace() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, []);
+  const askMusic = () => run(async () => {
+    const instruction=musicPrompt.trim();
+    if(!instruction || instruction.length>1500 || !musicModels.includes(musicModel)) throw new Error('Choisir un modèle local et une demande de 1 à 1500 caractères');
+    setProposal(null);
+    const snap=await request('snapshot',{purpose:'compose',query:instruction,privateReferences:false});
+    if(!snap.project || !snap.revision) throw new Error('Projet Sonic indisponible');
+    const scores=snap.project.scores as {id:string;code:string}[];
+    const targets=musicTarget==='all'?['01','02','03']:[musicTarget==='active'?snap.project.active:musicTarget];
+    const writingAllowed=musicMode==='writing';
+    const context={instruction,project:snap.project,writingAllowed,targets,responseContract:'JSON strict {message:string,changes:[{partitionId:string,code:string}]}. Discussion: changes vide. Rédaction: uniquement les partitions ciblées; préserver les autres voix et le tempo. Aucun contrôle du transport, FX de rack, fichier, réseau ou outil. Ne prétends pas avoir joué le code.'};
+    if(JSON.stringify(context).length>8000)throw new Error('Projet trop long pour le contexte musical');
+    const history=musicLog.slice(-4);
+    setMusicPrompt('');
+    setMusicLog(old=>[...old,{role:'user' as const,content:instruction}].slice(-12));
+    let correction='';
+    for(let attempt=0;attempt<3;attempt++){
+      const payload={...context,...(correction?{correction}:{})};
+      const answer=await apiPost<{message?:string;truncated?:boolean}>('/api/chat',{provider:'ollama',mode:'music-chat',model:musicModel,think:false,vaultContext:false,memoryContext:false,messages:[...history,{role:'user',content:JSON.stringify(payload)}]});
+      let parsed:unknown;
+      try{
+        if(answer.truncated)throw new Error('Réponse tronquée');
+        parsed=JSON.parse(String(answer.message??'').replace(/^\s*(?:<think>[\s\S]*?<\/think>\s*)+/i,'').replace(/^```json\s*\n/i,'').replace(/\n```$/,'').trim());
+        if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('JSON invalide');
+        const reply=parsed as {message:unknown;changes:unknown};
+        if(Object.keys(reply).some(k=>!['message','changes'].includes(k))||typeof reply.message!=='string'||!Array.isArray(reply.changes)||reply.changes.length>3)throw new Error('Contrat invalide');
+        const seen=new Set<string>();
+        const changes:MusicChange[]=reply.changes.map((ch:unknown)=>{
+          if(!ch||typeof ch!=='object'||Array.isArray(ch))throw new Error('Modification invalide');
+          const v=ch as MusicChange;
+          if(!writingAllowed||Object.keys(v).some(k=>!['partitionId','code'].includes(k))||!targets.includes(v.partitionId)||seen.has(v.partitionId)||typeof v.code!=='string'||!v.code.trim()||v.code.length>4000)throw new Error('Modification hors autorisation');
+          seen.add(v.partitionId);return {partitionId:v.partitionId,code:v.code};
+        });
+        if(changes.length){
+          const check=await request('project-check',{expected:snap.revision,changes});
+          if(check.conflict)throw new Error('Projet modifié depuis la demande');
+          if(check.valid!==true)throw new Error('Code refusé : '+String(check.message??'validation').slice(0,180));
+          setProposal({revision:snap.revision,changes,before:Object.fromEntries(scores.map(v=>[v.id,v.code]))});
+        }
+        setMusicLog(old=>[...old,{role:'assistant' as const,content:(reply.message as string).slice(0,4000)}].slice(-12));
+        setMsg(changes.length?'Proposition à relire et valider':'Discussion musicale');
+        return;
+      }catch(error){
+        if(attempt===2 || String(error).includes('Projet modifié'))throw error;
+        correction='Retourne le JSON strict et corrige : '+String(error).slice(0,200);
+      }
+    }
+  });
+  const applyMusic = () => run(async () => {
+    if(!proposal)return;
+    const check=await request('project-check',{expected:proposal.revision,changes:proposal.changes});
+    if(check.valid!==true)throw new Error(check.conflict?'Projet modifié : nouvelle proposition nécessaire':'Proposition invalide');
+    await request('project-change',{expected:proposal.revision,changes:proposal.changes});
+    setProposal(null);setMsg('Partitions modifiées · UPDATE ou PLAY manuel');
+  });
   const saveProject = () => run(async () => {
     const snapshot = await request('snapshot', { purpose: 'save' });
     if (!snapshot.project || typeof snapshot.code !== 'string' || !snapshot.revision) throw new Error('Snapshot multipartition indisponible');
@@ -302,6 +372,30 @@ function SonicSpace() {
           <input key={String(master)} aria-label="Volume master" type="range" min="0" max="1" step=".01" defaultValue={master} disabled={busy} onPointerUp={e => void setGain('master',Number(e.currentTarget.value))} onKeyUp={e => { if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key)) void setGain('master',Number(e.currentTarget.value)); }} /><span>{Math.round(master*100)} %</span>
         </div>}
       </section>}
+      <details className="panel" style={{marginBottom:8,padding:8}}>
+        <summary>Mother · copilote musical local</summary>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'8px 0'}}>
+          <select aria-label="Modèle musical local" value={musicModel} disabled={busy} onChange={e=>setMusicModel(e.target.value)}>
+            {!musicModels.length&&<option value="">Aucun modèle local disponible</option>}
+            {musicModels.map(n=><option key={n} value={n}>{n}</option>)}
+          </select>
+          <button disabled={busy} onClick={()=>void refreshMusicModels()}>Actualiser modèles</button>
+          <select aria-label="Mode du copilote" value={musicMode} disabled={busy} onChange={e=>setMusicMode(e.target.value==='writing'?'writing':'discussion')}>
+            <option value="discussion">Discussion uniquement</option><option value="writing">Proposer du code</option>
+          </select>
+          <select aria-label="Partitions autorisées" value={musicTarget} disabled={busy||musicMode==='discussion'} onChange={e=>setMusicTarget(e.target.value)}>
+            <option value="active">Partition active</option><option value="01">P1</option><option value="02">P2</option><option value="03">P3</option><option value="all">Trois partitions</option>
+          </select>
+        </div>
+        <div aria-live="polite" style={{maxHeight:180,overflow:'auto'}}>{musicLog.map((m,i)=><p key={i} style={{whiteSpace:'pre-wrap'}}><strong>{m.role==='user'?'TOI':'MOTHER'} : </strong>{m.content}</p>)}</div>
+        <textarea aria-label="Demande musicale" maxLength={1500} value={musicPrompt} disabled={busy} onChange={e=>setMusicPrompt(e.target.value)} style={{width:'100%',minHeight:60}}/>
+        <button disabled={busy||!musicModel||!musicPrompt.trim()||channels.length!==3} onClick={()=>void askMusic()}>Envoyer à Mother</button>
+        {proposal&&<section aria-label="Proposition musicale" style={{marginTop:8}}>
+          {proposal.changes.map(c=><details key={c.partitionId} open><summary>Partition {c.partitionId} · avant / proposition</summary><pre style={{whiteSpace:'pre-wrap'}}>{proposal.before[c.partitionId]||'(vide)'}</pre><pre style={{whiteSpace:'pre-wrap'}}>{c.code}</pre></details>)}
+          <button disabled={busy} onClick={()=>void applyMusic()}>Appliquer les partitions proposées</button>
+          <button disabled={busy} onClick={()=>setProposal(null)}>Refuser</button>
+        </section>}
+      </details>
       <iframe
         ref={frameRef}
         src="/sonic"

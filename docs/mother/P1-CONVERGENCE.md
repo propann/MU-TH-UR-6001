@@ -25,3 +25,7 @@ Le moteur et les racks sont présents mais le Desktop ne consommait pas les mess
 ### Sonic — alias instruments
 
 Route GET dédiée et pont Desktop pour bd/sd/hh/cp/piano. Réutilisation du registre sonic-instruments-v1 local ; vérification SHA256 du WAV et fondamentale c3 du piano. Aucun accès réseau externe ni nouvelle banque. Tests de route ajoutés ; exécution à qualifier.
+
+### Sonic — copilote musical local
+
+Raccordement Desktop au mode music-chat existant, sélection du modèle local, discussion sans écriture par défaut, sélection explicite des partitions, validation moteur project-check, aperçu avant/après et confirmation humaine avant project-change. Révision contrôlée à l'application, aucune commande transport ni sauvegarde automatique, contexte documentaire désactivé. Trois essais maximum en cas de réponse invalide. Qualification TypeScript, modèles et navigateur encore requise.
