@@ -45,3 +45,7 @@ Les anciennes branches Cloud contiennent un second gateway et des contrats de co
 ### NOVPN — distribution
 
 Le workflow candidat sépare les métadonnées de build des empreintes, vérifie le manifeste avant publication et exécute les tests Go race avant compilation. La détection textuelle de clés privées ne saute plus les binaires ; elle ne constitue pas un audit exhaustif. Les binaires déjà suivis dans Git sont réservés au nettoyage P0 : aucune suppression ni republication ici.
+
+## Quant Core — recherche uniquement
+
+Décision opérateur : aucun démarrage de bot, même dry-run ; pas de portefeuille, credentials ni trading réel. Les anciens scripts d'accès bot restent archivables après revue, sans import. Le contrôleur de qualité reconnaît désormais les fichiers futures/funding/mark/index et vérifie valeurs finies, prix positifs lorsque pertinents, ordre, grille temporelle et trous. Un audit sans série valide échoue. Tests synthétiques ajoutés ; aucun téléchargement ni exécution de bot. Develop a avancé de deux commits P0 depuis la base P1 ; convergence à effectuer sans écraser leurs neuf chemins de sécurité.
