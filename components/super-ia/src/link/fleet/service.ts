@@ -12,7 +12,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile, rename, statfs } from "node:fs/promises";
-import { cpus, totalmem, freemem, platform, arch, hostname } from "node:os";
+import { cpus, totalmem, freemem, platform, arch, hostname, networkInterfaces } from "node:os";
+import { ensureMachineStore } from "../../machines/store.js";
 import { join } from "node:path";
 import https from "node:https";
 import type { ConnectService } from "../connect/service.js";
@@ -47,12 +48,18 @@ export interface FleetMachineView {
   online: boolean;
   approved: boolean;
   revoked: boolean;
+  /** États distincts réels : authentifiée (certificat vérifié à l'enrôlement), approuvée, disponible pour le calcul. */
+  authenticated: boolean;
+  computeReady: boolean;
+  ip?: string;
+  os?: string;
   labels: string[];
   agentVersion: string;
   fingerprint?: string;
   lastHeartbeat: string | null;
   capabilities: Record<string, unknown>;
   resources: Record<string, unknown>;
+  novpn?: { nodeId: string; connected: boolean; lastSeen: string | null };
 }
 
 export interface FleetOverview {
@@ -143,6 +150,9 @@ export class CoordinatorClient {
   result(id: string): Promise<{ id: string; done: boolean; chunks: { data: string; final: boolean; error?: string }[] | null }> {
     return this.call("GET", `/v1/admin/task?id=${encodeURIComponent(id)}`);
   }
+  nodes(): Promise<{ nodes: { nodeId: string; capabilities: string[]; revoked: boolean; lastSeen: string }[] }> {
+    return this.call("GET", "/v1/admin/nodes");
+  }
 }
 
 export class FleetService {
@@ -221,34 +231,83 @@ export class FleetService {
     };
   }
 
-  /** Vue réelle des machines : registre Connect + machine locale. */
+  /** IP locale réelle (première IPv4 non interne). */
+  private localIp(): string | undefined {
+    for (const list of Object.values(networkInterfaces())) {
+      for (const it of list ?? []) {
+        if (it.family === "IPv4" && !it.internal) return it.address;
+      }
+    }
+    return undefined;
+  }
+
+  /** Nœuds NOVPN réels (état coordinateur). */
+  private async novpnNodes(): Promise<Map<string, { connected: boolean; lastSeen: string | null }>> {
+    const map = new Map<string, { connected: boolean; lastSeen: string | null }>();
+    try {
+      const { nodes } = await this.coordinator.nodes();
+      const now = Date.now();
+      for (const n of nodes ?? []) {
+        const seen = n.lastSeen ? new Date(n.lastSeen).getTime() : 0;
+        map.set(n.nodeId, { connected: !n.revoked && now - seen < 90_000, lastSeen: n.lastSeen ?? null });
+      }
+    } catch { /* coordinateur indisponible : aucun nœud déclaré connecté */ }
+    return map;
+  }
+
+  /** Vue réelle des machines : registre Connect + machine locale + inventaire machines.json + nœuds NOVPN. */
   async machines(): Promise<FleetMachineView[]> {
+    const novpn = await this.novpnNodes();
+    let inventory: { id: string; label: string; host: string; platform: string }[] = [];
+    try {
+      const { store } = await ensureMachineStore(this.controlHome);
+      inventory = store.machines.map((m) => ({ id: m.id, label: m.label, host: m.host, platform: m.platform }));
+    } catch { inventory = []; }
     const self: FleetMachineView = {
       id: this.connect.identity.id,
       self: true,
       online: true,
       approved: true,
       revoked: false,
+      authenticated: true,
+      computeReady: novpn.get("alpha")?.connected === true,
+      ip: this.localIp(),
+      os: `${platform()} ${arch()}`,
       labels: ["self"],
       agentVersion: "mother-core",
       fingerprint: this.connect.identity.fingerprint,
       lastHeartbeat: new Date().toISOString(),
       capabilities: { ping: true, "ai.chat": true, "file.transfer": true },
       resources: await this.localResources(),
+      novpn: novpn.get("alpha") ? { nodeId: "alpha", ...novpn.get("alpha")! } : undefined,
     };
-    const remote = this.connect.listMachines().map((m) => ({
-      id: m.id,
-      self: false,
-      online: m.online,
-      approved: m.approved,
-      revoked: m.revoked,
-      labels: m.labels ?? [],
-      agentVersion: m.agentVersion,
-      fingerprint: m.fingerprint,
-      lastHeartbeat: m.lastHeartbeat,
-      capabilities: m.capabilities ?? {},
-      resources: m.capabilities ?? {}, // gpu/vramMiB/ramMiB/threads/os remontés par heartbeat réel
-    }));
+    const remote = this.connect.listMachines().map((m): FleetMachineView => {
+      const labels = m.labels ?? [];
+      // inventaire réel : correspondance par libellé (ex. 'gamma-node-002' -> 'gamma'), jamais devinée
+      const inv = inventory.find((x) => labels.some((l) => l.toLowerCase().includes(x.id)) || m.id === x.id);
+      const novpnEntry = [...novpn.entries()].find(([nodeId]) => labels.some((l) => l.includes(nodeId)));
+      const online = m.online;
+      const approved = m.approved;
+      const revoked = m.revoked;
+      return {
+        id: m.id,
+        self: false,
+        online,
+        approved,
+        revoked,
+        authenticated: true, // tout enrôlement passe par vérification de certificat (empreinte)
+        computeReady: online && approved && !revoked && novpnEntry?.[1].connected === true,
+        ip: inv?.host,
+        os: String(m.capabilities?.os ?? inv?.platform ?? ""),
+        labels,
+        agentVersion: m.agentVersion,
+        fingerprint: m.fingerprint,
+        lastHeartbeat: m.lastHeartbeat,
+        capabilities: m.capabilities ?? {},
+        resources: m.capabilities ?? {}, // gpu/vramMiB/ramMiB/threads/os remontés par heartbeat réel
+        novpn: novpnEntry ? { nodeId: novpnEntry[0], ...novpnEntry[1] } : undefined,
+      };
+    });
     return [self, ...remote];
   }
 

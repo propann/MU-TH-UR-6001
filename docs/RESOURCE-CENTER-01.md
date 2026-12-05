@@ -42,3 +42,17 @@ Extension de l'API admin existante (aucun nouveau protocole) :
 - Annulation : uniquement les tâches encore en file (pas de canal push vers un worker déjà en cours) — affiché tel quel.
 - Ressource GPU/VRAM/disque des machines distantes : remontées par heartbeat (capacités), sinon « — » (jamais de valeur fictive).
 - Déploiement sur le port 3230 (prod) : en attente de validation opérateur (gate NET-03B/LOT 8).
+
+## FLEET UI 01 — refonte de la vue Machines (Connect)
+- `apps/mother-desktop/src/Connect.tsx` refondu : compteurs en ligne/hors ligne, carte par machine
+  (icône déduite des données réelles : serveur si threads ≥ 32 / Xeon / RTX, portable si iGPU, sinon fixe),
+  nom, IP (machines.json réel), OS, rôle, indicateur temps réel (poll 5 s sans rechargement),
+  états distincts connectée / authentifiée / approuvée / disponible pour le calcul ;
+  clic carte → détails techniques + capacités de partage ; diagnostics, certificats, approuver/révoquer
+  et création d'invitation masqués dans des blocs <details>. Design system Mother Desktop réutilisé.
+- Backend : `FleetService.machines()` enrichi (IP locale réelle, inventaire machines.json par libellé,
+  nœuds NOVPN réels via `GET /v1/admin/nodes`) ; `computeReady = online && approved && !revoked && worker NOVPN connecté`.
+- Coordinateur : `GET /v1/admin/nodes` (état réel) + `LastSeen` rafraîchi sur chaque appel authentifié
+  (long-poll = preuve de vie), sinon la présence restait figée au démarrage.
+- Qualification : instance dédiée (copie du vrai home prod) → 3 machines physiques réelles
+  (ALPHA 192.168.2.132, BETA 192.168.2.59, GAMMA 192.168.2.128) avec OS/GPU/RAM réels et nœuds NOVPN connectés.

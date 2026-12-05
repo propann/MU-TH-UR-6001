@@ -225,6 +225,7 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 		if rec == nil { return }
 		if req.NodeID != rec.NodeID { http.Error(w, `{"error":"nodeId ne correspond pas au certificat"}`, 401); return }
 		if err := c.checkReplay(req.NodeID, req.Nonce, req.Timestamp); err != nil { http.Error(w, `{"error":"`+err.Error()+`"}`, 409); return }
+		c.mu.Lock(); rec.LastSeen = c.now(); c.mu.Unlock() // long-poll authentifié = preuve de vie réelle
 		deadline := c.now().Add(time.Duration(req.TimeoutMs) * time.Millisecond)
 		for {
 			if task := c.dequeue(rec); task != nil { writeJSON(w, 200, NextResponse{Task: task}); return }
@@ -238,6 +239,7 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 		rec := c.authenticate(w, r)
 		if rec == nil { return }
 		if chunk.TaskID == "" || chunk.Seq < 0 { http.Error(w, `{"error":"chunk invalide"}`, 400); return }
+		c.mu.Lock(); rec.LastSeen = c.now(); c.mu.Unlock()
 		if err := c.checkReplay(rec.NodeID, "chunk:"+chunk.TaskID+":"+strconv.Itoa(chunk.Seq), c.now().UnixMilli()); err != nil {
 			// anti-rejeu des chunks : seq unique par tâche
 			http.Error(w, `{"error":"chunk rejoué"}`, 409); return
@@ -280,6 +282,18 @@ func (c *Coordinator) Handler(caPool *x509.CertPool) http.Handler {
 	mux.HandleFunc("GET /v1/admin/tasks", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) { return }
 		writeJSON(w, 200, map[string]any{"tasks": c.ListTasks()})
+	})
+	mux.HandleFunc("GET /v1/admin/nodes", func(w http.ResponseWriter, r *http.Request) {
+		if !admin(w, r) { return }
+		c.mu.Lock()
+		nodes := make([]map[string]any, 0, len(c.nodes))
+		for _, n := range c.nodes {
+			caps := []string{}
+			for cap, ok := range n.Capabilities { if ok { caps = append(caps, cap) } }
+			nodes = append(nodes, map[string]any{"nodeId": n.NodeID, "capabilities": caps, "revoked": n.Revoked, "lastSeen": n.LastSeen})
+		}
+		c.mu.Unlock()
+		writeJSON(w, 200, map[string]any{"nodes": nodes})
 	})
 	mux.HandleFunc("GET /v1/admin/task", func(w http.ResponseWriter, r *http.Request) {
 		if !admin(w, r) { return }
