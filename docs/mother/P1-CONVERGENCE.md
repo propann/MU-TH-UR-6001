@@ -29,3 +29,11 @@ Route GET dédiée et pont Desktop pour bd/sd/hh/cp/piano. Réutilisation du reg
 ### Sonic — copilote musical local
 
 Raccordement Desktop au mode music-chat existant, sélection du modèle local, discussion sans écriture par défaut, sélection explicite des partitions, validation moteur project-check, aperçu avant/après et confirmation humaine avant project-change. Révision contrôlée à l'application, aucune commande transport ni sauvegarde automatique, contexte documentaire désactivé. Trois essais maximum en cas de réponse invalide. Qualification TypeScript, modèles et navigateur encore requise.
+
+## Évolution différée — MOTHER-COPILOT-01
+
+Orientation opérateur du 5 décembre 2026 : un seul chat IA transversal, accessible depuis toutes les applications. Deux variantes UX à comparer : bulle persistante ou zone latérale réservée, rétractable. La conversation peut rester ouverte pendant la navigation ; le contexte et les capacités disponibles suivent l'espace actif, avec indication explicite du périmètre et des permissions. Sonic utilise les contrats musicaux et les propositions par partition, Memory les documents autorisés, les autres ateliers leurs propres capacités. Ne pas transférer automatiquement le contexte privé d'un espace à un autre. Réutiliser Tool Guard, ModuleRegistry et les API existantes ; aucune écriture sans autorisation appropriée. Choix de l'interface et réalisation différés après P1 ; conserver le copilote Sonic actuel comme adaptateur transitoire.
+
+### Sonic — persistance et références
+
+Master enregistré dans le frontmatter des nouveaux projets, restauré après project-load sans lecture automatique. Les fichiers audio passent par le client HTTP authentifié existant. Les références intégrées du catalogue peuvent enrichir le copilote dans la limite de contexte ; pas de références privées automatiques. Une demande d'ajout doit conserver textuellement le code précédent (contrôle conservateur, susceptible de refuser des reformattages légitimes). Tests et recette à exécuter.

@@ -16,6 +16,13 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Réponse binaire authentifiée, sans redirection. */
+export async function apiGetBinary(path: string): Promise<Response> {
+  const res = await fetch(path, { headers: headers(), redirect: 'error' });
+  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${path}`);
+  return res;
+}
+
 /** Réponse non-JSON (ex. export OPML) avec les mêmes en-têtes que apiGet. */
 export async function apiGetText(path: string): Promise<string> {
   const res = await fetch(path, { headers: headers(), redirect: 'error' });
